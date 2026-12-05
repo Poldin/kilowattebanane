@@ -7,12 +7,27 @@ export function publicSiteUrl() {
   return raw.replace(/\/$/, "");
 }
 
+// kilowattebanane.it answers 308 to www. Gmail and Outlook do not follow that
+// redirect on the one-click unsubscribe POST, so those links must use www.
+export function directSiteUrl() {
+  const base = publicSiteUrl();
+  try {
+    const url = new URL(base);
+    if (url.hostname === "kilowattebanane.it") {
+      url.hostname = "www.kilowattebanane.it";
+    }
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return base;
+  }
+}
+
 export function unsubscribeApiUrl(token: string) {
-  return `${publicSiteUrl()}/api/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `${directSiteUrl()}/api/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
 export function unsubscribePageUrl(token: string) {
-  return `${publicSiteUrl()}/disiscriviti?token=${encodeURIComponent(token)}`;
+  return `${directSiteUrl()}/disiscriviti?token=${encodeURIComponent(token)}`;
 }
 
 export function resendFrom() {
