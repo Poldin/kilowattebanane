@@ -354,12 +354,14 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     supabase
       .from("subscribers")
       .select("id", { count: "exact", head: true })
-      .is("unsubscribed_at", null),
+      .is("unsubscribed_at", null)
+      .not("email_verified_at", "is", null),
     supabase
       .from("subscribers")
       .select("id", { count: "exact", head: true })
       .gte("created_at", start)
-      .lt("created_at", end),
+      .lt("created_at", end)
+      .not("email_verified_at", "is", null),
     supabase
       .from("subscribers")
       .select("id", { count: "exact", head: true })

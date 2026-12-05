@@ -1,9 +1,16 @@
 import { NextRequest } from "next/server";
 import { ITALIAN_REGIONS, type ItalianRegion } from "@/lib/market-zones";
-import { buildPriceMailModel } from "@/lib/mail/content";
-import { sendWelcomeEmail } from "@/lib/mail/send";
-import { upsertSubscriber } from "@/lib/subscribers";
-import { romeToday } from "@/lib/day-ahead-query";
+import {
+  deleteSubscriberOtp,
+  invalidatePreviousSubscriberOtps,
+  issueSubscriberOtp,
+} from "@/lib/mail/subscribe-otp";
+import { sendSubscribeOtpEmail } from "@/lib/mail/send";
+import {
+  confirmSubscriber,
+  findSubscriberByEmail,
+  isMailingSubscriber,
+} from "@/lib/subscribers";
 import { resolveMailTariff } from "@/lib/tariff-pref";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +32,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.website) {
-    return Response.json({ ok: true });
+    return Response.json({ ok: true, status: "already" });
   }
 
   const email = body.email?.trim().toLowerCase() ?? "";
@@ -40,28 +47,37 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { subscriber, created, reactivated } = await upsertSubscriber(
-      email,
-      region as ItalianRegion,
-      contractType,
-    );
-
-    if (created || reactivated) {
-      const model = await buildPriceMailModel(
-        subscriber.region,
-        subscriber.zone,
-        romeToday(),
-        subscriber.tariff,
-      );
-      try {
-        await sendWelcomeEmail(subscriber, model);
-      } catch {
-        // Iscrizione ok anche se Resend non ha ancora il dominio verificato.
-      }
+    const existing = await findSubscriberByEmail(email);
+    if (existing && isMailingSubscriber(existing)) {
+      await confirmSubscriber(email, region as ItalianRegion, contractType);
+      return Response.json({ ok: true, status: "already" });
     }
 
-    return Response.json({ ok: true });
-  } catch {
+    const issued = await issueSubscriberOtp(email, region as ItalianRegion, contractType);
+    if (!issued.ok) {
+      return Response.json({ error: issued.error }, { status: issued.status });
+    }
+
+    try {
+      await sendSubscribeOtpEmail(email, issued.otp, issued.id);
+    } catch (error) {
+      console.error("subscribe otp mail", error);
+      await deleteSubscriberOtp(issued.id).catch((cleanupError) => {
+        console.error("subscribe otp cleanup", cleanupError);
+      });
+      return Response.json(
+        { error: "Non è stato possibile inviare il codice. Riprova." },
+        { status: 500 },
+      );
+    }
+
+    await invalidatePreviousSubscriberOtps(email, issued.id).catch((error) => {
+      console.error("subscribe otp invalidate", error);
+    });
+
+    return Response.json({ ok: true, status: "otp" });
+  } catch (error) {
+    console.error("subscribe", error);
     return Response.json(
       { error: "Non è stato possibile completare l'iscrizione. Riprova." },
       { status: 500 },

@@ -1,6 +1,7 @@
 import { render } from "react-email";
 import { Resend } from "resend";
 import { CerSignupOtpEmail } from "@/emails/cer-otp";
+import { SubscribeOtpEmail } from "@/emails/subscribe-otp";
 import { CerSignupConfirmationEmail } from "@/emails/cer-signup";
 import { DigestEmail } from "@/emails/digest";
 import { WelcomeEmail } from "@/emails/welcome";
@@ -137,6 +138,23 @@ export async function sendDigestPreview(to: string, model: PriceMailModel) {
     text,
   });
 
+  if (error) throw new Error(error.message);
+  return data?.id;
+}
+
+export async function sendSubscribeOtpEmail(to: string, code: string, otpId: string) {
+  const html = await render(SubscribeOtpEmail({ code }));
+  const text = await render(SubscribeOtpEmail({ code }), { plainText: true });
+  const { data, error } = await getResend().emails.send(
+    {
+      from: resendFrom(),
+      to,
+      subject: "Conferma l'iscrizione a kilowatt e banane",
+      html,
+      text,
+    },
+    { idempotencyKey: `subscribe-otp/${otpId}` },
+  );
   if (error) throw new Error(error.message);
   return data?.id;
 }

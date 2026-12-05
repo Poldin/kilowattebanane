@@ -60,7 +60,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: "È davvero gratis?",
     answer:
-      "Sì. Ti iscrivi con regione ed email, ricevi l'aggiornamento quotidiano e puoi annullare quando vuoi dal link in fondo a ogni messaggio. Grafico, tabella e simulazione li usi anche senza iscriverti.",
+      "Sì. Ti iscrivi con regione ed email, confermi il codice che ti arriva, e ricevi l'aggiornamento quotidiano. Puoi annullare quando vuoi dal link in fondo a ogni messaggio. Grafico, tabella e simulazione li usi anche senza iscriverti.",
   },
   {
     question: "Perché conta la regione?",

@@ -10,12 +10,13 @@ export type Subscriber = {
   zone: MarketZoneId;
   unsubscribe_token: string;
   unsubscribed_at: string | null;
+  email_verified_at: string | null;
   contract_type: string | null;
   tariff: TariffPlanId;
 };
 
 const SUBSCRIBER_COLUMNS =
-  "id, email, region, zone, unsubscribe_token, unsubscribed_at, contract_type";
+  "id, email, region, zone, unsubscribe_token, unsubscribed_at, email_verified_at, contract_type";
 
 function asSubscriber(row: {
   id: string;
@@ -24,6 +25,7 @@ function asSubscriber(row: {
   zone: string;
   unsubscribe_token: string;
   unsubscribed_at: string | null;
+  email_verified_at: string | null;
   contract_type: string | null;
 }): Subscriber {
   return {
@@ -33,12 +35,64 @@ function asSubscriber(row: {
     zone: row.zone as MarketZoneId,
     unsubscribe_token: row.unsubscribe_token,
     unsubscribed_at: row.unsubscribed_at,
+    email_verified_at: row.email_verified_at,
     contract_type: row.contract_type,
     tariff: resolveMailTariff(row.contract_type),
   };
 }
 
-export async function upsertSubscriber(
+export function isMailingSubscriber(subscriber: {
+  unsubscribed_at: string | null;
+  email_verified_at: string | null;
+}) {
+  return subscriber.unsubscribed_at == null && subscriber.email_verified_at != null;
+}
+
+function isUniqueViolation(error: { code?: string; message?: string }) {
+  return error.code === "23505" || /duplicate key/i.test(error.message ?? "");
+}
+
+async function loadByEmail(email: string) {
+  const supabase = createSecretClient();
+  const { data, error } = await supabase
+    .from("subscribers")
+    .select(SUBSCRIBER_COLUMNS)
+    .eq("email", email)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? asSubscriber(data) : null;
+}
+
+export async function findSubscriberByEmail(email: string) {
+  return loadByEmail(email.trim().toLowerCase());
+}
+
+async function savePreferences(
+  existing: Subscriber,
+  region: ItalianRegion,
+  zone: MarketZoneId,
+  contractType: TariffPlanId,
+  now: string,
+) {
+  if (
+    existing.region === region &&
+    existing.zone === zone &&
+    existing.contract_type === contractType
+  ) {
+    return existing;
+  }
+  const supabase = createSecretClient();
+  const { data, error } = await supabase
+    .from("subscribers")
+    .update({ region, zone, contract_type: contractType, updated_at: now })
+    .eq("id", existing.id)
+    .select(SUBSCRIBER_COLUMNS)
+    .single();
+  if (error) throw new Error(error.message);
+  return asSubscriber(data);
+}
+
+export async function confirmSubscriber(
   email: string,
   region: ItalianRegion,
   contractType?: string | null,
@@ -46,38 +100,22 @@ export async function upsertSubscriber(
   const zone = zoneForRegion(region);
   if (!zone) throw new Error("Unknown region");
 
-  const supabase = createSecretClient();
   const normalized = email.trim().toLowerCase();
   const contract_type = resolveMailTariff(contractType);
   const now = new Date().toISOString();
+  const existing = await loadByEmail(normalized);
 
-  const { data: existing, error: lookupError } = await supabase
-    .from("subscribers")
-    .select(SUBSCRIBER_COLUMNS)
-    .eq("email", normalized)
-    .maybeSingle();
-
-  if (lookupError) throw new Error(lookupError.message);
-
-  if (existing && !existing.unsubscribed_at) {
-    if (
-      existing.region !== region ||
-      existing.zone !== zone ||
-      existing.contract_type !== contract_type
-    ) {
-      const { data, error } = await supabase
-        .from("subscribers")
-        .update({ region, zone, contract_type, updated_at: now })
-        .eq("id", existing.id)
-        .select(SUBSCRIBER_COLUMNS)
-        .single();
-      if (error) throw new Error(error.message);
-      return { subscriber: asSubscriber(data), created: false, reactivated: false };
-    }
-    return { subscriber: asSubscriber(existing), created: false, reactivated: false };
+  if (existing && isMailingSubscriber(existing)) {
+    return {
+      subscriber: await savePreferences(existing, region, zone, contract_type, now),
+      created: false,
+      reactivated: false,
+    };
   }
 
   if (existing) {
+    const reactivated = existing.unsubscribed_at != null;
+    const supabase = createSecretClient();
     const { data, error } = await supabase
       .from("subscribers")
       .update({
@@ -85,21 +123,41 @@ export async function upsertSubscriber(
         zone,
         contract_type,
         unsubscribed_at: null,
+        email_verified_at: now,
         updated_at: now,
       })
       .eq("id", existing.id)
+      .or("unsubscribed_at.not.is.null,email_verified_at.is.null")
       .select(SUBSCRIBER_COLUMNS)
-      .single();
+      .maybeSingle();
     if (error) throw new Error(error.message);
-    return { subscriber: asSubscriber(data), created: false, reactivated: true };
+    if (!data) {
+      const again = await loadByEmail(normalized);
+      if (!again) throw new Error("Subscriber disappeared during confirm");
+      return { subscriber: again, created: false, reactivated: false };
+    }
+    return { subscriber: asSubscriber(data), created: false, reactivated };
   }
 
+  const supabase = createSecretClient();
   const { data, error } = await supabase
     .from("subscribers")
-    .insert({ email: normalized, region, zone, contract_type })
+    .insert({
+      email: normalized,
+      region,
+      zone,
+      contract_type,
+      email_verified_at: now,
+    })
     .select(SUBSCRIBER_COLUMNS)
     .single();
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (isUniqueViolation(error)) {
+      const again = await loadByEmail(normalized);
+      if (again) return { subscriber: again, created: false, reactivated: false };
+    }
+    throw new Error(error.message);
+  }
   return { subscriber: asSubscriber(data), created: true, reactivated: false };
 }
 
@@ -138,6 +196,7 @@ export async function listActiveSubscribers() {
       .from("subscribers")
       .select(SUBSCRIBER_COLUMNS)
       .is("unsubscribed_at", null)
+      .not("email_verified_at", "is", null)
       .order("id", { ascending: true })
       .range(from, from + page - 1);
 

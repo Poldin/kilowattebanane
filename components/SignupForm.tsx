@@ -64,15 +64,21 @@ type ConfirmedSignup = {
   email: string;
   region: string;
   tariff: TariffPlanId;
+  mode: "new" | "already";
 };
+
+type SubscribeResponse = { ok?: boolean; status?: string; error?: string };
 
 export function SignupForm() {
   const [region, setRegion] = useState("");
   const [tariff, setTariff] = useState<TariffPlanId>(MAIL_DEFAULT_TARIFF_PLAN);
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [step, setStep] = useState<"details" | "code">("details");
   const [confirmed, setConfirmed] = useState<ConfirmedSignup | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const stored = readTariffPref();
@@ -92,15 +98,9 @@ export function SignupForm() {
     persistTariffPref(next);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!region || !email || pending) return;
-
-    const form = event.currentTarget;
-    const honeypot = new FormData(form).get("website");
+  async function requestCode(website: string) {
     setPending(true);
     setError(null);
-
     try {
       const response = await fetch("/api/subscribe", {
         method: "POST",
@@ -109,25 +109,70 @@ export function SignupForm() {
           email,
           region,
           contractType: tariff,
-          website: typeof honeypot === "string" ? honeypot : "",
+          website,
         }),
       });
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; error?: string }
-        | null;
-
+      const payload = (await response.json().catch(() => null)) as SubscribeResponse | null;
       if (!response.ok || !payload?.ok) {
-        setError(payload?.error ?? "Non è stato possibile completare l'iscrizione. Riprova.");
+        setError(payload?.error ?? "Non è stato possibile inviare il codice. Riprova.");
         return;
       }
-
-      persistTariffPref(tariff);
-      setConfirmed({ email, region, tariff });
+      if (payload.status === "already") {
+        persistTariffPref(tariff);
+        setConfirmed({ email, region, tariff, mode: "already" });
+        return;
+      }
+      setOtp("");
+      setStep("code");
     } catch {
-      setError("Non è stato possibile completare l'iscrizione. Riprova.");
+      setError("Non è stato possibile inviare il codice. Riprova.");
     } finally {
       setPending(false);
     }
+  }
+
+  async function verifyCode(website: string) {
+    if (!/^\d{6}$/.test(otp)) {
+      setError("Inserisci il codice a 6 cifre.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/subscribe/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, otp, website }),
+      });
+      const payload = (await response.json().catch(() => null)) as SubscribeResponse | null;
+      if (!response.ok || !payload?.ok) {
+        setError(payload?.error ?? "Non è stato possibile verificare il codice. Riprova.");
+        return;
+      }
+      persistTariffPref(tariff);
+      setConfirmed({
+        email,
+        region,
+        tariff,
+        mode: payload.status === "already" ? "already" : "new",
+      });
+    } catch {
+      setError("Non è stato possibile verificare il codice. Riprova.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!region || !email || pending) return;
+    const honeypot = new FormData(event.currentTarget).get("website");
+    const website = typeof honeypot === "string" ? honeypot : "";
+    if (step === "code") {
+      await verifyCode(website);
+      return;
+    }
+    await requestCode(website);
   }
 
   function handleConfirmedClose() {
@@ -135,6 +180,9 @@ export function SignupForm() {
     setRegion("");
     setTariff(readTariffPref() ?? MAIL_DEFAULT_TARIFF_PLAN);
     setEmail("");
+    setOtp("");
+    setStep("details");
+    setError(null);
   }
 
   return (
@@ -146,13 +194,15 @@ export function SignupForm() {
         id="signup-heading"
         className="text-3xl font-bold tracking-tight leading-tight sm:text-4xl"
       >
-        Monitora i prezzi dell&apos;energia
+        {step === "code" ? "Controlla la posta" : "Monitora i prezzi dell'energia"}
       </h2>
       <p className="mt-2 text-sm text-neutral-300 dark:text-neutral-600">
-        💌 Iscriviti e ricevi ogni giorno una mail con i prezzi dell&apos;energia nella tua zona. Gratis.
+        {step === "code"
+          ? `Ti abbiamo mandato un codice a 6 cifre a ${email.trim()}. Scade tra 10 minuti.`
+          : "💌 Iscriviti e ricevi ogni giorno una mail con i prezzi dell'energia nella tua zona. Gratis."}
       </p>
 
-      <form onSubmit={handleSubmit} className="relative mt-5 flex flex-col gap-3">
+      <form ref={formRef} onSubmit={handleSubmit} className="relative mt-5 flex flex-col gap-3">
         <div className="hidden" aria-hidden="true">
           <label>
             Sito web
@@ -160,34 +210,65 @@ export function SignupForm() {
           </label>
         </div>
 
-        <RegionSelect required value={region} onChange={setRegion} variant="inverted" />
+        {step === "details" ? (
+          <>
+            <RegionSelect required value={region} onChange={setRegion} variant="inverted" />
 
-        <TariffSelect
-          value={tariff}
-          onChange={handleTariffChange}
-          variant="inverted"
-          align="left"
-          hideLabel={false}
-          label="Come vuoi vedere i prezzi in mail?"
-        />
+            <TariffSelect
+              value={tariff}
+              onChange={handleTariffChange}
+              variant="inverted"
+              align="left"
+              hideLabel={false}
+              label="Come vuoi vedere i prezzi in mail?"
+            />
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-neutral-400 dark:text-neutral-600">
-            Email
-          </span>
-          <input
-            required
-            type="email"
-            autoComplete="email"
-            placeholder="tu@email.it"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="h-10 w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 text-sm text-neutral-100 outline-none transition-colors placeholder:text-neutral-500 focus:border-neutral-500 dark:border-neutral-300 dark:bg-white dark:text-[#111111] dark:placeholder:text-neutral-400 dark:focus:border-neutral-400"
-          />
-        </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-neutral-400 dark:text-neutral-600">
+                Email
+              </span>
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                placeholder="tu@email.it"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setError(null);
+                }}
+                className="h-10 w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 text-sm text-neutral-100 outline-none transition-colors placeholder:text-neutral-500 focus:border-neutral-500 dark:border-neutral-300 dark:bg-white dark:text-[#111111] dark:placeholder:text-neutral-400 dark:focus:border-neutral-400"
+              />
+            </label>
+          </>
+        ) : (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-xs font-medium text-neutral-400 dark:text-neutral-600">
+              Codice
+            </span>
+            <input
+              required
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={6}
+              pattern="[0-9]{6}"
+              placeholder="000000"
+              aria-label="Codice di verifica"
+              value={otp}
+              onChange={(e) => {
+                setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                setError(null);
+              }}
+              className="h-12 w-full max-w-48 rounded-md border border-neutral-700 bg-neutral-900 px-3 text-center text-2xl font-semibold tracking-[0.28em] text-neutral-100 outline-none transition-colors placeholder:tracking-normal placeholder:text-neutral-500 focus:border-neutral-500 dark:border-neutral-300 dark:bg-white dark:text-[#111111] dark:placeholder:text-neutral-400 dark:focus:border-neutral-400"
+            />
+          </label>
+        )}
 
         {error ? (
-          <p className="text-sm text-red-400 dark:text-red-600">{error}</p>
+          <p className="text-sm text-red-400 dark:text-red-600" role="alert">
+            {error}
+          </p>
         ) : null}
 
         <button
@@ -195,12 +276,50 @@ export function SignupForm() {
           disabled={pending}
           className="mt-1 h-10 w-full rounded-md bg-[#f5f5f5] text-sm font-medium text-[#111111] transition-opacity hover:opacity-90 disabled:opacity-60 dark:bg-[#111111] dark:text-[#f5f5f5]"
         >
-          {pending ? "Un attimo…" : "💌 Iscriviti gratis"}
+          {pending
+            ? step === "code"
+              ? "Verifica…"
+              : "Invio codice…"
+            : step === "code"
+              ? "Conferma"
+              : "💌 Iscriviti gratis"}
         </button>
+
+        {step === "code" ? (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                const honeypot = formRef.current
+                  ? new FormData(formRef.current).get("website")
+                  : "";
+                void requestCode(typeof honeypot === "string" ? honeypot : "");
+              }}
+              className="font-medium text-neutral-200 underline-offset-2 hover:underline disabled:opacity-60 dark:text-neutral-700"
+            >
+              Invia di nuovo
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setStep("details");
+                setOtp("");
+                setError(null);
+              }}
+              className="font-medium text-neutral-200 underline-offset-2 hover:underline disabled:opacity-60 dark:text-neutral-700"
+            >
+              Cambia email
+            </button>
+          </div>
+        ) : null}
       </form>
 
       <p className="mt-4 text-center text-xs text-neutral-400 dark:text-neutral-500">
-        Annulla quando vuoi direttamente dalle mail.
+        {step === "code"
+          ? "Senza il codice non ti iscriviamo e non ti mandiamo la mail quotidiana."
+          : "Ti mandiamo un codice per confermare l'email. Poi annulli quando vuoi, dal link in fondo a ogni mail."}
       </p>
 
       <SignupConfirmDialog confirmed={confirmed} onClose={handleConfirmedClose} />
@@ -265,13 +384,14 @@ function SignupConfirmDialog({
 
         <div className="flex min-h-0 flex-1 flex-col px-6 pb-4 pt-16 sm:px-8 sm:pb-2 sm:pt-10">
           <h2 id={titleId} className="pr-10 text-2xl font-semibold tracking-tight">
-            Iscrizione confermata
+            {confirmed?.mode === "already" ? "Sei già iscritto" : "Iscrizione confermata"}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Tutto pronto. Ogni giorno ti mandiamo i prezzi
-            {confirmed ? ` ${tariffMailPhrase(confirmed.tariff)}` : ""} nella tua
-            zona. Controlla la casella: ti arriva a breve una mail di benvenuto
-            con i prezzi di oggi.
+            {confirmed?.mode === "already"
+              ? "Resti in lista. Se hai cambiato regione o come vedere i prezzi, li abbiamo aggiornati. Non ti arriva un'altra mail di benvenuto."
+              : `Tutto pronto. Ogni giorno ti mandiamo i prezzi${
+                  confirmed ? ` ${tariffMailPhrase(confirmed.tariff)}` : ""
+                } nella tua zona. Controlla la casella: ti arriva a breve una mail di benvenuto con i prezzi di oggi.`}
           </p>
 
           {confirmed ? (
