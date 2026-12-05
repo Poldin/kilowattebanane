@@ -22,6 +22,11 @@ import {
   type PriceMailModel,
   type ZoneMailDay,
 } from "@/lib/mail/content";
+import {
+  isPermanentlySuppressed,
+  permanentlySuppressedSet,
+  SuppressedEmailError,
+} from "@/lib/mail/suppression";
 import type { Subscriber } from "@/lib/subscribers";
 import type { MarketZoneId } from "@/lib/market-zones";
 
@@ -43,6 +48,7 @@ export async function sendWelcomeEmail(
   subscriber: Subscriber,
   model: PriceMailModel | null,
 ) {
+  if (await isPermanentlySuppressed(subscriber.email)) throw new SuppressedEmailError();
   const pageUrl = unsubscribePageUrl(subscriber.unsubscribe_token);
   const html = await render(
     WelcomeEmail({
@@ -79,6 +85,8 @@ export async function sendZoneDigest(
   recipients: Subscriber[],
   day: ZoneMailDay,
 ) {
+  const blocked = await permanentlySuppressedSet(recipients.map((row) => row.email));
+  if (blocked.size > 0) throw new SuppressedEmailError();
   const resend = getResend();
   const [history, mix] = await Promise.all([
     loadZoneMailHistory(zone, deliveryDate),
@@ -121,6 +129,7 @@ export async function sendZoneDigest(
 }
 
 export async function sendDigestPreview(to: string, model: PriceMailModel) {
+  if (await isPermanentlySuppressed(to)) throw new SuppressedEmailError();
   const unsubscribeUrl = publicSiteUrl();
   const html = await render(
     DigestEmail({ unsubscribeUrl, model }),
@@ -148,6 +157,7 @@ export async function sendSubscribeOtpEmail(
   otpId: string,
   purpose: "signup" | "change" = "signup",
 ) {
+  if (await isPermanentlySuppressed(to)) throw new SuppressedEmailError();
   const html = await render(SubscribeOtpEmail({ code, purpose }));
   const text = await render(SubscribeOtpEmail({ code, purpose }), { plainText: true });
   const { data, error } = await getResend().emails.send(
@@ -168,6 +178,7 @@ export async function sendSubscribeOtpEmail(
 }
 
 export async function sendCerSignupOtpEmail(to: string, code: string) {
+  if (await isPermanentlySuppressed(to)) throw new SuppressedEmailError();
   const html = await render(CerSignupOtpEmail({ code }));
   const text = await render(CerSignupOtpEmail({ code }), { plainText: true });
   const { data, error } = await getResend().emails.send({
@@ -182,6 +193,7 @@ export async function sendCerSignupOtpEmail(to: string, code: string) {
 }
 
 export async function sendCerSignupConfirmationEmail(request: CerSignupRequest) {
+  if (await isPermanentlySuppressed(request.email)) throw new SuppressedEmailError();
   const summary = cerSignupSummary(request);
   const shareUrl = mailCerSignupShareUrl();
   const html = await render(CerSignupConfirmationEmail({ summary, shareUrl }));

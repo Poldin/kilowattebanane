@@ -17,6 +17,7 @@ import {
   type CerSignupSoggetto,
 } from "@/lib/cer/signup";
 import { sendCerSignupConfirmationEmail } from "@/lib/mail/send";
+import { isPermanentlySuppressed } from "@/lib/mail/suppression";
 import { isAreaConvenzionaleCode, parsePod } from "@/lib/cer/pod-parse";
 
 export const dynamic = "force-dynamic";
@@ -153,6 +154,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    if (await isPermanentlySuppressed(email)) {
+      return Response.json(
+        { error: "Non possiamo scrivere a questo indirizzo." },
+        { status: 400 },
+      );
+    }
+
     const proof = await claimCerSignupProof(
       email,
       request.cookies.get(CER_SIGNUP_PROOF_COOKIE)?.value,

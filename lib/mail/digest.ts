@@ -4,6 +4,7 @@ import { isCompleteDay } from "@/lib/insights";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { loadZoneMailDay } from "@/lib/mail/content";
 import { sendZoneDigest } from "@/lib/mail/send";
+import { permanentlySuppressedSet } from "@/lib/mail/suppression";
 import {
   listActiveSubscribers,
   sentSubscriberIds,
@@ -147,11 +148,34 @@ export async function sendDailyDigest(deliveryDate?: string) {
       const day = await loadZoneMailDay(zone, date);
       if (!day) continue;
 
-      const ids = await sendZoneDigest(date, zone, recipients, day);
-      zonesComplete.push(zone);
-      sent += recipients.length;
+      const blocked = await permanentlySuppressedSet(recipients.map((row) => row.email));
+      const deliverable = recipients.filter((row) => !blocked.has(row.email));
+      const held = recipients.filter((row) => blocked.has(row.email));
+      if (held.length > 0) {
+        const { error: skipError } = await supabase.from("digest_deliveries").upsert(
+          held.map((subscriber) => ({
+            delivery_date: date,
+            subscriber_id: subscriber.id,
+            zone: subscriber.zone,
+            resend_id: null,
+            status: "skipped",
+            error: "suppressed",
+          })),
+          { onConflict: "delivery_date,subscriber_id" },
+        );
+        if (skipError) throw new Error(skipError.message);
+      }
+      if (deliverable.length === 0) {
+        sent += held.length;
+        zonesComplete.push(zone);
+        continue;
+      }
 
-      const deliveries = recipients.map((subscriber, index) => ({
+      const ids = await sendZoneDigest(date, zone, deliverable, day);
+      zonesComplete.push(zone);
+      sent += deliverable.length + held.length;
+
+      const deliveries = deliverable.map((subscriber, index) => ({
         delivery_date: date,
         subscriber_id: subscriber.id,
         zone: subscriber.zone,
