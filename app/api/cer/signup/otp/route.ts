@@ -7,6 +7,7 @@ import {
   issueCerSignupOtp,
 } from "@/lib/cer/otp";
 import { sendCerSignupOtpEmail } from "@/lib/mail/send";
+import { isPermanentlySuppressed, isSuppressedEmailError } from "@/lib/mail/suppression";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    if (await isPermanentlySuppressed(email)) {
+      return Response.json(
+        { error: "Non possiamo scrivere a questo indirizzo." },
+        { status: 400 },
+      );
+    }
+
     const issued = await issueCerSignupOtp(email);
     if (!issued.ok) {
       return Response.json({ error: issued.error }, { status: issued.status });
@@ -42,8 +50,12 @@ export async function POST(request: NextRequest) {
         console.error("cer signup otp cleanup", cleanupError);
       });
       return Response.json(
-        { error: "Non è stato possibile inviare il codice. Riprova." },
-        { status: 500 },
+        {
+          error: isSuppressedEmailError(error)
+            ? "Non possiamo scrivere a questo indirizzo."
+            : "Non è stato possibile inviare il codice. Riprova.",
+        },
+        { status: isSuppressedEmailError(error) ? 400 : 500 },
       );
     }
     await invalidatePreviousCerSignupOtps(email, issued.id);

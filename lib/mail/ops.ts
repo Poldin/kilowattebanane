@@ -2,6 +2,7 @@ import { render } from "react-email";
 import { Resend } from "resend";
 import { OpsKpiEmail } from "@/emails/ops-kpi";
 import { opsAlertEmail, resendFrom } from "@/lib/app-url";
+import { isPermanentlySuppressed, SuppressedEmailError } from "@/lib/mail/suppression";
 import { formatOpsKpiText, loadOpsKpiReport } from "@/lib/mail/ops-kpis";
 import { createSecretClient } from "@/lib/supabase/secret";
 
@@ -51,6 +52,7 @@ export async function sendOpsKpiEmail(options: { force?: boolean } = {}) {
   if (claimError) throw new Error(claimError.message);
 
   try {
+    if (await isPermanentlySuppressed(opsAlertEmail())) throw new SuppressedEmailError();
     const html = await render(OpsKpiEmail({ report }));
     const text = formatOpsKpiText(report);
     const { error } = await getResend().emails.send({

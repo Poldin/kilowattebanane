@@ -6,6 +6,7 @@ import {
   issueSubscriberOtp,
 } from "@/lib/mail/subscribe-otp";
 import { sendSubscribeOtpEmail } from "@/lib/mail/send";
+import { isPermanentlySuppressed, isSuppressedEmailError } from "@/lib/mail/suppression";
 import { findSubscriberByEmail, isMailingSubscriber } from "@/lib/subscribers";
 import { resolveMailTariff } from "@/lib/tariff-pref";
 
@@ -43,6 +44,13 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    if (await isPermanentlySuppressed(email)) {
+      return Response.json(
+        { error: "Non possiamo scrivere a questo indirizzo." },
+        { status: 400 },
+      );
+    }
+
     const existing = await findSubscriberByEmail(email);
     const changing = existing != null && isMailingSubscriber(existing);
     if (existing && isMailingSubscriber(existing)) {
@@ -64,8 +72,12 @@ export async function POST(request: NextRequest) {
         console.error("subscribe otp cleanup", cleanupError);
       });
       return Response.json(
-        { error: "Non è stato possibile inviare il codice. Riprova." },
-        { status: 500 },
+        {
+          error: isSuppressedEmailError(error)
+            ? "Non possiamo scrivere a questo indirizzo."
+            : "Non è stato possibile inviare il codice. Riprova.",
+        },
+        { status: isSuppressedEmailError(error) ? 400 : 500 },
       );
     }
 

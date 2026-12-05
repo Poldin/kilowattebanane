@@ -1,6 +1,7 @@
 import { createSecretClient } from "@/lib/supabase/secret";
 import { zoneForRegion, type ItalianRegion, type MarketZoneId } from "@/lib/market-zones";
 import type { TariffPlanId } from "@/lib/fasce";
+import { isPermanentlySuppressed, keptSuppressionReason } from "@/lib/mail/suppression";
 import { resolveMailTariff } from "@/lib/tariff-pref";
 
 export type Subscriber = {
@@ -104,6 +105,15 @@ export async function confirmSubscriber(
   const contract_type = resolveMailTariff(contractType);
   const now = new Date().toISOString();
   const existing = await loadByEmail(normalized);
+  if (await isPermanentlySuppressed(normalized)) {
+    return {
+      subscriber: existing,
+      created: false,
+      reactivated: false,
+      updated: false,
+      suppressed: true,
+    };
+  }
 
   if (existing && isMailingSubscriber(existing)) {
     const updated = existing.region !== region || existing.tariff !== contract_type;
@@ -112,6 +122,7 @@ export async function confirmSubscriber(
       created: false,
       reactivated: false,
       updated,
+      suppressed: false,
     };
   }
 
@@ -136,9 +147,15 @@ export async function confirmSubscriber(
     if (!data) {
       const again = await loadByEmail(normalized);
       if (!again) throw new Error("Subscriber disappeared during confirm");
-      return { subscriber: again, created: false, reactivated: false, updated: false };
+      return { subscriber: again, created: false, reactivated: false, updated: false, suppressed: false };
     }
-    return { subscriber: asSubscriber(data), created: false, reactivated, updated: false };
+    return {
+      subscriber: asSubscriber(data),
+      created: false,
+      reactivated,
+      updated: false,
+      suppressed: false,
+    };
   }
 
   const supabase = createSecretClient();
@@ -157,19 +174,25 @@ export async function confirmSubscriber(
     if (isUniqueViolation(error)) {
       const again = await loadByEmail(normalized);
       if (again) {
-        return { subscriber: again, created: false, reactivated: false, updated: false };
+        return { subscriber: again, created: false, reactivated: false, updated: false, suppressed: false };
       }
     }
     throw new Error(error.message);
   }
-  return { subscriber: asSubscriber(data), created: true, reactivated: false, updated: false };
+  return {
+    subscriber: asSubscriber(data),
+    created: true,
+    reactivated: false,
+    updated: false,
+    suppressed: false,
+  };
 }
 
 export async function unsubscribeByToken(token: string) {
   const supabase = createSecretClient();
   const { data: existing, error: lookupError } = await supabase
     .from("subscribers")
-    .select("id, unsubscribed_at")
+    .select("id, unsubscribed_at, suppression_reason")
     .eq("unsubscribe_token", token)
     .maybeSingle();
 
@@ -177,11 +200,13 @@ export async function unsubscribeByToken(token: string) {
   if (!existing) return { ok: false as const, reason: "not-found" as const };
   if (existing.unsubscribed_at) return { ok: true as const, already: true };
 
+  const now = new Date().toISOString();
   const { error } = await supabase
     .from("subscribers")
     .update({
-      unsubscribed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      unsubscribed_at: now,
+      updated_at: now,
+      suppression_reason: keptSuppressionReason(existing.suppression_reason as string | null),
     })
     .eq("id", existing.id);
 
@@ -201,6 +226,7 @@ export async function listActiveSubscribers() {
       .select(SUBSCRIBER_COLUMNS)
       .is("unsubscribed_at", null)
       .not("email_verified_at", "is", null)
+      .or("suppression_reason.is.null,suppression_reason.eq.unsubscribe")
       .order("id", { ascending: true })
       .range(from, from + page - 1);
 

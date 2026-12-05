@@ -48,11 +48,17 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: verified.error }, { status: verified.status });
     }
 
-    const { subscriber, created, reactivated, updated } = await confirmSubscriber(
+    const { subscriber, created, reactivated, updated, suppressed } = await confirmSubscriber(
       email,
       verified.region,
       verified.contractType,
     );
+    if (suppressed || !subscriber) {
+      return Response.json(
+        { error: "Non possiamo scrivere a questo indirizzo." },
+        { status: 400 },
+      );
+    }
 
     if (created || reactivated) {
       let model = null;

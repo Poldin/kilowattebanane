@@ -355,7 +355,8 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
       .from("subscribers")
       .select("id", { count: "exact", head: true })
       .is("unsubscribed_at", null)
-      .not("email_verified_at", "is", null),
+      .not("email_verified_at", "is", null)
+      .or("suppression_reason.is.null,suppression_reason.eq.unsubscribe"),
     supabase
       .from("subscribers")
       .select("id", { count: "exact", head: true })
