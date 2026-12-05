@@ -106,10 +106,12 @@ export async function confirmSubscriber(
   const existing = await loadByEmail(normalized);
 
   if (existing && isMailingSubscriber(existing)) {
+    const updated = existing.region !== region || existing.tariff !== contract_type;
     return {
       subscriber: await savePreferences(existing, region, zone, contract_type, now),
       created: false,
       reactivated: false,
+      updated,
     };
   }
 
@@ -134,9 +136,9 @@ export async function confirmSubscriber(
     if (!data) {
       const again = await loadByEmail(normalized);
       if (!again) throw new Error("Subscriber disappeared during confirm");
-      return { subscriber: again, created: false, reactivated: false };
+      return { subscriber: again, created: false, reactivated: false, updated: false };
     }
-    return { subscriber: asSubscriber(data), created: false, reactivated };
+    return { subscriber: asSubscriber(data), created: false, reactivated, updated: false };
   }
 
   const supabase = createSecretClient();
@@ -154,11 +156,13 @@ export async function confirmSubscriber(
   if (error) {
     if (isUniqueViolation(error)) {
       const again = await loadByEmail(normalized);
-      if (again) return { subscriber: again, created: false, reactivated: false };
+      if (again) {
+        return { subscriber: again, created: false, reactivated: false, updated: false };
+      }
     }
     throw new Error(error.message);
   }
-  return { subscriber: asSubscriber(data), created: true, reactivated: false };
+  return { subscriber: asSubscriber(data), created: true, reactivated: false, updated: false };
 }
 
 export async function unsubscribeByToken(token: string) {

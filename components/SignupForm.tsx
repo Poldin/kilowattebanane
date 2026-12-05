@@ -64,10 +64,15 @@ type ConfirmedSignup = {
   email: string;
   region: string;
   tariff: TariffPlanId;
-  mode: "new" | "already";
+  mode: "new" | "already" | "updated";
 };
 
-type SubscribeResponse = { ok?: boolean; status?: string; error?: string };
+type SubscribeResponse = {
+  ok?: boolean;
+  status?: string;
+  purpose?: string;
+  error?: string;
+};
 
 export function SignupForm() {
   const [region, setRegion] = useState("");
@@ -75,6 +80,7 @@ export function SignupForm() {
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"details" | "code">("details");
+  const [codePurpose, setCodePurpose] = useState<"signup" | "change">("signup");
   const [confirmed, setConfirmed] = useState<ConfirmedSignup | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +128,7 @@ export function SignupForm() {
         setConfirmed({ email, region, tariff, mode: "already" });
         return;
       }
+      setCodePurpose(payload.purpose === "change" ? "change" : "signup");
       setOtp("");
       setStep("code");
     } catch {
@@ -154,7 +161,12 @@ export function SignupForm() {
         email,
         region,
         tariff,
-        mode: payload.status === "already" ? "already" : "new",
+        mode:
+          payload.status === "already"
+            ? "already"
+            : payload.status === "updated"
+              ? "updated"
+              : "new",
       });
     } catch {
       setError("Non è stato possibile verificare il codice. Riprova.");
@@ -182,6 +194,7 @@ export function SignupForm() {
     setEmail("");
     setOtp("");
     setStep("details");
+    setCodePurpose("signup");
     setError(null);
   }
 
@@ -194,11 +207,17 @@ export function SignupForm() {
         id="signup-heading"
         className="text-3xl font-bold tracking-tight leading-tight sm:text-4xl"
       >
-        {step === "code" ? "Controlla la posta" : "Monitora i prezzi dell'energia"}
+        {step === "code"
+          ? codePurpose === "change"
+            ? "Conferma la modifica"
+            : "Controlla la posta"
+          : "Monitora i prezzi dell'energia"}
       </h2>
       <p className="mt-2 text-sm text-neutral-300 dark:text-neutral-600">
         {step === "code"
-          ? `Ti abbiamo mandato un codice a 6 cifre a ${email.trim()}. Scade tra 10 minuti.`
+          ? codePurpose === "change"
+            ? `Per cambiare regione o piano ti abbiamo mandato un codice a 6 cifre a ${email.trim()}. Scade tra 10 minuti. Fino a quando non lo inserisci, la mail resta quella di adesso.`
+            : `Ti abbiamo mandato un codice a 6 cifre a ${email.trim()}. Scade tra 10 minuti.`
           : "💌 Iscriviti e ricevi ogni giorno una mail con i prezzi dell'energia nella tua zona. Gratis."}
       </p>
 
@@ -318,8 +337,10 @@ export function SignupForm() {
 
       <p className="mt-4 text-center text-xs text-neutral-400 dark:text-neutral-500">
         {step === "code"
-          ? "Senza il codice non ti iscriviamo e non ti mandiamo la mail quotidiana."
-          : "Ti mandiamo un codice per confermare l'email. Poi annulli quando vuoi, dal link in fondo a ogni mail."}
+          ? codePurpose === "change"
+            ? "Senza il codice non cambiamo nulla: continui a ricevere la mail come prima."
+            : "Senza il codice non ti iscriviamo e non ti mandiamo la mail quotidiana."
+          : "Ti mandiamo un codice per confermare l'email. Se sei già iscritto e cambi regione o piano, serve lo stesso codice. Poi annulli quando vuoi, dal link in fondo a ogni mail."}
       </p>
 
       <SignupConfirmDialog confirmed={confirmed} onClose={handleConfirmedClose} />
@@ -384,14 +405,22 @@ function SignupConfirmDialog({
 
         <div className="flex min-h-0 flex-1 flex-col px-6 pb-4 pt-16 sm:px-8 sm:pb-2 sm:pt-10">
           <h2 id={titleId} className="pr-10 text-2xl font-semibold tracking-tight">
-            {confirmed?.mode === "already" ? "Sei già iscritto" : "Iscrizione confermata"}
+            {confirmed?.mode === "already"
+              ? "Sei già iscritto"
+              : confirmed?.mode === "updated"
+                ? "Modifica confermata"
+                : "Iscrizione confermata"}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
             {confirmed?.mode === "already"
-              ? "Resti in lista. Se hai cambiato regione o come vedere i prezzi, li abbiamo aggiornati. Non ti arriva un'altra mail di benvenuto."
-              : `Tutto pronto. Ogni giorno ti mandiamo i prezzi${
-                  confirmed ? ` ${tariffMailPhrase(confirmed.tariff)}` : ""
-                } nella tua zona. Controlla la casella: ti arriva a breve una mail di benvenuto con i prezzi di oggi.`}
+              ? "Regione e piano sono già questi. Non serve un codice. La mail quotidiana continua come prima."
+              : confirmed?.mode === "updated"
+                ? `Da ora la mail quotidiana usa i prezzi${
+                    confirmed ? ` ${tariffMailPhrase(confirmed.tariff)}` : ""
+                  } nella regione che hai appena confermato.`
+                : `Tutto pronto. Ogni giorno ti mandiamo i prezzi${
+                    confirmed ? ` ${tariffMailPhrase(confirmed.tariff)}` : ""
+                  } nella tua zona. Controlla la casella: ti arriva a breve una mail di benvenuto con i prezzi di oggi.`}
           </p>
 
           {confirmed ? (

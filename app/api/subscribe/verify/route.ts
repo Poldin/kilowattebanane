@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: verified.error }, { status: verified.status });
     }
 
-    const { subscriber, created, reactivated } = await confirmSubscriber(
+    const { subscriber, created, reactivated, updated } = await confirmSubscriber(
       email,
       verified.region,
       verified.contractType,
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
 
     return Response.json({
       ok: true,
-      status: created || reactivated ? "confirmed" : "already",
+      status: created || reactivated ? "confirmed" : updated ? "updated" : "already",
     });
   } catch (error) {
     console.error("subscribe verify", error);

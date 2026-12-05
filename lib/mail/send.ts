@@ -142,14 +142,22 @@ export async function sendDigestPreview(to: string, model: PriceMailModel) {
   return data?.id;
 }
 
-export async function sendSubscribeOtpEmail(to: string, code: string, otpId: string) {
-  const html = await render(SubscribeOtpEmail({ code }));
-  const text = await render(SubscribeOtpEmail({ code }), { plainText: true });
+export async function sendSubscribeOtpEmail(
+  to: string,
+  code: string,
+  otpId: string,
+  purpose: "signup" | "change" = "signup",
+) {
+  const html = await render(SubscribeOtpEmail({ code, purpose }));
+  const text = await render(SubscribeOtpEmail({ code, purpose }), { plainText: true });
   const { data, error } = await getResend().emails.send(
     {
       from: resendFrom(),
       to,
-      subject: "Conferma l'iscrizione a kilowatt e banane",
+      subject:
+        purpose === "change"
+          ? "Conferma la modifica a kilowatt e banane"
+          : "Conferma l'iscrizione a kilowatt e banane",
       html,
       text,
     },

@@ -6,11 +6,7 @@ import {
   issueSubscriberOtp,
 } from "@/lib/mail/subscribe-otp";
 import { sendSubscribeOtpEmail } from "@/lib/mail/send";
-import {
-  confirmSubscriber,
-  findSubscriberByEmail,
-  isMailingSubscriber,
-} from "@/lib/subscribers";
+import { findSubscriberByEmail, isMailingSubscriber } from "@/lib/subscribers";
 import { resolveMailTariff } from "@/lib/tariff-pref";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +44,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const existing = await findSubscriberByEmail(email);
+    const changing = existing != null && isMailingSubscriber(existing);
     if (existing && isMailingSubscriber(existing)) {
-      await confirmSubscriber(email, region as ItalianRegion, contractType);
-      return Response.json({ ok: true, status: "already" });
+      if (existing.region === region && existing.tariff === contractType) {
+        return Response.json({ ok: true, status: "already" });
+      }
     }
 
     const issued = await issueSubscriberOtp(email, region as ItalianRegion, contractType);
@@ -59,7 +57,7 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      await sendSubscribeOtpEmail(email, issued.otp, issued.id);
+      await sendSubscribeOtpEmail(email, issued.otp, issued.id, changing ? "change" : "signup");
     } catch (error) {
       console.error("subscribe otp mail", error);
       await deleteSubscriberOtp(issued.id).catch((cleanupError) => {
@@ -75,7 +73,11 @@ export async function POST(request: NextRequest) {
       console.error("subscribe otp invalidate", error);
     });
 
-    return Response.json({ ok: true, status: "otp" });
+    return Response.json({
+      ok: true,
+      status: "otp",
+      purpose: changing ? "change" : "signup",
+    });
   } catch (error) {
     console.error("subscribe", error);
     return Response.json(
