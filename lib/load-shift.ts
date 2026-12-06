@@ -149,15 +149,24 @@ export function durationHoursRounded(hours: number) {
   return Math.max(1, Math.round(hours));
 }
 
-export function cycleWindowCosts(
+export type CycleWindowStart = {
+  startSlot: number;
+  /** First quarter after the window. */
+  endSlot: number;
+  costCent: number;
+};
+
+/** Same cost as {@link cycleWindowCosts}, plus every start. Ties keep the earliest start. */
+export function cycleWindowStarts(
   pricesEurMwh: number[],
   kWh: number,
   durationHours: number,
-): CycleWindowCosts | null {
+): { costs: CycleWindowCosts; starts: CycleWindowStart[] } | null {
   const n = durationSlots(durationHours);
   if (pricesEurMwh.length < n || kWh <= 0) return null;
 
   const cents = pricesEurMwh.map(toEurocentPerKwh);
+  const starts: CycleWindowStart[] = [];
   let min = Infinity;
   let max = -Infinity;
 
@@ -167,11 +176,19 @@ export function cycleWindowCosts(
     const cost = (kWh / n) * windowSum;
     if (cost < min) min = cost;
     if (cost > max) max = cost;
+    starts.push({ startSlot: start, endSlot: start + n, costCent: cost });
   }
 
-  const avg =
-    cents.reduce((sum, value) => sum + value, 0) / cents.length;
-  return { min, mid: kWh * avg, max };
+  const avg = cents.reduce((sum, value) => sum + value, 0) / cents.length;
+  return { costs: { min, mid: kWh * avg, max }, starts };
+}
+
+export function cycleWindowCosts(
+  pricesEurMwh: number[],
+  kWh: number,
+  durationHours: number,
+): CycleWindowCosts | null {
+  return cycleWindowStarts(pricesEurMwh, kWh, durationHours)?.costs ?? null;
 }
 
 export function simulateLoadShift(

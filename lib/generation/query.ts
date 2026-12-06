@@ -130,6 +130,22 @@ async function rowsForDate(date: string): Promise<MixRow[]> {
   return rows;
 }
 
+export async function fetchItalyMixFetchedAt(date: string): Promise<string | null> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("generation_mix")
+    .select("fetched_at")
+    .eq("delivery_date", date)
+    .not("fetched_at", "is", null)
+    .order("fetched_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  const value = data?.fetched_at;
+  return typeof value === "string" && value ? value : null;
+}
+
 export async function fetchItalyMixForDate(date: string): Promise<ItalyMixPayload | null> {
   return payloadFromRows(await rowsForDate(date));
 }

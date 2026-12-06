@@ -98,6 +98,18 @@ export default function McpPage() {
               {" — "}storico giornaliero recente, in c€/kWh.
             </li>
             <li>
+              <span className="font-mono text-sm text-foreground">get_italy_generation_mix</span>
+              {" — "}mix elettrico italiano di un giorno, con l&apos;ora più pulita.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">get_italy_generation_period</span>
+              {" — "}rinnovabili e fossili su un periodo, in GWh.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">get_consumption_windows</span>
+              {" — "}quando consumare, per zona, tariffa e profilo.
+            </li>
+            <li>
               <span className="font-mono text-sm text-foreground">request_daily_price_email</span>
               {" — "}invia il codice. Non iscrive.
             </li>
