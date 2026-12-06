@@ -1,9 +1,10 @@
-import { publicSiteUrl } from "@/lib/app-url";
+import { directSiteUrl, publicSiteUrl } from "@/lib/app-url";
 
 export const revalidate = 3600;
 
 export async function GET() {
   const base = publicSiteUrl();
+  const mcp = `${directSiteUrl()}/api/mcp`;
 
   const body = `# kilowatt e banane
 
@@ -19,9 +20,20 @@ Nota: non è il prezzo in bolletta. Serve a sapere quando consumare se il contra
 ## Pagine
 
 - [Home](${base}/): grafico interattivo e iscrizione alla mail quotidiana
+- [Assistenti AI](${base}/mcp): come collegare il server MCP
+- MCP Streamable HTTP: ${mcp}
 - [Confronta offerte](${base}/offer-compare): stima di spesa annua luce per CAP, su open data Portale Offerte e futures CME Italian Power Baseload (GME)
 - [Studia il mercato](${base}/learn): capitoli corti sul mercato elettrico
 - [Campagne in corso](${base}/campagne): finanziamento di impianti fotovoltaici, con classifica di visibilità per chi mette di più
+
+## MCP
+
+Endpoint: ${mcp}
+Protocollo: Streamable HTTP, revisione 2026-07-28. Lo stesso URL risponde anche ai client stateless del 2025.
+Autenticazione: nessuna per la lettura dei prezzi.
+Strumenti, in quest'ordine: get_day_ahead_prices, get_day_ahead_history, request_daily_price_email, verify_daily_price_email.
+I prezzi sono l'ingrosso day-ahead in c€/kWh (1 c€/kWh = 10 EUR/MWh), per zona di mercato e per tipo di contratto in bolletta (fasce, bioraria, monoraria, dinamica). Non sono la bolletta, il gas, il PUN o il PSV. Se un giorno manca, non va inventato.
+L'iscrizione alla mail quotidiana avviene solo dopo request_daily_price_email e poi verify_daily_price_email con il codice che la persona legge nell'email. La risposta del primo passo è sempre la stessa e non dice se l'indirizzo è già iscritto. Senza un codice valido non si iscrive e non si cambia nulla.
 
 ## Come citarci
 

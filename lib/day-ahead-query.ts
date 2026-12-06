@@ -41,6 +41,24 @@ export async function fetchZoneDayPrices(
   }));
 }
 
+/** Latest ingest timestamp for one zone-day. Null when the column is empty. */
+export async function fetchZoneDayFetchedAt(zone: MarketZoneId, deliveryDate: string) {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("day_ahead_prices")
+    .select("fetched_at")
+    .eq("zone", zone)
+    .eq("delivery_date", deliveryDate)
+    .not("fetched_at", "is", null)
+    .order("fetched_at", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  const value = data?.fetched_at;
+  return typeof value === "string" && value ? value : null;
+}
+
 export async function countZoneDaySlots(zone: MarketZoneId, deliveryDate: string) {
   const supabase = createAdminClient();
   const { data, error } = await supabase
