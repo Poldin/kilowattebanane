@@ -93,6 +93,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/mcp" className={itemClass}>
+                Assistenti AI
+              </Link>
+            </li>
+            <li>
               <span className="text-sm text-neutral-500 dark:text-neutral-400">
                 Privacy
               </span>

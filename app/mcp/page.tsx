@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
+import { Header } from "@/components/Header";
+import { SignupProvider } from "@/components/SignupForm";
+import { directSiteUrl, publicSiteUrl } from "@/lib/app-url";
+
+const endpoint = `${directSiteUrl()}/api/mcp`;
+
+export const metadata: Metadata = {
+  title: "Assistenti AI",
+  description:
+    "Collega Claude, ChatGPT o un altro client MCP ai prezzi day-ahead di kilowatt e banane.",
+  alternates: { canonical: `${publicSiteUrl()}/mcp` },
+};
+
+const configExample = `{
+  "mcpServers": {
+    "kilowattebanane": {
+      "type": "http",
+      "url": "${endpoint}"
+    }
+  }
+}`;
+
+export default function McpPage() {
+  return (
+    <SignupProvider>
+      <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
+        <Header />
+        <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Assistenti AI</h1>
+          <div className="mt-6 space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
+            <p>
+              Un assistente può leggere gli stessi prezzi day-ahead della home e iscrivere una
+              persona alla mail quotidiana. Il protocollo è MCP su HTTP, revisione 2026-07-28.
+              Lo stesso indirizzo risponde anche ai client stateless del 2025.
+            </p>
+            <p>Endpoint, senza chiave per la lettura:</p>
+            <p>
+              <a className="font-mono text-sm text-foreground underline" href={endpoint}>
+                {endpoint}
+              </a>
+            </p>
+            <p>
+              I prezzi sono l&apos;ingrosso elettrico in c€/kWh (1 c€/kWh = 10 €/MWh), per zona
+              e per il tipo di contratto della home: fasce, bioraria, monoraria o dinamica. Non
+              sono la bolletta, il gas, il PUN o il PSV. Se un giorno non c&apos;è, l&apos;assistente
+              non deve inventarlo.
+            </p>
+            <p>
+              L&apos;iscrizione non parte dal primo messaggio. Il primo strumento manda il codice
+              email già usato sul sito; il secondo iscrive solo se la persona legge quel codice.
+              Un indirizzo in bounce o complaint non viene iscritto.
+            </p>
+          </div>
+
+          <h2 className="mt-10 text-xl font-semibold tracking-tight">Come collegarlo</h2>
+          <div className="mt-4 space-y-4 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+            <p>
+              In Claude, aggiungi un connettore personalizzato con l&apos;URL qui sopra e scegli
+              l&apos;accesso senza login. I menu si spostano: se non trovi «Customize → Connectors»,
+              segui{" "}
+              <a
+                className="text-foreground underline"
+                href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp"
+              >
+                la guida di Anthropic
+              </a>
+              .
+            </p>
+            <p>
+              In ChatGPT, da Plugins aggiungi un server MCP personalizzato, incolla l&apos;URL e
+              lascia l&apos;autenticazione vuota. La documentazione OpenAI descrive le azioni
+              complete per i piani Business, Enterprise ed Edu; un piano che ammette solo la
+              lettura userà i due strumenti dei prezzi. Controlla{" "}
+              <a
+                className="text-foreground underline"
+                href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"
+              >
+                la pagina OpenAI
+              </a>{" "}
+              perché i piani cambiano.
+            </p>
+            <p>Esempio per un client che accetta questo formato. Non è un formato universale.</p>
+          </div>
+          <pre className="mt-4 overflow-x-auto rounded-lg bg-neutral-100 p-4 text-sm leading-relaxed text-foreground dark:bg-neutral-900">
+            {configExample}
+          </pre>
+
+          <h2 className="mt-10 text-xl font-semibold tracking-tight">Strumenti</h2>
+          <ul className="mt-4 list-disc space-y-2 pl-5 text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+            <li>
+              <span className="font-mono text-sm text-foreground">get_day_ahead_prices</span>
+              {" — "}prezzo di un giorno, per zona o regione e tipo di contratto.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">get_day_ahead_history</span>
+              {" — "}storico giornaliero recente, in c€/kWh.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">request_daily_price_email</span>
+              {" — "}invia il codice. Non iscrive.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">verify_daily_price_email</span>
+              {" — "}iscrive solo con il codice letto dalla persona.
+            </li>
+          </ul>
+        </main>
+        <Footer />
+      </div>
+    </SignupProvider>
+  );
+}
