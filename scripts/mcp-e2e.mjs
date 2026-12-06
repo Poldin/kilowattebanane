@@ -83,17 +83,21 @@ async function main() {
   const names = tools.map((tool) => tool.name);
   assert(
     names.join(",") ===
-      "get_day_ahead_prices,get_day_ahead_history,request_daily_price_email,verify_daily_price_email",
+      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,request_daily_price_email,verify_daily_price_email",
     `tool order ${names.join(",")}`,
   );
-  const readTools = tools.slice(0, 2);
-  const writeTools = tools.slice(2);
+  const readTools = tools.filter((tool) => !tool.name.startsWith("request_") && !tool.name.startsWith("verify_"));
+  const writeTools = tools.filter((tool) => tool.name.startsWith("request_") || tool.name.startsWith("verify_"));
   assert(readTools.every((tool) => tool.annotations?.readOnlyHint === true), "read tools not read-only");
   assert(writeTools.every((tool) => tool.annotations?.readOnlyHint === false), "signup tools look read-only");
   for (const tool of tools) {
     assert(tool.inputSchema, `${tool.name} missing inputSchema`);
     assert(tool.outputSchema, `${tool.name} missing outputSchema`);
-    assert(tool.description?.includes("c€/kWh") || tool.name.startsWith("verify"), `${tool.name} description`);
+    if (tool.name.startsWith("get_italy")) {
+      assert(tool.description?.includes("Energy-Charts"), `${tool.name} description`);
+    } else if (!tool.name.startsWith("verify")) {
+      assert(tool.description?.includes("c€/kWh"), `${tool.name} description`);
+    }
   }
   console.log("tools", names.join(", "));
 
@@ -155,6 +159,78 @@ async function main() {
   console.log(
     "prices",
     price.available ? `${price.delivery_date} as_of=${price.as_of} hours=${price.hours.length}` : price.error,
+  );
+
+  const unknownArg = await rpc("tools/call", {
+    name: "get_day_ahead_prices",
+    arguments: { region: "Lombardia", delivery_date: "2020-01-01" },
+    _meta: meta(),
+  });
+  const unknownResult = toolPayload(unknownArg);
+  assert(unknownResult.isError === true, "unknown delivery_date should be isError");
+  assert(
+    String(unknownResult.content?.[0]?.text ?? "").includes("delivery_date"),
+    "unknown key should be named",
+  );
+  console.log("unknown delivery_date rejected");
+
+  const mix = await rpc("tools/call", {
+    name: "get_italy_generation_mix",
+    arguments: {},
+    _meta: meta(),
+  });
+  const mixResult = toolPayload(mix);
+  assert(mixResult.isError !== true, `mix ${mixResult.content?.[0]?.text}`);
+  const mixBody = mixResult.structuredContent;
+  assert(mixBody?.source === "Energy-Charts", "mix source");
+  if (mixBody.available) {
+    assert(typeof mixBody.as_of === "string", "mix as_of");
+    assert(mixBody.day?.renewable_label, "renewable label");
+    assert(mixBody.hours.length > 0, "mix hours");
+  }
+  console.log(
+    "mix",
+    mixBody.available
+      ? `${mixBody.delivery_date} as_of=${mixBody.as_of} ren=${mixBody.day.renewable_label}`
+      : mixBody.error,
+  );
+
+  const period = await rpc("tools/call", {
+    name: "get_italy_generation_period",
+    arguments: { days: 28 },
+    _meta: meta(),
+  });
+  const periodResult = toolPayload(period);
+  assert(periodResult.isError !== true, `period ${periodResult.content?.[0]?.text}`);
+  const periodBody = periodResult.structuredContent;
+  if (periodBody.available) {
+    assert(periodBody.days_returned > 0 && periodBody.days_returned <= 28, "period length");
+    assert(periodBody.renewable_label, "period renewable");
+  }
+  console.log(
+    "period",
+    periodBody.available
+      ? `${periodBody.from}..${periodBody.to} n=${periodBody.days_returned} ren=${periodBody.renewable_label}`
+      : periodBody.error,
+  );
+
+  const windows = await rpc("tools/call", {
+    name: "get_consumption_windows",
+    arguments: { region: "Lombardia", tariff: "dinamica", profile: "washer" },
+    _meta: meta(),
+  });
+  const windowsResult = toolPayload(windows);
+  assert(windowsResult.isError !== true, `windows ${windowsResult.content?.[0]?.text}`);
+  const advice = windowsResult.structuredContent;
+  assert(Array.isArray(advice.profiles) && advice.profiles.length >= 8, "profile catalog");
+  if (advice.available) {
+    assert(advice.advice_best, "advice");
+    assert(advice.profile?.id === "washer", "washer profile");
+    assert(advice.profile.loads[0]?.cheapest?.from_local, "cheapest window");
+  }
+  console.log(
+    "windows",
+    advice.available ? `${advice.delivery_date} ${advice.advice_best}` : advice.error,
   );
 
   const history = await rpc("tools/call", {

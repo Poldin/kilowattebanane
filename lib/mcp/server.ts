@@ -16,12 +16,35 @@ import {
   type DayAheadHistoryOutput,
   type DayAheadPriceOutput,
 } from "@/lib/mcp/prices";
+import {
+  consumptionWindowsOutput,
+  emptyConsumptionWindows,
+  profileSummaries,
+  readConsumptionWindows,
+  type ConsumptionWindowsOutput,
+} from "@/lib/mcp/consumption";
+import {
+  emptyItalyMixDay,
+  emptyItalyMixPeriod,
+  italyMixDayOutput,
+  italyMixPeriodOutput,
+  MIX_PERIOD_MAX_DAYS,
+  readItalyGenerationMix,
+  readItalyGenerationPeriod,
+  type ItalyMixDayOutput,
+  type ItalyMixPeriodOutput,
+} from "@/lib/mcp/mix";
+import { SIM_APPLIANCES } from "@/lib/load-shift";
 
 const ZONE_ENUM = MARKET_ZONE_IDS as [MarketZoneId, ...MarketZoneId[]];
 const REGION_ENUM = ITALIAN_REGIONS as [ItalianRegion, ...ItalianRegion[]];
 const TARIFF_ENUM = ["fasce", "bioraria", "monoraria", "dinamica"] as [
   TariffPlanId,
   ...TariffPlanId[],
+];
+const PROFILE_ENUM = SIM_APPLIANCES.map((item) => item.id) as [
+  (typeof SIM_APPLIANCES)[number]["id"],
+  ...(typeof SIM_APPLIANCES)[number]["id"][],
 ];
 
 const zoneField = z
@@ -45,6 +68,8 @@ const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Use an ISO date YYYY-MM-DD.")
   .refine((value) => dateFromParam(value) != null, "That is not a real calendar date. Use YYYY-MM-DD.");
+
+const strict = z.strictObject;
 
 const priceOutput = z.object({
   available: z.boolean(),
@@ -197,6 +222,18 @@ const HISTORY_TOOL =
   "Read recent daily day-ahead wholesale prices for one zone, in c€/kWh, with ISO dates. Each point is one stored delivery day: min, avg and max of that day's hourly averages, plus tariff_cent_per_kwh, the single daily figure the homepage uses for the tariff. fasce is the unweighted mean of the F1, F2 and F3 hourly averages; bioraria is the unweighted mean of F1 and F23; monoraria and dinamica are the mean of all hourly prices. Not a bill and not weighted by household consumption. window is the min, avg and max of the hourly prices inside the returned days. as_of is the Europe/Rome date of fetched_at on the newest returned delivery day, or null if that timestamp is missing. Does NOT return quarter-hour or hourly slots (use get_day_ahead_prices). Does NOT return gas, PSV, PUN, or retail offers. Does NOT fill gaps: a day the site does not store as 24 hourly values is absent, not interpolated. Default 30 calendar days, maximum 366, ending at until or at the latest stored day when until is omitted or later than the data. " +
   filterCatalog();
 
+const MIX_DAY_TOOL =
+  "Read the Italian electricity generation mix for one day, the same series as the homepage chart. Returns the latest point (default badges: source shares and GW) and the day-so-far or full-day energy summary (renewable and fossil shares, GWh, cleanest hour, peak GW, average GW). as_of is the ISO timestamp of the latest included point. share is a fraction (0.36 means 36%); share_label matches the homepage rounding. Units: MW and GW for power, MWh with a GWh/TWh label for energy. Source is Energy-Charts, Italy-wide, not a bidding zone and not a bill. Does NOT estimate a missing day or a missing hour: if the date is absent, available is false. Does NOT return zonal prices: use get_day_ahead_prices. Does NOT return a multi-day total: use get_italy_generation_period. The parameter for the day is date (YYYY-MM-DD). delivery_date is rejected. Omit date for the latest stored day.";
+
+const MIX_PERIOD_TOOL =
+  `Read the Italian generation mix over a bounded period, the same energy-weighted totals as the homepage lookback mix. Default 30 calendar days ending on the latest stored day, maximum ${MIX_PERIOD_MAX_DAYS}. Or pass from and to together (ISO dates, inclusive, at most ${MIX_PERIOD_MAX_DAYS} days). Returns renewable and fossil shares, total energy, cleanest day, peak GW, average GW, and source shares. as_of is the latest included delivery date, not a clock time. share is a fraction; share_label matches the homepage. Source is Energy-Charts, Italy-wide. Days with no stored mix are omitted, not interpolated. Does NOT invent a missing day. Does NOT return one day's hourly curve: use get_italy_generation_mix.`;
+
+const CONSUMPTION_TOOL =
+  "Advise when to run a household load in one Italian bidding zone, using the homepage's tariff tips and appliance windows. Prices are wholesale c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), and appliance costs are wholesale euros for the stated kWh, not the bill. Returns advice_best and advice_worst as the same Italian sentences as the price chart (🍌 cheapest stretch, 🐵 hours to avoid; for fasce/bioraria the cheap and peak bands; for monoraria a note that the bill does not change by hour). profiles lists every appliance the homepage can simulate, with kWh/day and the assumptions. Pass profile to also get that appliance's cheapest and dearest wholesale windows on the day, plus cleaner_if_similar_price: the earliest start at most 5% above the cheapest wholesale cost with the highest Italy-wide renewable share. Renewable share is national generation, not the zone. Costs are wholesale euros, not the bill. Clock labels are 15-minute steps from local midnight. Does NOT subscribe anyone. Does NOT estimate a missing price day or missing generation hour. Omit profile to list the appliances and still get the tariff advice. The day parameter is date, not delivery_date. " +
+  profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ") +
+  ". " +
+  filterCatalog();
+
 const REQUEST_TOOL =
   "Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Uses the same code email and subscriber_signup_otp rules as the website. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing changes until verify_daily_price_email accepts the code the person reads out. Do not invent a code. Do not call this unless that person asked to use that exact address. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is actually emailed when delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits, when hit, are an error and are the same either way: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
   filterCatalog();
@@ -228,6 +265,65 @@ function priceText(output: DayAheadPriceOutput) {
     `as_of ${output.as_of ?? "null"} (Europe/Rome date of fetched_at ${output.fetched_at ?? "null"}).`,
     `Source: ${output.source}. Not a bill price.`,
   ].join(" ");
+}
+
+function mixDayText(output: ItalyMixDayOutput) {
+  if (!output.available || !output.day) {
+    return output.error ?? "No Italian generation mix is available. Nothing was estimated.";
+  }
+  const sources = output.latest_point?.sources
+    .map((row) => `${row.label} ${row.share_label}`)
+    .join(", ");
+  return [
+    `Italian generation on ${output.delivery_date} (${output.complete_day ? "full day" : "so far"}), as_of ${output.as_of}.`,
+    `Day energy: renewables ${output.day.renewable_label}, fossil ${output.day.fossil_label}, ${output.day.energy_label}.`,
+    `Cleanest hour ${output.day.cleanest_hour_label} (${output.day.cleanest_renewable_label} renewables). Peak ${output.day.peak_gw_label} at ${output.day.peak_hour_label}. Average ${output.day.avg_gw_label}.`,
+    sources ? `Latest point: ${sources}, ${output.latest_point?.total_gw_label}.` : "",
+    `Source: ${output.source}. Italy-wide, not a bidding zone. Not estimated.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function mixPeriodText(output: ItalyMixPeriodOutput) {
+  if (!output.available) return output.error ?? "No generation history is available. Nothing was estimated.";
+  const sources = output.sources.map((row) => `${row.label} ${row.share_label}`).join(", ");
+  return [
+    `Italian generation from ${output.from} to ${output.to} (ISO dates), ${output.days_returned} stored days. as_of ${output.as_of}.`,
+    `Renewables ${output.renewable_label}, fossil ${output.fossil_label}, ${output.energy_label}.`,
+    sources ? `Sources: ${sources}.` : "",
+    `Source: ${output.source}. Gaps are omitted. Not a bidding zone.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function consumptionText(output: ConsumptionWindowsOutput) {
+  if (!output.available) return output.error ?? "No consumption advice is available. Nothing was estimated.";
+  const profile = output.profile
+    ? output.profile.loads
+        .map((load) => {
+          const cheap = load.cheapest
+            ? `cheapest ${load.cheapest.from_local}–${load.cheapest.to_local} (${load.cheapest.wholesale_eur} € wholesale${load.cheapest.renewable_label ? `, ${load.cheapest.renewable_label} renewable Italy` : ""})`
+            : "no window";
+          const green = load.cleaner_if_similar_price
+            ? ` cleaner-and-similar-price ${load.cleaner_if_similar_price.from_local}–${load.cleaner_if_similar_price.to_local} (${load.cleaner_if_similar_price.renewable_label})`
+            : "";
+          return `${load.label}: ${cheap}.${green}`;
+        })
+        .join(" ")
+    : "No appliance profile selected; profiles are listed in the structured result.";
+  return [
+    `${output.zone} (${output.zone_name}) on ${output.delivery_date}, tariff ${output.tariff}.`,
+    output.advice_best ?? "",
+    output.advice_worst ?? "",
+    output.mix_renewable_label
+      ? `Italy-wide renewables that day: ${output.mix_renewable_label} (as_of ${output.mix_as_of ?? "null"}).`
+      : "No generation mix for that day, so greenness was not combined.",
+    profile,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function historyText(output: DayAheadHistoryOutput) {
@@ -262,13 +358,15 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Prezzi day-ahead",
         description: PRICE_TOOL,
-        inputSchema: z.object({
+        inputSchema: strict({
           zone: zoneField,
           region: regionField,
           tariff: tariffField,
           date: isoDate
             .optional()
-            .describe("ISO delivery date YYYY-MM-DD in Europe/Rome. Omit to use the homepage's default day."),
+            .describe(
+              "ISO delivery date YYYY-MM-DD in Europe/Rome. The parameter name is date. delivery_date is not accepted. Omit to use the homepage's default day.",
+            ),
         }),
         outputSchema: priceOutput,
         annotations: READ_ONLY,
@@ -295,7 +393,7 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Storico prezzi day-ahead",
         description: HISTORY_TOOL,
-        inputSchema: z.object({
+        inputSchema: strict({
           zone: zoneField,
           region: regionField,
           tariff: tariffField,
@@ -332,11 +430,110 @@ export const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
+      "get_italy_generation_mix",
+      {
+        title: "Mix elettrico italiano",
+        description: MIX_DAY_TOOL,
+        inputSchema: strict({
+          date: isoDate
+            .optional()
+            .describe("ISO delivery date YYYY-MM-DD. The name is date, not delivery_date. Omit for the latest stored day."),
+        }),
+        outputSchema: italyMixDayOutput,
+        annotations: READ_ONLY,
+      },
+      async ({ date }) => {
+        try {
+          const { output, invalid } = await readItalyGenerationMix({ date });
+          return toolResult(mixDayText(output), output, invalid);
+        } catch (error) {
+          console.error("mcp get_italy_generation_mix", error);
+          const output = emptyItalyMixDay("Generation mix is temporarily unavailable. Nothing was estimated.");
+          return toolResult(output.error ?? "Unavailable", output, true);
+        }
+      },
+    );
+
+    server.registerTool(
+      "get_italy_generation_period",
+      {
+        title: "Mix elettrico su un periodo",
+        description: MIX_PERIOD_TOOL,
+        inputSchema: strict({
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(MIX_PERIOD_MAX_DAYS)
+            .optional()
+            .describe(`Calendar days ending at until, or at the latest stored day. Default 30. Maximum ${MIX_PERIOD_MAX_DAYS}.`),
+          until: isoDate.optional().describe("ISO end date YYYY-MM-DD. Omit to end on the latest stored day."),
+          from: isoDate.optional().describe("ISO start date. Pass with to, and do not also pass days."),
+          to: isoDate.optional().describe("ISO end date inclusive. Pass with from."),
+        }),
+        outputSchema: italyMixPeriodOutput,
+        annotations: READ_ONLY,
+      },
+      async ({ days, until, from, to }) => {
+        try {
+          const { output, invalid } = await readItalyGenerationPeriod({ days, until, from, to });
+          return toolResult(mixPeriodText(output), output, invalid);
+        } catch (error) {
+          console.error("mcp get_italy_generation_period", error);
+          const output = emptyItalyMixPeriod("Generation history is temporarily unavailable. Nothing was estimated.");
+          return toolResult(output.error ?? "Unavailable", output, true);
+        }
+      },
+    );
+
+    server.registerTool(
+      "get_consumption_windows",
+      {
+        title: "Quando consumare",
+        description: CONSUMPTION_TOOL,
+        inputSchema: strict({
+          zone: zoneField,
+          region: regionField,
+          tariff: tariffField,
+          profile: z
+            .enum(PROFILE_ENUM)
+            .optional()
+            .describe(
+              `Homepage appliance id. Omit to list every profile and still get the tariff's best and worst advice. ${profileSummaries()
+                .map((item) => item.id)
+                .join(", ")}.`,
+            ),
+          date: isoDate
+            .optional()
+            .describe("ISO delivery date YYYY-MM-DD. The name is date, not delivery_date. Omit for the homepage default day."),
+        }),
+        outputSchema: consumptionWindowsOutput,
+        annotations: READ_ONLY,
+      },
+      async ({ zone, region, tariff, profile, date }) => {
+        try {
+          const { output, invalid } = await readConsumptionWindows({
+            zone,
+            region,
+            tariff: tariff ?? DEFAULT_TARIFF_PLAN,
+            profile,
+            date,
+          });
+          return toolResult(consumptionText(output), output, invalid);
+        } catch (error) {
+          console.error("mcp get_consumption_windows", error);
+          const output = emptyConsumptionWindows("Consumption advice is temporarily unavailable. Nothing was estimated.");
+          return toolResult(output.error ?? "Unavailable", output, true);
+        }
+      },
+    );
+
+    server.registerTool(
       "request_daily_price_email",
       {
         title: "Chiedi il codice della mail prezzi",
         description: REQUEST_TOOL,
-        inputSchema: z.object({
+        inputSchema: strict({
           email: z
             .string()
             .max(254)
@@ -397,7 +594,7 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Verifica il codice e iscrivi",
         description: VERIFY_TOOL,
-        inputSchema: z.object({
+        inputSchema: strict({
           email: z
             .string()
             .max(254)
