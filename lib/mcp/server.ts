@@ -147,9 +147,8 @@ const historyOutput = z.object({
 
 const requestOutput = z.object({
   ok: z.boolean(),
-  status: z.enum(["code_sent", "already_subscribed", "invalid", "rate_limited", "unavailable"]),
+  status: z.enum(["code_sent", "invalid", "rate_limited", "unavailable"]),
   subscribed: z.literal(false),
-  purpose: z.enum(["signup", "change"]).nullable(),
   email: z.string().nullable(),
   region: z.string().nullable(),
   zone: z.string().nullable(),
@@ -199,11 +198,11 @@ const HISTORY_TOOL =
   filterCatalog();
 
 const REQUEST_TOOL =
-  "Ask for the daily wholesale-price email, or for a change of region or tariff on an existing subscription. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Sends the same 6-digit code email as the website and stores it in subscriber_signup_otp. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing is on the list until verify_daily_price_email succeeds with the code the person reads out. Do not invent a code. Do not call this unless that person asked to subscribe or change that exact address. Limits match the website: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. Bounce and complaint suppressions are refused. If the address is already subscribed with the same region and tariff, status is already_subscribed and no code is sent. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
+  "Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Uses the same code email and subscriber_signup_otp rules as the website. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing changes until verify_daily_price_email accepts the code the person reads out. Do not invent a code. Do not call this unless that person asked to use that exact address. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is actually emailed when delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits, when hit, are an error and are the same either way: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
   filterCatalog();
 
 const VERIFY_TOOL =
-  "Verify the 6-digit code the person reads from the signup email, then subscribe them or apply the region and tariff stored with that code. The subscription is for the daily wholesale day-ahead email in c€/kWh, not a bill, gas, PUN, or PSV feed. Call this only after request_daily_price_email, and only with the code they read out. A wrong, expired, used, or missing code does not create or change a subscription (code_accepted false). On success, status is confirmed (new or reactivated; a welcome email is sent, same as the website), updated (already subscribed, preferences changed), or already (code accepted, preferences unchanged). If there is no usable code but the address is already subscribed, status is already, code_accepted is false, and nothing changes. A bounce or complaint suppression still refuses the subscription even if the code was valid. Does NOT issue a new code: use request_daily_price_email. Does NOT look up prices: use get_day_ahead_prices.";
+  "Verify the 6-digit code the person reads from the signup email, then subscribe them or apply the region and tariff stored with that code. The subscription is for the daily wholesale day-ahead email in c€/kWh, not a bill, gas, PUN, or PSV feed. Call this only after request_daily_price_email, and only with the code they read out. A missing, wrong, expired, or already-used code returns the same invalid result and does not create or change a subscription. That error does NOT say whether the address is already subscribed or suppressed. Nothing is resubscribed or changed without a valid code. On success, status is confirmed (new or reactivated; a welcome email is sent, same as the website), updated (preferences changed), or already (code accepted and the preferences were already those). Does NOT issue a new code: use request_daily_price_email. Does NOT look up prices: use get_day_ahead_prices.";
 
 function toolResult<T extends Record<string, unknown>>(text: string, output: T, isError = false) {
   return {
@@ -365,7 +364,6 @@ export const mcpHandler = createMcpHandler(
             ok: false as const,
             status: failureStatus(result.status),
             subscribed: false as const,
-            purpose: null,
             email: null,
             region: null,
             zone: null,
@@ -375,41 +373,19 @@ export const mcpHandler = createMcpHandler(
           };
           return toolResult(result.error, output, true);
         }
-        if (result.status === "already") {
-          const output = {
-            ok: true as const,
-            status: "already_subscribed" as const,
-            subscribed: false as const,
-            purpose: null,
-            email: result.email,
-            region: result.region,
-            zone: result.zone,
-            tariff: result.tariff,
-            tariff_label: result.tariff ? tariffLabel(result.tariff) : null,
-            message:
-              "Questo indirizzo è già iscritto con la stessa regione e lo stesso tipo di contratto. Non ho inviato un codice e non ho cambiato nulla.",
-          };
-          return toolResult(
-            "Already subscribed with the same region and tariff. No code was sent and nobody was changed. Do not call verify_daily_price_email.",
-            output,
-            false,
-          );
-        }
         const output = {
           ok: true as const,
           status: "code_sent" as const,
           subscribed: false as const,
-          purpose: result.purpose,
           email: result.email,
           region: result.region,
           zone: result.zone,
           tariff: result.tariff,
-          tariff_label: tariffLabel(result.tariff),
-          message:
-            "Codice inviato. Nessuno è iscritto e nessuna preferenza è cambiata finché verify_daily_price_email non accetta il codice che la persona legge nell'email.",
+          tariff_label: result.tariff ? tariffLabel(result.tariff) : null,
+          message: result.message,
         };
         return toolResult(
-          "A code email was sent. Nobody is subscribed yet. Ask the person to read the 6-digit code, then call verify_daily_price_email. Do not invent the code.",
+          `${result.message} Nobody is subscribed yet. If a code arrives, ask the person to read it and call verify_daily_price_email. Do not invent a code, and do not say whether this address was already subscribed.`,
           output,
           false,
         );
@@ -442,15 +418,13 @@ export const mcpHandler = createMcpHandler(
             ok: false as const,
             status: failureStatus(result.status),
             subscribed: false,
-            code_accepted: result.codeAccepted,
+            code_accepted: false,
             email: null,
             region: null,
             zone: null,
             tariff: null,
             tariff_label: null,
-            message: result.codeAccepted
-              ? `${result.error} Il codice era valido, ma l'indirizzo non è stato iscritto.`
-              : result.error,
+            message: result.error,
           };
           return toolResult(output.message, output, true);
         }
@@ -465,7 +439,7 @@ export const mcpHandler = createMcpHandler(
             zone: null,
             tariff: null,
             tariff_label: null,
-            message: "Richiesta ignorata.",
+            message: "Codice non valido o scaduto.",
           };
           return toolResult(output.message, output, true);
         }
@@ -474,15 +448,13 @@ export const mcpHandler = createMcpHandler(
           result.status === "confirmed"
             ? "Iscrizione confermata. La mail quotidiana partirà da questo indirizzo."
             : result.status === "updated"
-              ? "Preferenze aggiornate per un indirizzo già iscritto."
-              : result.codeAccepted
-                ? "Codice accettato. L'indirizzo era già iscritto con queste preferenze e non ho cambiato nulla."
-                : "Nessun codice è stato accettato. L'indirizzo risulta già iscritto e non ho cambiato regione o tariffa.";
+              ? "Preferenze aggiornate. La mail quotidiana userà la regione e il piano appena confermati."
+              : "Codice accettato. Regione e piano erano già questi: la mail quotidiana continua come prima.";
         const output = {
           ok: true as const,
           status: result.status,
           subscribed,
-          code_accepted: result.codeAccepted,
+          code_accepted: true,
           email: result.email,
           region: result.region,
           zone: result.zone,
@@ -497,6 +469,6 @@ export const mcpHandler = createMcpHandler(
   {
     serverInfo: { name: "kilowattebanane", version: "1.0.0" },
     instructions:
-      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. Signup tools send a code and subscribe only after verify_daily_price_email. Never invent a code or a missing price.",
+      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price.",
   },
 );

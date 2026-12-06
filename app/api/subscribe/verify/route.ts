@@ -17,10 +17,7 @@ export async function POST(request: NextRequest) {
     return Response.json({ error: result.error }, { status: result.status });
   }
   if (result.honeypot) {
-    return Response.json({ ok: true, status: "already" });
+    return Response.json({ ok: true, status: "confirmed" });
   }
-  return Response.json({
-    ok: true,
-    status: result.status === "confirmed" ? "confirmed" : result.status === "updated" ? "updated" : "already",
-  });
+  return Response.json({ ok: true, status: result.status });
 }

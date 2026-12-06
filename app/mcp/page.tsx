@@ -48,9 +48,9 @@ export default function McpPage() {
               non deve inventarlo.
             </p>
             <p>
-              L&apos;iscrizione non parte dal primo messaggio. Il primo strumento manda il codice
-              email già usato sul sito; il secondo iscrive solo se la persona legge quel codice.
-              Un indirizzo in bounce o complaint non viene iscritto.
+              L&apos;iscrizione non parte dal primo messaggio. Se l&apos;indirizzo può ricevere
+              posta, arriva lo stesso codice usato sul sito. Il passo successivo iscrive solo se
+              la persona legge quel codice. La risposta non dice se l&apos;indirizzo è già iscritto.
             </p>
           </div>
 

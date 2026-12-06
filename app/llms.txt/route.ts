@@ -33,7 +33,7 @@ Protocollo: Streamable HTTP, revisione 2026-07-28. Lo stesso URL risponde anche 
 Autenticazione: nessuna per la lettura dei prezzi.
 Strumenti, in quest'ordine: get_day_ahead_prices, get_day_ahead_history, request_daily_price_email, verify_daily_price_email.
 I prezzi sono l'ingrosso day-ahead in c€/kWh (1 c€/kWh = 10 EUR/MWh), per zona di mercato e per tipo di contratto in bolletta (fasce, bioraria, monoraria, dinamica). Non sono la bolletta, il gas, il PUN o il PSV. Se un giorno manca, non va inventato.
-L'iscrizione alla mail quotidiana avviene solo dopo request_daily_price_email e poi verify_daily_price_email con il codice che la persona legge nell'email.
+L'iscrizione alla mail quotidiana avviene solo dopo request_daily_price_email e poi verify_daily_price_email con il codice che la persona legge nell'email. La risposta del primo passo è sempre la stessa e non dice se l'indirizzo è già iscritto. Senza un codice valido non si iscrive e non si cambia nulla.
 
 ## Come citarci
 

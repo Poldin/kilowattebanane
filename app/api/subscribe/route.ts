@@ -21,8 +21,5 @@ export async function POST(request: NextRequest) {
   if (!result.ok) {
     return Response.json({ error: result.error }, { status: result.status });
   }
-  if (result.status === "already") {
-    return Response.json({ ok: true, status: "already" });
-  }
-  return Response.json({ ok: true, status: "otp", purpose: result.purpose });
+  return Response.json({ ok: true, status: "otp" });
 }
