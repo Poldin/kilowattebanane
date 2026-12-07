@@ -611,7 +611,9 @@ export const mcpHandler = createMcpHandler(
       },
       async (input) => {
         try {
+          const started = Date.now();
           const { output, invalid } = await readBestElectricityOffers(input);
+          console.log("mcp find_best_electricity_offers", { ms: Date.now() - started, n: output.offers.length });
           return toolResult(bestOffersText(output), output, invalid);
         } catch (error) {
           console.error("mcp find_best_electricity_offers", error);
