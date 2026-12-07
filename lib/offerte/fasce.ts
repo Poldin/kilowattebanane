@@ -82,13 +82,14 @@ export function fasciaForHour(isoDate: string, hour: number): FasciaId {
   return "f3";
 }
 
+const ROME_HOUR_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: ROME_TZ,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
 export function romeHourFromIso(slotStart: string) {
-  const hour = new Intl.DateTimeFormat("en-GB", {
-    timeZone: ROME_TZ,
-    hour: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(slotStart));
-  return Number(hour);
+  return Number(ROME_HOUR_FORMAT.format(new Date(slotStart)));
 }
 
 export function normalizeFasciaShares(input?: {

@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { fasciaSharesFor, parseConsumoProfilo } from "@/lib/offerte/consumo-profile";
 import { estimateOfferBill } from "@/lib/offerte/bill";
 import { offerteReadClient, paginateSelect } from "@/lib/offerte/db";
-import { romeToday } from "@/lib/offerte/dates";
+import { addIsoDays, romeToday } from "@/lib/offerte/dates";
 import type { MlComponentInput } from "@/lib/offerte/estimate";
 import { resolveOffertePlan } from "@/lib/offerte/codice";
 import { loadPunForwardBlend, type PunForwardBlend } from "@/lib/offerte/forward";
@@ -36,6 +36,7 @@ import { loadParametriAsOf, loadParametriMap, regulatedStack } from "@/lib/offer
 import { offerResidenza, residenzaAllows } from "@/lib/offerte/residenza";
 import { OFFERTE_CACHE_TAG } from "@/lib/offerte/revalidate";
 import { loadLatestPunShape, type PunShape } from "@/lib/offerte/shape";
+import { readDatasetSnapshot, readGeoSnapshot } from "@/lib/offerte/search-snapshot";
 
 export type {
   CapPlace,
@@ -195,8 +196,12 @@ async function lookupCapUncached(normalized: string): Promise<CapPlace[]> {
   });
 }
 
-type SearchDataset = {
+/** Selective coverage, "livello:codice" -> offer ids, for offers whose coverage is not national. */
+export type CoverageIndex = { placet: Map<string, number[]>; ml: Map<string, number[]> };
+
+export type SearchDataset = {
   today: string;
+  /** Rows valid on `today` or the day after; filtered again per request by validity. */
   placetRows: PlacetRow[];
   mlRows: MlRow[];
   componentiByOffer: Map<number, MlCompRow[]>;
@@ -209,16 +214,19 @@ type SearchDataset = {
   shape: PunShape | null;
   offersAsOf: string | null;
   regulatedAsOf: string | null;
+  builtAt: string;
+  source: "snapshot" | "live";
+  coverage: CoverageIndex | null;
 };
 
 /** Offers, kernels and parameters change once a night; forwards once a day. */
-const DATASET_TTL_MS = 30 * 60_000;
+const DATASET_TTL_MS = 10 * 60_000;
 const RESULT_TTL_MS = 10 * 60_000;
 const RESULT_MAX = 300;
 const CAP_TTL_MS = 6 * 60 * 60_000;
 const COVERAGE_TTL_MS = 30 * 60_000;
 /** Bump when the bill or the filters change, so the shared Data Cache never serves old numbers. */
-const SEARCH_CACHE_VERSION = "offerte-search-v4";
+const SEARCH_CACHE_VERSION = "offerte-search-v5";
 
 /**
  * A kernel that prices no energy cannot be ranked: it would look cheapest because the kWh are free.
@@ -247,7 +255,7 @@ type DatasetEntry = {
 const datasetCache = new Map<string, DatasetEntry>();
 
 function startDatasetLoad(key: string, cliente: OfferteCliente, today: string, previous?: SearchDataset) {
-  const entry: DatasetEntry = { at: Date.now(), promise: buildSearchDataset(cliente, today), value: previous };
+  const entry: DatasetEntry = { at: Date.now(), promise: loadDatasetPreferSnapshot(cliente, today), value: previous };
   datasetCache.set(key, entry);
   entry.promise.then(
     (value) => {
@@ -262,7 +270,35 @@ function startDatasetLoad(key: string, cliente: OfferteCliente, today: string, p
   return entry;
 }
 
-/** In-memory, per instance: one load per cliente and Rome day, stale-while-revalidate after 30 minutes. */
+/** Snapshot first (one storage read), live database as fallback. */
+async function loadDatasetPreferSnapshot(cliente: OfferteCliente, today: string) {
+  try {
+    const snapshot = await readDatasetSnapshot(cliente, today);
+    if (snapshot) return snapshot;
+    console.warn("offerte: no usable search snapshot, loading live", { cliente, today });
+  } catch (error) {
+    console.warn("offerte: search snapshot unreadable, loading live", {
+      cliente,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return buildSearchDatasetLive(cliente, today);
+}
+
+/** Install a freshly built dataset in this instance (used right after a snapshot rebuild). */
+export function primeSearchDataset(cliente: OfferteCliente, today: string, dataset: SearchDataset) {
+  datasetCache.set(`${cliente}|${today}`, { at: Date.now(), promise: Promise.resolve(dataset), value: dataset });
+}
+
+/** Load (or refresh in the background) the dataset for this instance; used by the warm-up route. */
+export function warmSearchDataset(cliente: OfferteCliente) {
+  return loadSearchDataset(cliente);
+}
+
+/**
+ * In-memory, per instance: one load per cliente and Rome day, stale-while-revalidate after
+ * 10 minutes, so expiry never blocks a request once the instance has data.
+ */
 function loadSearchDataset(cliente: OfferteCliente): Promise<SearchDataset> {
   const today = romeToday();
   const key = `${cliente}|${today}`;
@@ -282,15 +318,20 @@ function loadSearchDataset(cliente: OfferteCliente): Promise<SearchDataset> {
   return entry.promise;
 }
 
-async function buildSearchDataset(cliente: OfferteCliente, today: string): Promise<SearchDataset> {
+export async function buildSearchDatasetLive(
+  cliente: OfferteCliente,
+  today: string,
+  options: { withCoverage?: boolean } = {},
+): Promise<SearchDataset> {
   const client = offerteReadClient();
+  const tomorrow = addIsoDays(today, 1);
   const [placetRows, mlRows] = await Promise.all([
     paginateSelect<PlacetRow>((from, to) =>
       client
         .from("po_placet_e_live")
         .select(PLACET_COLS)
         .eq("tipo_cliente", cliente)
-        .lte("valid_from", today)
+        .lte("valid_from", tomorrow)
         .gte("valid_to", today)
         .order("id")
         .range(from, to),
@@ -300,7 +341,7 @@ async function buildSearchDataset(cliente: OfferteCliente, today: string): Promi
         .from("po_ml_e_live")
         .select(ML_COLS)
         .eq("tipo_cliente", cliente)
-        .lte("valid_from", today)
+        .lte("valid_from", tomorrow)
         .gte("valid_to", today)
         .order("id")
         .range(from, to),
@@ -308,7 +349,9 @@ async function buildSearchDataset(cliente: OfferteCliente, today: string): Promi
   ]);
   const mlIds = mlRows.map((row) => row.id);
   const placetIds = placetRows.map((row) => row.id);
-  const [componenti, kernels, dispacciamento, sconti, condizioni, params, forward, shape, regulatedAsOf] =
+  const selective = <T extends { id: number; coverage: string }>(rows: T[]) =>
+    rows.filter((row) => row.coverage !== "nazionale").map((row) => row.id);
+  const [componenti, kernels, dispacciamento, sconti, condizioni, params, forward, shape, regulatedAsOf, coverage] =
     await Promise.all([
       loadComponenti(mlIds),
       loadKernels(placetIds, mlIds),
@@ -319,6 +362,12 @@ async function buildSearchDataset(cliente: OfferteCliente, today: string): Promi
       loadPunForwardBlend(today),
       loadLatestPunShape(),
       loadParametriAsOf(),
+      options.withCoverage
+        ? Promise.all([
+            loadCoverageIndex("po_placet_e_copertura", selective(placetRows)),
+            loadCoverageIndex("po_ml_e_copertura", selective(mlRows)),
+          ]).then(([placet, ml]): CoverageIndex => ({ placet, ml }))
+        : Promise.resolve(null),
     ]);
   const offersAsOf = [...placetRows, ...mlRows].reduce<string | null>(
     (best, row) => (row.last_seen_on && (!best || row.last_seen_on > best) ? row.last_seen_on : best),
@@ -338,6 +387,9 @@ async function buildSearchDataset(cliente: OfferteCliente, today: string): Promi
     shape,
     offersAsOf,
     regulatedAsOf,
+    builtAt: new Date().toISOString(),
+    source: "live",
+    coverage,
   };
 }
 
@@ -363,14 +415,35 @@ const capMemo = memoByKey<CapPlace[]>(CAP_TTL_MS, 2000);
 const coverageMemo = memoByKey<Set<number>>(COVERAGE_TTL_MS, 500);
 const resultMemo = memoByKey<OfferteSearchResult>(RESULT_TTL_MS, RESULT_MAX);
 
+const GEO_TTL_MS = 6 * 60 * 60_000;
+let geoIndex: { at: number; promise: Promise<Map<string, CapPlace[]> | null> } | null = null;
+
+/** CAP -> places from the geo snapshot, loaded once per instance; null when unavailable. */
+function loadGeoIndex() {
+  if (geoIndex && Date.now() - geoIndex.at < GEO_TTL_MS) return geoIndex.promise;
+  const promise = readGeoSnapshot().catch((error) => {
+    console.warn("offerte: geo snapshot unreadable", error instanceof Error ? error.message : error);
+    return null;
+  });
+  geoIndex = { at: Date.now(), promise };
+  promise.then((value) => {
+    // Retry a missing snapshot after a minute instead of six hours.
+    if (!value && geoIndex?.promise === promise) geoIndex.at = Date.now() - GEO_TTL_MS + 60_000;
+  });
+  return promise;
+}
+
 export async function lookupCap(cap: string) {
   const normalized = cap.replace(/\D/g, "");
   if (!/^\d{5}$/.test(normalized)) return [] as CapPlace[];
-  return capMemo(normalized, () => lookupCapUncached(normalized));
+  return capMemo(normalized, async () => {
+    const geo = await loadGeoIndex();
+    return geo?.get(normalized) ?? lookupCapUncached(normalized);
+  });
 }
 
-function searchOfferteShared(query: OfferteSearchQuery, today: string) {
-  return unstable_cache(searchOfferteUncached, [SEARCH_CACHE_VERSION, today], {
+function searchOfferteShared(query: OfferteSearchQuery, today: string, datasetBuiltAt: string) {
+  return unstable_cache(searchOfferteUncached, [SEARCH_CACHE_VERSION, today, datasetBuiltAt], {
     revalidate: 3600,
     tags: [OFFERTE_CACHE_TAG],
   })(query);
@@ -382,10 +455,12 @@ function searchOfferteShared(query: OfferteSearchQuery, today: string) {
  */
 export async function searchOfferte(query: OfferteSearchQuery): Promise<OfferteSearchResult> {
   const today = romeToday();
-  const key = `${today}|${JSON.stringify(query)}`;
+  // In memory after the first call; keys the caches so a new snapshot never mixes with old results.
+  const [dataset] = await Promise.all([loadSearchDataset(query.cliente), loadGeoIndex()]);
+  const key = `${today}|${dataset.builtAt}|${JSON.stringify(query)}`;
   return resultMemo(key, async () => {
     try {
-      return await searchOfferteShared(query, today);
+      return await searchOfferteShared(query, today, dataset.builtAt);
     } catch (error) {
       // Outside a Next.js request (scripts, tests) the Data Cache is unavailable.
       if (error instanceof Error && /incrementalCache|static generation store|unstable_cache/i.test(error.message)) {
@@ -422,11 +497,18 @@ export async function searchOfferteUncached(
   const includePlacet = query.mercato !== "ml";
   const includeMl = query.mercato !== "placet";
 
-  const [dataset, placetSelectiveIds, mlSelectiveIds] = await Promise.all([
-    loadSearchDataset(query.cliente),
-    includePlacet ? cachedCoverageIds("po_placet_e_copertura", codes) : Promise.resolve(new Set<number>()),
-    includeMl ? cachedCoverageIds("po_ml_e_copertura", codes) : Promise.resolve(new Set<number>()),
+  const dataset = await loadSearchDataset(query.cliente);
+  const coverageIds = (kind: "placet" | "ml", table: string) =>
+    dataset.coverage
+      ? Promise.resolve(coverageFromIndex(dataset.coverage[kind], codes))
+      : cachedCoverageIds(table, codes);
+  const [placetSelectiveIds, mlSelectiveIds] = await Promise.all([
+    includePlacet ? coverageIds("placet", "po_placet_e_copertura") : Promise.resolve(new Set<number>()),
+    includeMl ? coverageIds("ml", "po_ml_e_copertura") : Promise.resolve(new Set<number>()),
   ]);
+  const day = romeToday();
+  const validOn = (row: { valid_from: string; valid_to: string }) =>
+    row.valid_from <= day && row.valid_to >= day;
   const { params, forward, shape } = dataset;
   const residente = query.residente !== false;
   const domestico = query.cliente === "domestico";
@@ -438,6 +520,7 @@ export async function searchOfferteUncached(
     ? dataset.placetRows.filter(
         (row) =>
           (row.coverage === "nazionale" || placetSelectiveIds.has(row.id)) &&
+          validOn(row) &&
           prezzoOk(row.tipo_offerta) &&
           codeOk(row.cod_offerta),
       )
@@ -446,6 +529,7 @@ export async function searchOfferteUncached(
     ? dataset.mlRows.filter(
         (row) =>
           (row.coverage === "nazionale" || mlSelectiveIds.has(row.id)) &&
+          validOn(row) &&
           prezzoOk(row.tipo_offerta) &&
           codeOk(row.cod_offerta) &&
           inBound(query.consumoKwh, row.consumo_min, row.consumo_max) &&
@@ -657,6 +741,54 @@ function cachedCoverageIds(
     [...codes.regione].sort().join(","),
   ].join("|");
   return coverageMemo(key, () => matchingCoverageIds(table, codes));
+}
+
+function coverageFromIndex(
+  index: Map<string, number[]>,
+  codes: { comune: Set<string>; provincia: Set<string>; regione: Set<string> },
+) {
+  const ids = new Set<number>();
+  const add = (livello: string, values: Set<string>) => {
+    for (const codice of values) for (const id of index.get(`${livello}:${codice}`) ?? []) ids.add(id);
+  };
+  add("comune", codes.comune);
+  add("provincia", codes.provincia);
+  add("regione", codes.regione);
+  return ids;
+}
+
+/** Full selective-coverage index for the given offers (snapshot builds only). */
+async function loadCoverageIndex(table: string, offerIds: number[]) {
+  const index = new Map<string, number[]>();
+  if (offerIds.length === 0) return index;
+  const client = offerteReadClient();
+  const slices: number[][] = [];
+  for (let i = 0; i < offerIds.length; i += 200) slices.push(offerIds.slice(i, i + 200));
+  const CONCURRENCY = 6;
+  let next = 0;
+  async function worker() {
+    while (next < slices.length) {
+      const slice = slices[next++];
+      const rows = await paginateSelect<CoverageRow>((from, to) =>
+        client
+          .from(table)
+          .select("offer_id, livello, codice")
+          .in("offer_id", slice)
+          .order("offer_id")
+          .order("livello")
+          .order("codice")
+          .range(from, to),
+      );
+      for (const row of rows) {
+        const key = `${row.livello}:${row.codice}`;
+        const list = index.get(key) ?? [];
+        list.push(row.offer_id);
+        index.set(key, list);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  return index;
 }
 
 async function matchingCoverageIds(
