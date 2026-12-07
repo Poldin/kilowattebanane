@@ -1,4 +1,5 @@
 import { gunzipSync, gzipSync } from "node:zlib";
+import { getCache } from "@vercel/functions";
 import { addIsoDays, romeToday } from "@/lib/offerte/dates";
 import { offerteReadClient, paginateSelect } from "@/lib/offerte/db";
 import type { CapPlace, OfferteCliente } from "@/lib/offerte/public-types";
@@ -71,13 +72,62 @@ function datasetFromWire(wire: Record<string, unknown>, builtAt: string): Search
   return dataset as unknown as SearchDataset;
 }
 
-async function readObject<T>(name: string): Promise<T | null> {
+/**
+ * Regional Vercel Runtime Cache in front of Storage: a cold instance reads the gzipped snapshot
+ * in a few ms instead of a Storage round trip. Namespaced because Hobby teams share one cache.
+ */
+const RUNTIME_CACHE_TTL_S = 12 * 60 * 60;
+const RUNTIME_CACHE_TAG = "kwb-offerte-search-snapshot";
+
+function runtimeCache() {
+  try {
+    return getCache({ namespace: "kwb-offerte" });
+  } catch {
+    return null;
+  }
+}
+
+function decode<T>(name: string, bytes: Buffer) {
+  const text = name.endsWith(".gz") ? gunzipSync(bytes).toString("utf8") : bytes.toString("utf8");
+  return JSON.parse(text) as T;
+}
+
+async function cacheSet(name: string, bytes: Buffer) {
+  try {
+    await runtimeCache()?.set(objectPath(name), bytes.toString("base64"), {
+      ttl: RUNTIME_CACHE_TTL_S,
+      tags: [RUNTIME_CACHE_TAG],
+      name: `search-snapshot ${name}`,
+    });
+  } catch (error) {
+    console.warn("offerte: runtime cache set failed", name, error instanceof Error ? error.message : error);
+  }
+}
+
+async function readObject<T>(name: string, options: { cache?: boolean } = {}): Promise<T | null> {
+  const useCache = options.cache !== false;
+  const started = Date.now();
+  if (useCache) {
+    try {
+      const hit = await runtimeCache()?.get(objectPath(name));
+      if (typeof hit === "string" && hit.length > 0) {
+        const value = decode<T>(name, Buffer.from(hit, "base64"));
+        console.log("offerte: snapshot from runtime cache", { name, ms: Date.now() - started });
+        return value;
+      }
+    } catch (error) {
+      console.warn("offerte: runtime cache get failed", name, error instanceof Error ? error.message : error);
+    }
+  }
   const client = createSecretClient();
   const { data, error } = await client.storage.from(SNAPSHOT_BUCKET).download(objectPath(name));
   if (error || !data) return null;
   const bytes = Buffer.from(await data.arrayBuffer());
-  const text = name.endsWith(".gz") ? gunzipSync(bytes).toString("utf8") : bytes.toString("utf8");
-  return JSON.parse(text) as T;
+  const downloadedMs = Date.now() - started;
+  const value = decode<T>(name, bytes);
+  console.log("offerte: snapshot from storage", { name, downloadMs: downloadedMs, ms: Date.now() - started });
+  if (useCache) await cacheSet(name, bytes);
+  return value;
 }
 
 async function writeObject(name: string, value: unknown) {
@@ -90,6 +140,7 @@ async function writeObject(name: string, value: unknown) {
     cacheControl: "60",
   });
   if (error) throw new Error(`snapshot ${name}: ${error.message}`);
+  if (name.endsWith(".gz")) await cacheSet(name, body);
   return body.length;
 }
 
@@ -117,7 +168,7 @@ export async function readGeoSnapshot() {
 
 export async function readSnapshotMeta() {
   try {
-    return await readObject<SearchSnapshotMeta>("meta.json");
+    return await readObject<SearchSnapshotMeta>("meta.json", { cache: false });
   } catch {
     return null;
   }
