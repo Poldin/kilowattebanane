@@ -10,7 +10,7 @@ import type { PunForwardBlend } from "@/lib/offerte/forward";
 import { FORWARD_MONTH_HORIZON } from "@/lib/offerte/forward";
 import type { OfferKernel } from "@/lib/offerte/kernel";
 import type { OfferteConsumoProfilo } from "@/lib/offerte/public-types";
-import type { RegulatedStack } from "@/lib/offerte/regulated";
+import { accisaTaxableKwh, type RegulatedStack } from "@/lib/offerte/regulated";
 import { scontoByMonth, type ScontoInput } from "@/lib/offerte/sconto";
 import { fasciaFactors, type PunShape } from "@/lib/offerte/shape";
 
@@ -20,6 +20,10 @@ export type BillBreakdown = {
   oneri: number;
   imposte: number;
   sconti: number;
+  /** Vendor energy before any discount. annualEur = energiaLorda + rete + oneri + accise + iva - sconti. */
+  energiaLorda?: number;
+  accise?: number;
+  iva?: number;
 };
 
 export type BillMonth = {
@@ -58,26 +62,28 @@ function energyForBand(
   punByBand: Record<"f0" | "f1" | "f2" | "f3" | "f23", number | null>,
   lambda: number,
 ) {
+  // A band the kernel does not price falls back to the closest priced band, never to 0:
+  // a missing F23 price must not make two thirds of the kWh free.
   const spread =
     band === "f0"
       ? firstNumber(kernel.spreadF0, kernel.spreadF1, kernel.spreadF23)
       : band === "f1"
-        ? firstNumber(kernel.spreadF1, kernel.spreadF0)
+        ? firstNumber(kernel.spreadF1, kernel.spreadF0, kernel.spreadF23)
         : band === "f2"
-          ? firstNumber(kernel.spreadF2, kernel.spreadF23, kernel.spreadF0)
+          ? firstNumber(kernel.spreadF2, kernel.spreadF23, kernel.spreadF0, kernel.spreadF1)
           : band === "f3"
-            ? firstNumber(kernel.spreadF3, kernel.spreadF23, kernel.spreadF0)
-            : firstNumber(kernel.spreadF23, kernel.spreadF0);
+            ? firstNumber(kernel.spreadF3, kernel.spreadF23, kernel.spreadF0, kernel.spreadF1)
+            : firstNumber(kernel.spreadF23, kernel.spreadF0, kernel.spreadF1);
   const fisso =
     band === "f0"
       ? firstNumber(kernel.energyFissoF0, kernel.energyFissoF1, kernel.energyFissoF23)
       : band === "f1"
-        ? firstNumber(kernel.energyFissoF1, kernel.energyFissoF0)
+        ? firstNumber(kernel.energyFissoF1, kernel.energyFissoF0, kernel.energyFissoF23)
         : band === "f2"
-          ? firstNumber(kernel.energyFissoF2, kernel.energyFissoF23, kernel.energyFissoF0)
+          ? firstNumber(kernel.energyFissoF2, kernel.energyFissoF23, kernel.energyFissoF0, kernel.energyFissoF1)
           : band === "f3"
-            ? firstNumber(kernel.energyFissoF3, kernel.energyFissoF23, kernel.energyFissoF0)
-            : firstNumber(kernel.energyFissoF23, kernel.energyFissoF0);
+            ? firstNumber(kernel.energyFissoF3, kernel.energyFissoF23, kernel.energyFissoF0, kernel.energyFissoF1)
+            : firstNumber(kernel.energyFissoF23, kernel.energyFissoF0, kernel.energyFissoF1);
 
   const loss = 1 + lambda;
   if (!kernel.variabile) return fisso * loss;
@@ -222,6 +228,7 @@ export function estimateOfferBill(
 
   const months: BillMonth[] = [];
   let energia12 = 0;
+  let energiaLorda12 = 0;
   let rete12 = 0;
   let oneri12 = 0;
   let accise12 = 0;
@@ -242,7 +249,7 @@ export function estimateOfferBill(
       dispFixed / 12;
     const reteM = reteFixedM + reteKwM + options.regulated.retePerKwh * kwhM;
     const oneriM = oneriFixedM + oneriKwM + options.regulated.oneriPerKwh * kwhM;
-    const acciseM = options.regulated.accisaPerKwh * kwhM;
+    const acciseM = options.regulated.accisaPerKwh * accisaTaxableKwh(kwhM, options.regulated);
     const sconti = Math.min(valued.eur[i] ?? 0, energia);
     const scontiImponibile = scontoIva === false ? 0 : sconti;
     const scontiDopoIva = scontoIva === false ? sconti : 0;
@@ -259,6 +266,7 @@ export function estimateOfferBill(
     });
 
     if (i < 12) {
+      energiaLorda12 += energia;
       energia12 += energia - (scontoIva === false ? 0 : sconti);
       rete12 += reteM;
       oneri12 += oneriM;
@@ -280,6 +288,9 @@ export function estimateOfferBill(
       oneri: oneri12,
       imposte: accise12 + iva12,
       sconti: sconti12,
+      energiaLorda: energiaLorda12,
+      accise: accise12,
+      iva: iva12,
     },
   };
 }

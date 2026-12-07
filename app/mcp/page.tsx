@@ -31,8 +31,8 @@ export default function McpPage() {
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Assistenti AI</h1>
           <div className="mt-6 space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
             <p>
-              Un assistente può leggere gli stessi prezzi day-ahead della home e iscrivere una
-              persona alla mail quotidiana. Il protocollo è MCP su HTTP, revisione 2026-07-28.
+              Un assistente può leggere gli stessi prezzi day-ahead della home, trovare le offerte
+              luce più convenienti per un CAP e iscrivere una persona alla mail quotidiana. Il protocollo è MCP su HTTP, revisione 2026-07-28.
               Lo stesso indirizzo risponde anche ai client stateless del 2025.
             </p>
             <p>Endpoint, senza chiave per la lettura:</p>
@@ -108,6 +108,12 @@ export default function McpPage() {
             <li>
               <span className="font-mono text-sm text-foreground">get_consumption_windows</span>
               {" — "}quando consumare, per zona, tariffa e profilo.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">find_best_electricity_offers</span>
+              {" — "}offerte luce più convenienti per CAP, consumo, potenza e residenza, con spesa
+              annua stimata IVA inclusa e risparmio rispetto alla migliore PLACET o all&apos;offerta
+              attuale. Fonte: Portale Offerte.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">request_daily_price_email</span>
