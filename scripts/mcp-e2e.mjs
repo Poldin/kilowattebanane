@@ -421,6 +421,10 @@ async function offersChecks() {
   const unknownArg = await callOffers({ ...args, email: "someone@example.com" });
   assert(unknownArg.isError === true, "unknown argument should be rejected");
   console.log("offers invalid inputs rejected");
+
+  const warm = await fetch(`${base}/api/offerte/warm`, { headers: extra });
+  assert(warm.status === 401, `warm-up without credentials should be 401, got ${warm.status}`);
+  console.log("warm-up route protected");
 }
 
 function sinkLength() {
