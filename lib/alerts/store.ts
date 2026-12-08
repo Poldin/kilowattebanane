@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { addIsoDays, romeToday } from "@/lib/offerte/dates";
-import { normalizeFasciaShares } from "@/lib/offerte/fasce";
+import { normalizeFasciaShares, weekdayMonday0 } from "@/lib/offerte/fasce";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { loadOfferteDataset, lookupCap, scanOffers, type SearchDataset } from "@/lib/offerte/search";
 import {
@@ -246,6 +246,8 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
         alert_id: id,
         sent_at: nowIso,
         message: "kilowattebanane offer alerts: verification ping. Reply 2xx to confirm this endpoint.",
+        unsubscribe_url: unsubscribeUrl(id),
+        unsubscribe_help: "Open unsubscribe_url and press the confirmation button; opening the link alone deletes nothing.",
         signature_help: "X-KWB-Signature: t=<unix>,v1=hex(HMAC_SHA256(webhook_secret, t + '.' + raw_body)). Reject if |now - t| > 300 s.",
       },
       { retries: false },
@@ -269,7 +271,8 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
     spec,
     spec_fp: fp,
     // Without include_existing nothing older than now needs a first full pass.
-    evaluated_fp: isOffers && spec.baseline ? fp : null,
+    full_evaluated_on: isOffers && spec.baseline ? romeToday() : null,
+  evaluated_fp: isOffers && spec.baseline ? fp : null,
     evaluated_on: isOffers && spec.baseline ? spec.baseline.date : null,
     hw_ml: isOffers && spec.baseline ? spec.baseline.ml : 0,
     hw_placet: isOffers && spec.baseline ? spec.baseline.placet : 0,
@@ -453,6 +456,7 @@ type MarkRow = {
   hw_placet?: number | null;
   webhook_failures?: number | null;
   webhook_disabled?: boolean | null;
+  full_evaluated_on?: string | null;
 };
 
 async function markAlerts(client: SupabaseClient, rows: MarkRow[]) {
@@ -466,7 +470,7 @@ type EvalStats = { alerts: number; full: number; scanned: number; cheapPassed: n
 async function evaluateAlerts(
   client: SupabaseClient,
   alerts: AlertRow[],
-  options: { regulatedChanged: boolean; today: string; deadline: number },
+  options: { regulatedChanged: boolean; fullPassDueSince?: string | null; preferFull?: boolean; today: string; deadline: number },
 ) {
   const started = Date.now();
   const perAlert = new Map<string, MatchCandidate[]>();
@@ -475,7 +479,11 @@ async function evaluateAlerts(
   const punAlerts = alerts.filter((a) => a.kind === "pun");
   const days = punAlerts.some((a) => (a.spec as PunAlertSpec).metric !== "forward_12m") ? await loadDayStats(client, options.today) : [];
   let forward: SearchDataset["forward"] | null = null;
-  for (const alert of alerts) {
+  const due = options.fullPassDueSince ?? null;
+  const needsFull = (a: AlertRow) => due != null && a.kind === "offers" && (a.full_evaluated_on == null || a.full_evaluated_on < due);
+  // During a weekly full pass, alerts still owed a full pass go first so the budget serves them.
+  const ordered = options.preferFull && due ? [...alerts].sort((a, b) => Number(needsFull(b)) - Number(needsFull(a))) : alerts;
+  for (const alert of ordered) {
     if (Date.now() > options.deadline) break;
     if (alert.kind === "pun") {
       forward ??= (await loadOfferteDataset("domestico")).forward;
@@ -485,7 +493,7 @@ async function evaluateAlerts(
       stats.alerts++;
       continue;
     }
-    const result = await evaluateOfferAlert(alert, { regulatedChanged: options.regulatedChanged });
+    const result = await evaluateOfferAlert(alert, { regulatedChanged: options.regulatedChanged, fullPassDueSince: due });
     stats.alerts++;
     if (!result) continue;
     perAlert.set(alert.id, result.candidates);
@@ -494,7 +502,14 @@ async function evaluateAlerts(
     stats.cheapPassed += result.stats.afterCheapFilters;
     stats.priced += result.stats.priced;
     stats.scenarioBills += result.stats.scenarioBills;
-    marks.push({ id: alert.id, evaluated_fp: alert.spec_fp, evaluated_on: options.today, hw_ml: result.hw.ml, hw_placet: result.hw.placet });
+    marks.push({
+      id: alert.id,
+      evaluated_fp: alert.spec_fp,
+      evaluated_on: options.today,
+      hw_ml: result.hw.ml,
+      hw_placet: result.hw.placet,
+      full_evaluated_on: result.stats.full ? options.today : null,
+    });
   }
   stats.ms = Date.now() - started;
   const inserted = await persistCandidates(client, perAlert, options.today);
@@ -584,6 +599,7 @@ export type NightlyResult = {
   stats?: EvalStats;
   matches_inserted?: number;
   webhooks?: { attempted: number; delivered: number; failed: number; disabled: number };
+  weekly_full_pass?: { due_since: string | null; started_today: boolean; pending: number; complete: boolean };
   purged?: { alerts: number; matches: number };
   queries: number;
   ms: number;
@@ -612,13 +628,24 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
 
   const regFp = regulatedFingerprint(dataset);
   const regulatedChanged = state?.regulated_fp != null && state.regulated_fp !== regFp;
+  // Weekly full pass: starts every Sunday (Rome); alerts it could not reach continue the next nights.
+  // weekdayMonday0: Monday 0 .. Sunday 6, so days since Sunday = (weekday + 1) % 7.
+  const sunday = addIsoDays(today, -((weekdayMonday0(today) + 1) % 7));
+  const previousDue = (state?.full_due_since as string | null | undefined) ?? null;
+  const fullDue = previousDue == null || sunday > previousDue ? sunday : previousDue;
   const nowIso = new Date().toISOString();
   const { data: alertRows, error: alertsError } = await client.from(T_ALERTS).select("*").gt("expires_at", nowIso);
   queries++;
   dbError(alertsError);
   const alerts = (alertRows ?? []) as AlertRow[];
 
-  const { marks, inserted, stats } = await evaluateAlerts(client, alerts, { regulatedChanged, today, deadline });
+  const { marks, inserted, stats } = await evaluateAlerts(client, alerts, {
+    regulatedChanged,
+    fullPassDueSince: fullDue,
+    preferFull: true,
+    today,
+    deadline,
+  });
   queries += 2 + (alerts.some((a) => a.kind === "pun") ? 1 : 0);
 
   // Webhooks: every undelivered, unpulled match of alerts with an active webhook, batched per alert.
@@ -657,6 +684,7 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
         matches: batch.map(matchOut),
         more_pending: list.length - batch.length,
         unsubscribe_url: unsubscribeUrl(alert.id),
+        unsubscribe_help: "Open unsubscribe_url and press the confirmation button; opening the link alone deletes nothing.",
         pull_with: "check_offer_alerts (MCP) with your token",
         disclaimer: "Indicative estimates from Portale Offerte open data, not advice.",
       });
@@ -701,10 +729,15 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
   dbError(pa);
   dbError(pm);
 
+  const fullDone = new Set(marks.filter((m) => m.full_evaluated_on).map((m) => m.id));
+  const fullPending = alerts.filter(
+    (a) => a.kind === "offers" && !fullDone.has(a.id) && (a.full_evaluated_on == null || a.full_evaluated_on < fullDue),
+  ).length;
   const summaryOut = {
     ran: true,
     ...base,
     regulated_changed: regulatedChanged,
+    weekly_full_pass: { due_since: fullDue, started_today: fullDue !== previousDue, pending: fullPending, complete: fullPending === 0 },
     alerts_live: alerts.length,
     stats,
     matches_inserted: inserted,
@@ -719,6 +752,7 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
     ml_max_id: datasetHighWater(dataset).ml,
     placet_max_id: datasetHighWater(dataset).placet,
     regulated_fp: regFp,
+    full_due_since: fullDue,
     last_summary: summaryOut,
     updated_at: new Date().toISOString(),
   });

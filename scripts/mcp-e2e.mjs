@@ -432,6 +432,28 @@ async function offersChecks() {
   await alertsChecks(body);
 }
 
+/** Reads a request received by a webhook.site bin: MCP_E2E_BIN_API=https://webhook.site/token/<id>. */
+async function binRequest(api, event, alertId) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const res = await fetch(`${api}/requests?sorting=newest&per_page=20`, { headers: { accept: "application/json" } });
+    const rows = (await res.json()).data ?? [];
+    for (const row of rows) {
+      const h = Object.fromEntries(Object.entries(row.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
+      if (h["x-kwb-event"] === event && String(h["x-kwb-delivery"] ?? "").startsWith(alertId)) return { ...row, h };
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
+
+async function verifySig(row, secret) {
+  const parts = Object.fromEntries(String(row.h["x-kwb-signature"] ?? "").split(",").map((p) => p.split("=")));
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(`${parts.t}.${row.content}`));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("") === parts.v1;
+}
+
 async function callTool(name, args) {
   return toolPayload(await rpc("tools/call", { name, arguments: args, _meta: meta() }));
 }
@@ -549,6 +571,33 @@ async function alertsChecks(offersBody) {
       ).structuredContent;
       assert(hooked.ok === true && hooked.webhook?.verified === true && /^whsec_/.test(hooked.webhook_secret), `webhook ${hooked.message}`);
       console.log("alerts: webhook ping verified");
+
+      // Signed unsubscribe link from the ping: GET shows the confirmation page and deletes nothing.
+      if (process.env.MCP_E2E_BIN_API) {
+        const ping = await binRequest(process.env.MCP_E2E_BIN_API, "ping", hooked.alert_id);
+        assert(ping, "ping not found in the request bin");
+        const sigOk = verifySig(ping, hooked.webhook_secret);
+        assert(sigOk, "ping signature invalid with the subscribe webhook_secret");
+        console.log("alerts: ping signature valid with the alert's webhook_secret");
+        const link = new URL(JSON.parse(ping.content).unsubscribe_url);
+        const target = `${base}${link.pathname}${link.search}`;
+        const get = await fetch(target, { headers: extra });
+        const html = await get.text();
+        assert(get.status === 200 && html.includes("Conferma disiscrizione") && /<form method="post"/.test(html), `GET unsubscribe page ${get.status}`);
+        const listedAfterGet = (await callTool("list_offer_alerts", { token })).structuredContent;
+        assert(listedAfterGet.alerts.some((a) => a.alert_id === hooked.alert_id), "GET on unsubscribe link deleted the alert");
+        console.log("alerts: GET unsubscribe link shows confirmation, alert kept");
+        const post = await fetch(target, { method: "POST", headers: extra });
+        const postHtml = await post.text();
+        assert(post.status === 200 && postHtml.includes("Avviso cancellato"), `POST unsubscribe ${post.status}`);
+        const again = await fetch(target, { method: "POST", headers: extra });
+        assert(again.status === 200 && (await again.text()).includes("già cancellato"), "repeat POST should be harmless");
+        const tampered = await fetch(`${target.slice(0, -1)}${target.endsWith("0") ? "1" : "0"}`, { headers: extra });
+        assert(tampered.status === 400, `tampered signature ${tampered.status}`);
+        const listedAfterPost = (await callTool("list_offer_alerts", { token })).structuredContent;
+        assert(!listedAfterPost.alerts.some((a) => a.alert_id === hooked.alert_id), "POST did not delete the alert");
+        console.log("alerts: POST unsubscribe deletes, repeat harmless, tampered sig 400");
+      }
     }
 
     const removed = (await callTool("unsubscribe_offer_alerts", { token })).structuredContent;

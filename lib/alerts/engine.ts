@@ -84,6 +84,7 @@ export type AlertRow = {
   evaluated_on: string | null;
   hw_ml: number;
   hw_placet: number;
+  full_evaluated_on: string | null;
   webhook_url: string | null;
   webhook_failures: number;
   webhook_disabled_at: string | null;
@@ -234,9 +235,16 @@ export function datasetHighWater(dataset: SearchDataset) {
  * (first evaluation, engine version) or the regulated parameters changed.
  * Order: raw-row prefilter -> cheap field conditions -> base bill -> other scenarios.
  */
-export async function evaluateOfferAlert(alert: AlertRow, options: { regulatedChanged: boolean }): Promise<OfferEvaluation | null> {
+export async function evaluateOfferAlert(
+  alert: AlertRow,
+  options: { regulatedChanged: boolean; fullPassDueSince?: string | null },
+): Promise<OfferEvaluation | null> {
   const spec = alert.spec as OfferAlertSpec;
-  const full = alert.evaluated_fp !== alert.spec_fp || options.regulatedChanged;
+  // Full pass: criteria changed (or first evaluation), regulated parameters changed, or the weekly
+  // full pass (Sunday, Rome) has not covered this alert yet: variable-offer estimates follow the forward PUN.
+  const weeklyDue =
+    options.fullPassDueSince != null && (alert.full_evaluated_on == null || alert.full_evaluated_on < options.fullPassDueSince);
+  const full = alert.evaluated_fp !== alert.spec_fp || options.regulatedChanged || weeklyDue;
   const since = full
     ? { ml: spec.baseline?.ml ?? 0, placet: spec.baseline?.placet ?? 0, date: spec.baseline?.date ?? null }
     : { ml: alert.hw_ml, placet: alert.hw_placet, date: alert.evaluated_on };

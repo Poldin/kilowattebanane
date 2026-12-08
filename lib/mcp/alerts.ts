@@ -223,7 +223,7 @@ export function registerOfferAlertTools(server: McpServerLike) {
     {
       title: "Cancella avvisi",
       description:
-        "Delete alerts of a token, with their stored matches. alert_ids omitted = all alerts of the token. Deletion is immediate and final. Webhook notifications also carry an unsubscribe_url that does the same for one alert.",
+        "Delete alerts of a token, with their stored matches. alert_ids omitted = all alerts of the token. Deletion is immediate and final. Webhook notifications also carry an unsubscribe_url: opening it shows a confirmation page, and only pressing its button deletes that alert.",
       inputSchema: strict({
         token: tokenField,
         alert_ids: z.array(z.string().uuid()).min(1).max(MAX_ALERTS_PER_TOKEN).optional().describe("Alerts to delete; omit for all."),
