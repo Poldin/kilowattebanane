@@ -87,11 +87,12 @@ async function main() {
   const names = tools.map((tool) => tool.name);
   assert(
     names.join(",") ===
-      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,request_daily_price_email,verify_daily_price_email",
+      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,subscribe_offer_alerts,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,request_daily_price_email,verify_daily_price_email",
     `tool order ${names.join(",")}`,
   );
-  const readTools = tools.filter((tool) => !tool.name.startsWith("request_") && !tool.name.startsWith("verify_"));
-  const writeTools = tools.filter((tool) => tool.name.startsWith("request_") || tool.name.startsWith("verify_"));
+  const isWrite = (tool) => /^(request_|verify_)|_offer_alerts$/.test(tool.name);
+  const readTools = tools.filter((tool) => !isWrite(tool));
+  const writeTools = tools.filter(isWrite);
   assert(readTools.every((tool) => tool.annotations?.readOnlyHint === true), "read tools not read-only");
   assert(writeTools.every((tool) => tool.annotations?.readOnlyHint === false), "signup tools look read-only");
   for (const tool of tools) {
@@ -99,8 +100,10 @@ async function main() {
     assert(tool.outputSchema, `${tool.name} missing outputSchema`);
     if (tool.name.startsWith("get_italy")) {
       assert(tool.description?.includes("Energy-Charts"), `${tool.name} description`);
-    } else if (tool.name === "find_best_electricity_offers") {
+    } else if (tool.name === "find_best_electricity_offers" || tool.name === "subscribe_offer_alerts") {
       assert(tool.description?.includes("Portale Offerte"), `${tool.name} description`);
+    } else if (tool.name.endsWith("_offer_alerts")) {
+      assert(tool.description?.length > 80, `${tool.name} description`);
     } else if (!tool.name.startsWith("verify")) {
       assert(tool.description?.includes("c€/kWh"), `${tool.name} description`);
     }
@@ -425,6 +428,187 @@ async function offersChecks() {
   const warm = await fetch(`${base}/api/offerte/warm`, { headers: extra });
   assert(warm.status === 401, `warm-up without credentials should be 401, got ${warm.status}`);
   console.log("warm-up route protected");
+
+  await alertsChecks(body);
+}
+
+/** Reads a request received by a webhook.site bin: MCP_E2E_BIN_API=https://webhook.site/token/<id>. */
+async function binRequest(api, event, alertId) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const res = await fetch(`${api}/requests?sorting=newest&per_page=20`, { headers: { accept: "application/json" } });
+    const rows = (await res.json()).data ?? [];
+    for (const row of rows) {
+      const h = Object.fromEntries(Object.entries(row.headers).map(([k, v]) => [k.toLowerCase(), Array.isArray(v) ? v[0] : v]));
+      if (h["x-kwb-event"] === event && String(h["x-kwb-delivery"] ?? "").startsWith(alertId)) return { ...row, h };
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
+
+async function verifySig(row, secret) {
+  const parts = Object.fromEntries(String(row.h["x-kwb-signature"] ?? "").split(",").map((p) => p.split("=")));
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(`${parts.t}.${row.content}`));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("") === parts.v1;
+}
+
+async function callTool(name, args) {
+  return toolPayload(await rpc("tools/call", { name, arguments: args, _meta: meta() }));
+}
+
+/**
+ * Offer alerts. Creates real rows (CAP + profile only) and always deletes them at the end.
+ * Optional MCP_E2E_WEBHOOK_URL: an https endpoint that answers 2xx, to test the subscribe ping.
+ */
+async function alertsChecks(offersBody) {
+  const profile = { cap: "35121", annual_consumption_kwh: 2700, contracted_power_kw: 3, resident: true };
+  const tokens = new Set();
+  const expectError = async (args, label) => {
+    const res = await callTool("subscribe_offer_alerts", args);
+    assert(res.isError === true, `${label} should be rejected: ${res.content?.[0]?.text?.slice(0, 300)}`);
+    return res;
+  };
+  try {
+    await expectError({ profile }, "no current offer and no condition");
+    await expectError({ profile, conditions: [{ field: "savings_pct", op: "gte", value: 5 }] }, "savings without current");
+    await expectError({ profile, conditions: [{ field: "name", op: "regex", value: "^a.*" }] }, "regex op");
+    await expectError({ profile, conditions: [{ field: "password", op: "equals", value: "x" }] }, "unknown field");
+    await expectError({ profile, conditions: [{ field: "duration_months", op: "prefix", value: "1" }] }, "text op on number");
+    await expectError(
+      { profile, conditions: Array.from({ length: 13 }, () => ({ field: "green", op: "equals", value: true })) },
+      "13 conditions",
+    );
+    await expectError({ profile, current_offer: { annual_eur: 900 }, email: "a@b.it" }, "unknown argument");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "http://example.com/hook" }, "http webhook");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "https://10.0.0.1/hook" }, "private IP webhook");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "https://127.0.0.1/hook" }, "loopback webhook");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "https://169.254.169.254/latest" }, "metadata webhook");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "https://localtest.me/hook" }, "DNS to loopback");
+    await expectError({ profile, current_offer: { annual_eur: 900 }, webhook_url: "https://[::1]/hook" }, "IPv6 loopback");
+    console.log("alerts: invalid inputs rejected (criteria whitelist, SSRF)");
+
+    // 1. Default rule against a bare annual spend, existing offers included.
+    const spend = (await callTool("subscribe_offer_alerts", { profile, current_offer: { annual_eur: 1100 }, include_existing: true }))
+      .structuredContent;
+    assert(spend.ok === true && spend.token && spend.alert_id, `subscribe spend ${spend.message}`);
+    tokens.add(spend.token);
+    assert(spend.webhook_secret === null, "secret without webhook");
+    assert(spend.criteria.some((c) => c.includes("10%")), "default 10% not echoed");
+    const token = spend.token;
+
+    // 2. Same token: current offer by code, dominance on all 9 scenarios, any savings.
+    const code = offersBody.offers.at(-1).offer_code;
+    const dom = (
+      await callTool("subscribe_offer_alerts", {
+        profile,
+        token,
+        current_offer: { offer_code: code },
+        better_than_current: { min_savings_pct: 0 },
+        include_existing: true,
+      })
+    ).structuredContent;
+    assert(dom.ok === true && dom.token === token && dom.token_is_new === false, `subscribe dominance ${dom.message}`);
+
+    // 3. Declarative: name prefix + fixed price, OR group on market.
+    const prefix = offersBody.offers[0].name.slice(0, 3);
+    const named = (
+      await callTool("subscribe_offer_alerts", {
+        profile,
+        token,
+        conditions: [
+          { field: "name", op: "prefix", value: prefix.toUpperCase() },
+          { any_of: [{ field: "market", op: "equals", value: "free" }, { field: "market", op: "equals", value: "placet" }] },
+          { field: "annual_eur", op: "lt", value: 5000 },
+        ],
+        include_existing: true,
+      })
+    ).structuredContent;
+    assert(named.ok === true, `subscribe named ${named.message}`);
+
+    // 4. PUN threshold.
+    const pun = (await callTool("subscribe_offer_alerts", { token, alert_type: "pun", pun: { metric: "forward_12m", below_eur_mwh: 1000 } }))
+      .structuredContent;
+    assert(pun.ok === true, `subscribe pun ${pun.message}`);
+
+    const firstCheck = await timed(() => callTool("check_offer_alerts", { token, limit: 50 }));
+    const c1 = firstCheck.value.structuredContent;
+    assert(c1.ok === true, `check ${c1.message}`);
+    assert(c1.evaluated_now.length === 4, `evaluated_now ${c1.evaluated_now.length}`);
+    const by = (id) => c1.matches.filter((m) => m.alert_id === id);
+    const spendMatches = by(spend.alert_id);
+    assert(spendMatches.length > 0, "no offer 10% under 1100 €");
+    for (const m of spendMatches) {
+      assert(m.savings_pct >= 10 && m.annual_eur <= 990.01, `spend match ${m.offer_code} ${m.savings_pct}`);
+      assert(m.triggered_by.some((t) => t.includes("base scenario")), "triggered_by missing");
+    }
+    for (const m of by(dom.alert_id)) {
+      assert(Array.isArray(m.scenarios) && m.scenarios.length === 9, `scenarios ${m.scenarios?.length}`);
+      assert(m.scenarios.every((s) => s.offer_eur < s.current_eur), "dominance violated");
+    }
+    for (const m of by(named.alert_id)) {
+      assert(m.name.toLowerCase().startsWith(prefix.toLowerCase()), `prefix ${m.name}`);
+      assert(m.annual_eur < 5000, "annual_eur condition");
+    }
+    assert(by(pun.alert_id).length === 1 && by(pun.alert_id)[0].kind === "pun", "pun match");
+    console.log(
+      `alerts: check ${firstCheck.ms}ms spend=${spendMatches.length} dominance=${by(dom.alert_id).length} named=${by(named.alert_id).length} pun=1`,
+    );
+
+    const c2 = (await callTool("check_offer_alerts", { token })).structuredContent;
+    assert(c2.ok === true && c2.matches.length === 0 && c2.evaluated_now.length === 0, "second check should be empty");
+    console.log("alerts: dedup ok (second check empty)");
+
+    const listed = (await callTool("list_offer_alerts", { token, renew: true })).structuredContent;
+    assert(listed.ok === true && listed.alerts.length === 4 && listed.renewed === 4, "list/renew");
+    assert(listed.alerts.every((a) => a.pending_matches === 0), "pending after ack");
+    console.log("alerts: list + renew ok");
+
+    if (process.env.MCP_E2E_WEBHOOK_URL) {
+      const hooked = (
+        await callTool("subscribe_offer_alerts", { token, profile, current_offer: { annual_eur: 1100 }, webhook_url: process.env.MCP_E2E_WEBHOOK_URL })
+      ).structuredContent;
+      assert(hooked.ok === true && hooked.webhook?.verified === true && /^whsec_/.test(hooked.webhook_secret), `webhook ${hooked.message}`);
+      console.log("alerts: webhook ping verified");
+
+      // Signed unsubscribe link from the ping: GET shows the confirmation page and deletes nothing.
+      if (process.env.MCP_E2E_BIN_API) {
+        const ping = await binRequest(process.env.MCP_E2E_BIN_API, "ping", hooked.alert_id);
+        assert(ping, "ping not found in the request bin");
+        const sigOk = verifySig(ping, hooked.webhook_secret);
+        assert(sigOk, "ping signature invalid with the subscribe webhook_secret");
+        console.log("alerts: ping signature valid with the alert's webhook_secret");
+        const link = new URL(JSON.parse(ping.content).unsubscribe_url);
+        const target = `${base}${link.pathname}${link.search}`;
+        const get = await fetch(target, { headers: extra });
+        const html = await get.text();
+        assert(get.status === 200 && html.includes("Conferma disiscrizione") && /<form method="post"/.test(html), `GET unsubscribe page ${get.status}`);
+        const listedAfterGet = (await callTool("list_offer_alerts", { token })).structuredContent;
+        assert(listedAfterGet.alerts.some((a) => a.alert_id === hooked.alert_id), "GET on unsubscribe link deleted the alert");
+        console.log("alerts: GET unsubscribe link shows confirmation, alert kept");
+        const post = await fetch(target, { method: "POST", headers: extra });
+        const postHtml = await post.text();
+        assert(post.status === 200 && postHtml.includes("Avviso cancellato"), `POST unsubscribe ${post.status}`);
+        const again = await fetch(target, { method: "POST", headers: extra });
+        assert(again.status === 200 && (await again.text()).includes("già cancellato"), "repeat POST should be harmless");
+        const tampered = await fetch(`${target.slice(0, -1)}${target.endsWith("0") ? "1" : "0"}`, { headers: extra });
+        assert(tampered.status === 400, `tampered signature ${tampered.status}`);
+        const listedAfterPost = (await callTool("list_offer_alerts", { token })).structuredContent;
+        assert(!listedAfterPost.alerts.some((a) => a.alert_id === hooked.alert_id), "POST did not delete the alert");
+        console.log("alerts: POST unsubscribe deletes, repeat harmless, tampered sig 400");
+      }
+    }
+
+    const removed = (await callTool("unsubscribe_offer_alerts", { token })).structuredContent;
+    assert(removed.ok === true && removed.removed.length >= 4, "unsubscribe");
+    tokens.delete(token);
+    const gone = await callTool("list_offer_alerts", { token });
+    assert(gone.isError === true, "list after unsubscribe");
+    console.log("alerts: unsubscribe ok");
+  } finally {
+    for (const token of tokens) await callTool("unsubscribe_offer_alerts", { token }).catch(() => {});
+  }
 }
 
 function sinkLength() {

@@ -4,6 +4,8 @@ const buckets = new Map<string, Bucket>();
 
 export const MCP_READ_LIMIT = { limit: 60, windowMs: 60_000 };
 export const MCP_SIGNUP_LIMIT = { limit: 8, windowMs: 10 * 60_000 };
+/** subscribe_offer_alerts per IP and instance; the database also caps alerts per token and in total. */
+export const MCP_ALERT_SUBSCRIBE_LIMIT = { limit: 20, windowMs: 60 * 60_000 };
 
 export function clientIp(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for");

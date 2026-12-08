@@ -3,6 +3,7 @@ import { authorizeCron } from "@/lib/cron-auth";
 import { adminTokenFromRequest } from "@/lib/offerte/admin-auth";
 import { searchOfferte, warmSearchDataset } from "@/lib/offerte/search";
 import { rebuildSearchSnapshots, SNAPSHOT_CLIENTI } from "@/lib/offerte/search-snapshot";
+import { runNightlyOfferAlerts } from "@/lib/alerts/store";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -11,6 +12,7 @@ export const maxDuration = 300;
  * Idempotent warm-up for the offer search.
  * - Rebuilds the search snapshot when today's is missing, or always with ?rebuild=1.
  * - Loads the datasets into this instance and runs the typical search once.
+ * - Runs the nightly offer-alert evaluation (once per Rome day, only on today's offers).
  * Auth: CRON_SECRET (Vercel cron, Bearer or x-cron-secret) or an offerte admin token.
  */
 async function handle(request: NextRequest) {
@@ -40,11 +42,20 @@ async function handle(request: NextRequest) {
       potenzaKw: 3,
       residente: true,
     });
+    const typicalMs = Date.now() - t;
+    let alerts: unknown = null;
+    try {
+      alerts = await runNightlyOfferAlerts({ budgetMs: Math.max(30_000, 270_000 - (Date.now() - started)) });
+    } catch (error) {
+      alerts = { error: error instanceof Error ? error.message : "offer alerts failed" };
+      console.error("offerte/warm alerts", alerts);
+    }
     return Response.json({
       ok: true,
       snapshot: { rebuilt: snapshot.rebuilt, builtAt: snapshot.meta.builtAt, today: snapshot.meta.today, bytes: snapshot.meta.bytes, ms: snapshotMs },
       datasets,
-      typicalSearch: { totalMatched: typical.totalMatched, ms: Date.now() - t },
+      typicalSearch: { totalMatched: typical.totalMatched, ms: typicalMs },
+      alerts,
       ms: Date.now() - started,
     });
   } catch (error) {

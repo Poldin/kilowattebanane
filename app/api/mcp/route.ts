@@ -1,6 +1,8 @@
 import { SIGNUP_TOOL_NAMES, mcpHandler } from "@/lib/mcp/server";
+import { ALERT_SUBSCRIBE_TOOL } from "@/lib/mcp/alerts";
 import {
   clientIp,
+  MCP_ALERT_SUBSCRIBE_LIMIT,
   MCP_READ_LIMIT,
   MCP_SIGNUP_LIMIT,
   originAllowed,
@@ -64,6 +66,21 @@ async function route(request: Request) {
         429,
         read.retryAfterSec,
       );
+    }
+    if (call.name === ALERT_SUBSCRIBE_TOOL) {
+      const sub = takeRateLimit(
+        `mcp-alert-sub:${ip}`,
+        MCP_ALERT_SUBSCRIBE_LIMIT.limit,
+        MCP_ALERT_SUBSCRIBE_LIMIT.windowMs,
+      );
+      if (!sub.ok) {
+        return jsonRpcError(
+          call.id,
+          `Too many alert subscriptions from this network. Retry after ${sub.retryAfterSec} seconds.`,
+          429,
+          sub.retryAfterSec,
+        );
+      }
     }
     if (call.name && SIGNUP_TOOL_NAMES.has(call.name)) {
       const signup = takeRateLimit(
