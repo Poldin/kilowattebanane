@@ -3,6 +3,7 @@ import { getCache } from "@vercel/functions";
 import { addIsoDays, romeToday } from "@/lib/offerte/dates";
 import { offerteReadClient, paginateSelect } from "@/lib/offerte/db";
 import type { CapPlace, OfferteCliente } from "@/lib/offerte/public-types";
+import type { OfferKernel } from "@/lib/offerte/kernel";
 import type { CoverageIndex, SearchDataset } from "@/lib/offerte/search";
 import { createSecretClient } from "@/lib/supabase/secret";
 
@@ -13,8 +14,12 @@ import { createSecretClient } from "@/lib/supabase/secret";
  * Readers fall back to the live database path when an object is missing or unreadable.
  */
 const SNAPSHOT_BUCKET = "offerte-uploads";
-/** Bump when SearchDataset, CoverageIndex or the geo index change shape. */
-export const SEARCH_SNAPSHOT_VERSION = 1;
+/**
+ * Bump when SearchDataset, CoverageIndex or the geo index change shape or content.
+ * v2: compact wire format (columnar rows, kernels without repeated key names and without
+ * codOfferta/cliente) and condizioni limited to the withdrawal clause.
+ */
+export const SEARCH_SNAPSHOT_VERSION = 2;
 const PREFIX = `search-snapshot/v${SEARCH_SNAPSHOT_VERSION}`;
 export const SNAPSHOT_CLIENTI: OfferteCliente[] = ["domestico", "non domestico"];
 
@@ -28,15 +33,6 @@ export type SearchSnapshotMeta = {
   forwardAsOf: string | null;
   bytes: Record<string, number>;
 };
-
-const MAP_FIELDS = [
-  "componentiByOffer",
-  "kernels",
-  "dispByOffer",
-  "scontiByOffer",
-  "condizioniByOffer",
-  "params",
-] as const;
 
 type GeoWire = {
   caps: [string, string][];
@@ -53,23 +49,164 @@ function datasetObject(cliente: OfferteCliente) {
   return `dataset-${cliente.replace(/\s+/g, "-")}.json.gz`;
 }
 
-function datasetToWire(dataset: SearchDataset) {
-  const wire: Record<string, unknown> = { ...dataset };
-  for (const field of MAP_FIELDS) wire[field] = [...dataset[field].entries()];
-  wire.coverage = dataset.coverage
-    ? { placet: [...dataset.coverage.placet.entries()], ml: [...dataset.coverage.ml.entries()] }
-    : null;
-  return wire;
+/**
+ * Compact wire format (v2). JSON repeats every column name on every row and every object key,
+ * so rows are stored column-wise as [cols, rows]. Child tables keep their offer_id grouping as
+ * [offerId, rows]; kernels drop the source prefix of their key and codOfferta/cliente, which the
+ * search never reads, and get them back from the offer rows on load.
+ */
+type Cols = string[];
+type Rows = unknown[][];
+type GroupedRows = [number, Rows][];
+type Table = [Cols, Rows];
+type GroupedTable = [Cols, GroupedRows];
+
+/** The map key carries source and offerId; the other two are never read by the search. */
+const DROPPED_KERNEL_FIELDS = ["source", "offerId", "codOfferta", "cliente"];
+
+function columnsOf(rows: Record<string, unknown>[], omit: string[] = []) {
+  const cols: Cols = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!omit.includes(key) && !cols.includes(key)) cols.push(key);
+    }
+  }
+  return cols;
 }
 
-function datasetFromWire(wire: Record<string, unknown>, builtAt: string): SearchDataset {
-  const dataset: Record<string, unknown> = { ...wire, builtAt, source: "snapshot" };
-  for (const field of MAP_FIELDS) dataset[field] = new Map(wire[field] as [unknown, unknown][]);
-  const coverage = wire.coverage as { placet: [string, number[]][]; ml: [string, number[]][] } | null;
-  dataset.coverage = coverage
-    ? ({ placet: new Map(coverage.placet), ml: new Map(coverage.ml) } satisfies CoverageIndex)
-    : null;
-  return dataset as unknown as SearchDataset;
+function encodeRows(rows: Record<string, unknown>[], cols: Cols): Rows {
+  return rows.map((row) => cols.map((col) => row[col] ?? null));
+}
+
+function decodeRows<T>(cols: Cols, rows: Rows): T[] {
+  return rows.map((values) => {
+    const row: Record<string, unknown> = {};
+    cols.forEach((col, i) => {
+      row[col] = values[i] ?? null;
+    });
+    return row as T;
+  });
+}
+
+function encodeTable(rows: Record<string, unknown>[]): Table {
+  const cols = columnsOf(rows);
+  return [cols, encodeRows(rows, cols)];
+}
+
+function encodeGrouped(map: Map<number, Record<string, unknown>[]>, dropEmpty: boolean): GroupedTable {
+  const all = [...map.values()].flat();
+  const cols = columnsOf(all, ["offer_id"]);
+  const grouped: GroupedRows = [...map]
+    .filter(([, rows]) => !dropEmpty || rows.length > 0)
+    .map(([offerId, rows]) => [offerId, encodeRows(rows, cols)]);
+  return [cols, grouped];
+}
+
+function decodeGrouped<T>([cols, grouped]: GroupedTable): Map<number, T[]> {
+  const map = new Map<number, T[]>();
+  for (const [offerId, rows] of grouped) {
+    map.set(
+      offerId,
+      decodeRows<T>(cols, rows).map((row) => ({ ...row, offer_id: offerId })),
+    );
+  }
+  return map;
+}
+
+type MlRowLike = { id: number; cod_offerta: string; tipo_cliente: string | null };
+type PlacetRowLike = { id: number; cod_offerta: string; tipo_cliente: string | null };
+
+type DatasetWire = {
+  today: string;
+  placetRows: Table;
+  mlRows: Table;
+  componentiByOffer: GroupedTable;
+  dispByOffer: GroupedTable;
+  scontiByOffer: GroupedTable;
+  condizioniByOffer: GroupedTable;
+  kernels: [string[], [string, Rows[number]][]];
+  params: [string, number][];
+  forward: SearchDataset["forward"];
+  shape: SearchDataset["shape"];
+  offersAsOf: string | null;
+  regulatedAsOf: string | null;
+  builtAt: string;
+  coverage: { placet: [string, number[]][]; ml: [string, number[]][] } | null;
+};
+
+function datasetToWire(dataset: SearchDataset): DatasetWire {
+  const kernelEntries = [...dataset.kernels];
+  const kernelCols = columnsOf(kernelEntries.map(([, kernel]) => kernel as unknown as Record<string, unknown>), DROPPED_KERNEL_FIELDS);
+  return {
+    today: dataset.today,
+    placetRows: encodeTable(dataset.placetRows as unknown as Record<string, unknown>[]),
+    mlRows: encodeTable(dataset.mlRows as unknown as Record<string, unknown>[]),
+    componentiByOffer: encodeGrouped(dataset.componentiByOffer as unknown as Map<number, Record<string, unknown>[]>, false),
+    dispByOffer: encodeGrouped(dataset.dispByOffer as unknown as Map<number, Record<string, unknown>[]>, false),
+    scontiByOffer: encodeGrouped(dataset.scontiByOffer as unknown as Map<number, Record<string, unknown>[]>, false),
+    condizioniByOffer: encodeGrouped(dataset.condizioniByOffer as unknown as Map<number, Record<string, unknown>[]>, true),
+    kernels: [
+      kernelCols,
+      kernelEntries.map(([key, kernel]) => {
+        const k = kernel as unknown as Record<string, unknown>;
+        return [key.replace(/^ml:/, ""), kernelCols.map((col) => k[col] ?? null)];
+      }),
+    ],
+    params: [...dataset.params],
+    forward: dataset.forward,
+    shape: dataset.shape,
+    offersAsOf: dataset.offersAsOf,
+    regulatedAsOf: dataset.regulatedAsOf,
+    builtAt: dataset.builtAt,
+    coverage: dataset.coverage
+      ? { placet: [...dataset.coverage.placet.entries()], ml: [...dataset.coverage.ml.entries()] }
+      : null,
+  };
+}
+
+function datasetFromWire(wire: DatasetWire, builtAt: string): SearchDataset {
+  const placetRows = decodeRows<PlacetRowLike>(wire.placetRows[0], wire.placetRows[1]);
+  const mlRows = decodeRows<MlRowLike>(wire.mlRows[0], wire.mlRows[1]);
+  const placetById = new Map(placetRows.map((row) => [row.id, row]));
+  const mlById = new Map(mlRows.map((row) => [row.id, row]));
+  const kernels = new Map<string, OfferKernel>();
+  const [kernelCols, kernelRows] = wire.kernels;
+  for (const [rawKey, values] of kernelRows) {
+    const row: Record<string, unknown> = {};
+    kernelCols.forEach((col, i) => {
+      row[col] = values[i] ?? null;
+    });
+    const offerId = Number(rawKey.replace(/^placet:/, ""));
+    const source = rawKey.startsWith("placet:") ? "placet" : "ml";
+    const offer = source === "placet" ? placetById.get(offerId) : mlById.get(offerId);
+    kernels.set(`${source}:${offerId}`, {
+      ...row,
+      source,
+      offerId,
+      codOfferta: offer?.cod_offerta ?? "",
+      cliente: offer?.tipo_cliente ?? null,
+    } as OfferKernel);
+  }
+  return {
+    today: wire.today,
+    placetRows,
+    mlRows,
+    componentiByOffer: decodeGrouped(wire.componentiByOffer),
+    dispByOffer: decodeGrouped(wire.dispByOffer),
+    scontiByOffer: decodeGrouped(wire.scontiByOffer),
+    condizioniByOffer: decodeGrouped(wire.condizioniByOffer),
+    kernels,
+    params: new Map(wire.params),
+    forward: wire.forward,
+    shape: wire.shape,
+    offersAsOf: wire.offersAsOf,
+    regulatedAsOf: wire.regulatedAsOf,
+    builtAt,
+    source: "snapshot",
+    coverage: wire.coverage
+      ? ({ placet: new Map(wire.coverage.placet), ml: new Map(wire.coverage.ml) } satisfies CoverageIndex)
+      : null,
+  } as unknown as SearchDataset;
 }
 
 /**
@@ -129,7 +266,6 @@ async function readObject<T>(name: string, options: { cache?: boolean } = {}): P
   if (useCache) await cacheSet(name, bytes);
   return value;
 }
-
 async function writeObject(name: string, value: unknown) {
   const json = JSON.stringify(value);
   const body = name.endsWith(".gz") ? gzipSync(json, { level: 6 }) : Buffer.from(json);
@@ -143,7 +279,6 @@ async function writeObject(name: string, value: unknown) {
   if (name.endsWith(".gz")) await cacheSet(name, body);
   return body.length;
 }
-
 /** A snapshot from today or yesterday is usable: rows carry their own validity and are filtered per day. */
 function usableDay(snapshotDay: string, today: string) {
   return snapshotDay === today || snapshotDay === addIsoDays(today, -1);
@@ -151,7 +286,7 @@ function usableDay(snapshotDay: string, today: string) {
 
 export async function readDatasetSnapshot(cliente: OfferteCliente, today: string) {
   const started = Date.now();
-  const envelope = await readObject<Envelope<Record<string, unknown>>>(datasetObject(cliente));
+  const envelope = await readObject<Envelope<DatasetWire>>(datasetObject(cliente));
   if (!envelope || envelope.version !== SEARCH_SNAPSHOT_VERSION || !usableDay(envelope.today, today)) {
     return null;
   }

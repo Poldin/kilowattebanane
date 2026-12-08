@@ -729,6 +729,7 @@ function matchesFasciaFilter(hit: OfferteSearchHit, fascia: OfferteSearchQuery["
 }
 
 const GREEN_OFFER_NAME = /\bgreen\b|verde|rinnovabil/i;
+const RECESSO_TIPOLOGIA_CODES = ["05", "5"];
 
 function cachedCoverageIds(
   table: string,
@@ -857,6 +858,8 @@ async function loadCondizioni(offerIds: number[]) {
       client
         .from("po_ml_e_condizioni")
         .select("offer_id, tipologia, descrizione")
+        // Only the withdrawal-fee clause (onereRecessoFrom) is used by the search.
+        .in("tipologia", [...RECESSO_TIPOLOGIA_CODES])
         .in("offer_id", slice)
         .range(from, to),
     );
