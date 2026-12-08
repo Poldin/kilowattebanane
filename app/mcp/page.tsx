@@ -116,6 +116,21 @@ export default function McpPage() {
               attuale. Fonte: Portale Offerte.
             </li>
             <li>
+              <span className="font-mono text-sm text-foreground">subscribe_offer_alerts</span>
+              {" — "}avviso quando esce un&apos;offerta migliore della tua (default: −10% e più
+              economica in tutti i 9 scenari di consumo e PUN), un&apos;offerta che rispetta le tue
+              condizioni (nome, venditore, prezzo fisso, verde, durata, spesa…) o quando il PUN
+              scende sotto una soglia. Solo CAP e profilo di consumo, niente email. Controllo una
+              volta al giorno; webhook firmato facoltativo; scade dopo 6 mesi.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">check_offer_alerts</span>
+              {" — "}scarica i nuovi risultati degli avvisi.{" "}
+              <span className="font-mono text-sm text-foreground">list_offer_alerts</span> e{" "}
+              <span className="font-mono text-sm text-foreground">unsubscribe_offer_alerts</span>
+              {" "}li elencano, rinnovano e cancellano.
+            </li>
+            <li>
               <span className="font-mono text-sm text-foreground">request_daily_price_email</span>
               {" — "}invia il codice. Non iscrive.
             </li>

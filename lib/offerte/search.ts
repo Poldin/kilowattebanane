@@ -474,9 +474,9 @@ export async function searchOfferte(query: OfferteSearchQuery): Promise<OfferteS
 export async function searchOfferteUncached(
   query: OfferteSearchQuery,
 ): Promise<OfferteSearchResult> {
-  const cap = query.cap.replace(/\D/g, "");
-  const places = await lookupCap(cap);
-  if (places.length === 0) {
+  const scan = await scanOffers(query);
+  const { cap, places, dataset } = scan;
+  if (!dataset) {
     return {
       cap,
       places: [],
@@ -487,6 +487,93 @@ export async function searchOfferteUncached(
       totalMatched: 0,
     };
   }
+  const { forward } = dataset;
+  const byScontoRaw = dataset.scontiByOffer;
+  const filtered = scan.hits;
+
+  filtered.sort((a, b) => {
+    if (a.annualEur != null && b.annualEur != null && a.annualEur !== b.annualEur) {
+      return a.annualEur - b.annualEur;
+    }
+    if (a.annualEur != null && b.annualEur == null) return -1;
+    if (a.annualEur == null && b.annualEur != null) return 1;
+    const byFacts = compareOfferFacts(a, b);
+    if (byFacts !== 0) return byFacts;
+    return a.nome.localeCompare(b.nome, "it");
+  });
+
+  const offset = Math.max(0, query.offset ?? 0);
+  const limit = Math.min(
+    OFFERTE_SEARCH_PAGE_SIZE,
+    Math.max(1, query.limit ?? OFFERTE_SEARCH_PAGE_SIZE),
+  );
+  const ranked = filtered.slice(offset, offset + limit);
+  const scontiByOffer = formatScontiMap(
+    ranked.flatMap((hit) => (hit.mlOfferId != null ? (byScontoRaw.get(hit.mlOfferId) ?? []) : [])),
+  );
+
+  return {
+    cap,
+    places,
+    punEurKwh: forward.punEurKwh,
+    forwardAsOf: forward.asOf,
+    forwardSource: forward.source,
+    offersAsOf: dataset.offersAsOf,
+    regulatedAsOf: dataset.regulatedAsOf,
+    totalMatched: filtered.length,
+    hits: ranked.map(({ mlOfferId, offerKey: _key, kernel: _kernel, scontiRaw: _sconti, ...hit }) => ({
+      ...hit,
+      dettaglio: {
+        ...hit.dettaglio,
+        sconti: mlOfferId != null ? (scontiByOffer.get(mlOfferId) ?? []) : hit.dettaglio.sconti,
+      },
+    })),
+  };
+}
+
+/** Raw row facts available before any join or bill: for cheap pre-filters (offer alerts). */
+export type OfferScanRow = {
+  source: "placet" | "ml";
+  id: number;
+  codOfferta: string;
+  nome: string | null;
+  validFrom: string;
+};
+
+export type OfferScanOptions = {
+  /** Applied to the raw rows before anything is derived or priced. */
+  rowFilter?: (row: OfferScanRow) => boolean;
+  /** Return hits without a bill (annualEur null): the caller prices them itself. */
+  skipBill?: boolean;
+};
+
+export type ScannedOffer = OfferteSearchHit & {
+  /** "placet:<row id>" or "ml:<row id>": one offer version (a changed offer gets a new row). */
+  offerKey: string;
+  mlOfferId?: number;
+  kernel: OfferKernel;
+  scontiRaw: MlScontoRow[];
+};
+
+export type OfferScan = {
+  cap: string;
+  places: CapPlace[];
+  dataset: SearchDataset | null;
+  hits: ScannedOffer[];
+};
+
+/**
+ * Every offer sold today in the CAP that passes the query filters, unsorted and unpaged.
+ * searchOfferteUncached ranks and pages this; offer alerts price the hits per scenario.
+ */
+export async function scanOffers(
+  query: OfferteSearchQuery,
+  options: OfferScanOptions = {},
+): Promise<OfferScan> {
+  const cap = query.cap.replace(/\D/g, "");
+  const places = await lookupCap(cap);
+  if (places.length === 0) return { cap, places: [], dataset: null, hits: [] };
+  const rowOk = options.rowFilter ?? (() => true);
 
   const codes = {
     comune: new Set(places.map((p) => p.comuneCodice)),
@@ -522,7 +609,8 @@ export async function searchOfferteUncached(
           (row.coverage === "nazionale" || placetSelectiveIds.has(row.id)) &&
           validOn(row) &&
           prezzoOk(row.tipo_offerta) &&
-          codeOk(row.cod_offerta),
+          codeOk(row.cod_offerta) &&
+          rowOk({ source: "placet", id: row.id, codOfferta: row.cod_offerta, nome: row.nome_offerta, validFrom: row.valid_from }),
       )
     : [];
   const mlCovered = includeMl
@@ -534,7 +622,8 @@ export async function searchOfferteUncached(
           codeOk(row.cod_offerta) &&
           inBound(query.consumoKwh, row.consumo_min, row.consumo_max) &&
           inBound(query.potenzaKw, row.potenza_min, row.potenza_max) &&
-          (!domestico || residenzaAllows(offerResidenza(row.domestico_residente, row.nome_offerta), residente)),
+          (!domestico || residenzaAllows(offerResidenza(row.domestico_residente, row.nome_offerta), residente)) &&
+          rowOk({ source: "ml", id: row.id, codOfferta: row.cod_offerta, nome: row.nome_offerta, validFrom: row.valid_from }),
       )
     : [];
 
@@ -554,9 +643,7 @@ export async function searchOfferteUncached(
       ? { f1: query.shareF1, f2: query.shareF2, f3: query.shareF3 }
       : fasciaSharesFor(profilo);
 
-  type RankedHit = OfferteSearchHit & { mlOfferId?: number; kernel?: OfferKernel };
-
-  const hits: RankedHit[] = [
+  const hits: ScannedOffer[] = [
     ...placetCovered.map((row) => {
       const tipoOfferta = row.tipo_offerta ?? "";
       const facts = placetFacts(row);
@@ -567,7 +654,7 @@ export async function searchOfferteUncached(
       const kernel =
         kernels.get(`placet:${row.id}`) ??
         placetKernel({ ...row, plan });
-      const bill = !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, {
+      const bill = options.skipBill || !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, {
         consumoKwh: query.consumoKwh,
         potenzaKw: query.potenzaKw,
         shares,
@@ -578,6 +665,9 @@ export async function searchOfferteUncached(
         durataMesi: PLACET_DURATA_MESI,
       });
       return {
+        offerKey: `placet:${row.id}`,
+        kernel,
+        scontiRaw: [] as MlScontoRow[],
         source: "placet" as const,
         codOfferta: row.cod_offerta,
         nome: row.nome_offerta ?? "Offerta PLACET",
@@ -632,7 +722,7 @@ export async function searchOfferteUncached(
           sconti: byScontoRaw.get(row.id) ?? [],
         });
       const durataMesi = normalizeDurata(row.durata);
-      const bill = !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, {
+      const bill = options.skipBill || !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, {
         consumoKwh: query.consumoKwh,
         potenzaKw: query.potenzaKw,
         shares,
@@ -644,6 +734,9 @@ export async function searchOfferteUncached(
         durataMesi,
       });
       return {
+        offerKey: `ml:${row.id}`,
+        kernel,
+        scontiRaw: byScontoRaw.get(row.id) ?? [],
         source: "ml" as const,
         mlOfferId: row.id,
         codOfferta: row.cod_offerta,
@@ -683,44 +776,12 @@ export async function searchOfferteUncached(
       (!query.verde || hit.verde === true),
   );
 
-  filtered.sort((a, b) => {
-    if (a.annualEur != null && b.annualEur != null && a.annualEur !== b.annualEur) {
-      return a.annualEur - b.annualEur;
-    }
-    if (a.annualEur != null && b.annualEur == null) return -1;
-    if (a.annualEur == null && b.annualEur != null) return 1;
-    const byFacts = compareOfferFacts(a, b);
-    if (byFacts !== 0) return byFacts;
-    return a.nome.localeCompare(b.nome, "it");
-  });
+  return { cap, places, dataset, hits: filtered };
+}
 
-  const offset = Math.max(0, query.offset ?? 0);
-  const limit = Math.min(
-    OFFERTE_SEARCH_PAGE_SIZE,
-    Math.max(1, query.limit ?? OFFERTE_SEARCH_PAGE_SIZE),
-  );
-  const ranked = filtered.slice(offset, offset + limit);
-  const scontiByOffer = formatScontiMap(
-    ranked.flatMap((hit) => (hit.mlOfferId != null ? (byScontoRaw.get(hit.mlOfferId) ?? []) : [])),
-  );
-
-  return {
-    cap,
-    places,
-    punEurKwh: forward.punEurKwh,
-    forwardAsOf: forward.asOf,
-    forwardSource: forward.source,
-    offersAsOf: dataset.offersAsOf,
-    regulatedAsOf: dataset.regulatedAsOf,
-    totalMatched: filtered.length,
-    hits: ranked.map(({ mlOfferId, ...hit }) => ({
-      ...hit,
-      dettaglio: {
-        ...hit.dettaglio,
-        sconti: mlOfferId != null ? (scontiByOffer.get(mlOfferId) ?? []) : hit.dettaglio.sconti,
-      },
-    })),
-  };
+/** The in-memory dataset (snapshot first), for callers that price offers themselves. */
+export function loadOfferteDataset(cliente: OfferteCliente) {
+  return loadSearchDataset(cliente);
 }
 
 function matchesFasciaFilter(hit: OfferteSearchHit, fascia: OfferteSearchQuery["fascia"]) {
