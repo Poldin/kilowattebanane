@@ -232,13 +232,14 @@ function padCondizione(value: string | null | undefined) {
   return /^\d+$/.test(raw) ? raw.padStart(2, "0") : raw;
 }
 
+const SCONTO_FORMAT_2 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
+const SCONTO_FORMAT_4 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 4 });
+
 export function formatScontoValore(valore: number | string | null, unita: string | null) {
   const amount = asNum(valore);
   if (amount == null) return null;
   const unit = unita ? UNITA_SCONTO[unita.padStart(2, "0")] ?? null : null;
-  const formatted = new Intl.NumberFormat("it-IT", {
-    maximumFractionDigits: amount >= 1 ? 2 : 4,
-  }).format(amount);
+  const formatted = (amount >= 1 ? SCONTO_FORMAT_2 : SCONTO_FORMAT_4).format(amount);
   return unit ? `${formatted} ${unit}` : formatted;
 }
 

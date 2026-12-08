@@ -1,13 +1,16 @@
 const ROME_TZ = "Europe/Rome";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Intl formatters are expensive to build (~0.1-0.3 ms each): build once, reuse. */
+const ROME_DAY_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: ROME_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export function romeToday(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: ROME_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return ROME_DAY_FORMAT.format(now);
 }
 
 export function addIsoDays(isoDate: string, days: number) {
@@ -39,14 +42,24 @@ export function calendarMonthStarts(fromIso: string, count: number) {
   return Array.from({ length: count }, (_, i) => addIsoMonths(start, i));
 }
 
+const MONTH_SHORT_IT = new Intl.DateTimeFormat("it-IT", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const monthShortItLabels = new Map<string, string>();
+
+/** Called 12 times per offer in every search: memoised per month. */
 export function formatMonthShortIt(isoDate: string) {
   if (!ISO_DATE.test(isoDate)) return isoDate;
+  const key = isoDate.slice(0, 7);
+  const cached = monthShortItLabels.get(key);
+  if (cached) return cached;
   const [year, month] = isoDate.split("-").map(Number);
-  return new Intl.DateTimeFormat("it-IT", {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, 1)));
+  const label = MONTH_SHORT_IT.format(new Date(Date.UTC(year, month - 1, 1)));
+  if (monthShortItLabels.size > 1000) monthShortItLabels.clear();
+  monthShortItLabels.set(key, label);
+  return label;
 }
 
 export function pathParts(isoDate: string) {

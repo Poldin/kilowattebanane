@@ -34,6 +34,15 @@ import {
   type ItalyMixDayOutput,
   type ItalyMixPeriodOutput,
 } from "@/lib/mcp/mix";
+import {
+  bestOffersOutput,
+  bestOffersText,
+  emptyBestOffers,
+  OFFERS_KWH_MAX,
+  OFFERS_KWH_MIN,
+  OFFERS_LIMIT_MAX,
+  readBestElectricityOffers,
+} from "@/lib/mcp/offers";
 import { SIM_APPLIANCES } from "@/lib/load-shift";
 
 const ZONE_ENUM = MARKET_ZONE_IDS as [MarketZoneId, ...MarketZoneId[]];
@@ -233,6 +242,9 @@ const CONSUMPTION_TOOL =
   profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ") +
   ". " +
   filterCatalog();
+
+const OFFERS_TOOL =
+  `Find the cheapest Italian household electricity offers for one postal code (CAP), ranked by estimated annual bill. Uses the official Portale Offerte open data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today and sold in that CAP. Each offer has annual_eur, the estimated total bill for the first 12 months in EUR incl. 10% VAT (energy, dispatching, network, system charges, excise with the resident exemption up to 3 kW, minus first-year unconditional discounts), plus a breakdown that adds up to annual_eur, seller, Portale offer_code, links, and savings_eur vs the best PLACET offer for the same profile and vs current_offer_code when given. Variable offers are priced on an estimated future PUN (pun_assumption, EUR/kWh, forward average of the next 4 quarters); that is an assumption, not a forecast. Resident households never get offers reserved to non-residents or second homes, and vice versa. Inputs are CAP, consumption and household facts only: never pass names, emails, addresses or conversation text. Does NOT sign up, switch supplier, or contact sellers. Does NOT cover gas or business customers. Does NOT include canone RAI or social bonus. Not financial advice: repeat assumptions[] and the disclaimer. Consumption between ${OFFERS_KWH_MIN} and ${OFFERS_KWH_MAX} kWh/year (a typical home uses ~2,700). Not wholesale c€/kWh: for hourly prices use get_day_ahead_prices.`;
 
 const REQUEST_TOOL =
   "Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Uses the same code email and subscriber_signup_otp rules as the website. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing changes until verify_daily_price_email accepts the code the person reads out. Do not invent a code. Do not call this unless that person asked to use that exact address. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is actually emailed when delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits, when hit, are an error and are the same either way: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
@@ -529,6 +541,89 @@ export const mcpHandler = createMcpHandler(
     );
 
     server.registerTool(
+      "find_best_electricity_offers",
+      {
+        title: "Trova le offerte luce migliori",
+        description: OFFERS_TOOL,
+        inputSchema: strict({
+          cap: z
+            .string()
+            .regex(/^\d{5}$/, "Use the 5-digit Italian postal code (CAP), e.g. 35121.")
+            .describe("Required 5-digit Italian CAP of the supply address. Decides which local offers apply."),
+          annual_consumption_kwh: z
+            .number()
+            .min(OFFERS_KWH_MIN)
+            .max(OFFERS_KWH_MAX)
+            .optional()
+            .describe(
+              `Annual electricity consumption in kWh (from the bill). Required unless consumption_by_band is given. ${OFFERS_KWH_MIN}-${OFFERS_KWH_MAX}.`,
+            ),
+          consumption_by_band: strict({
+            f1: z.number().min(0).describe("kWh (or share) in F1."),
+            f2: z.number().min(0).describe("kWh (or share) in F2."),
+            f3: z.number().min(0).describe("kWh (or share) in F3."),
+          })
+            .optional()
+            .describe(
+              "Optional F1/F2/F3 split from the bill, in kWh. With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. Omit for the standard split 33/31/36%.",
+            ),
+          contracted_power_kw: z
+            .number()
+            .min(0.5)
+            .max(6)
+            .optional()
+            .describe("Committed power (potenza impegnata) in kW, 0.5-6 in 0.5 steps (rounded). Default 3."),
+          resident: z
+            .boolean()
+            .optional()
+            .describe("true if the supply is the home of residence (default), false for a second home. Changes charges, excise and eligible offers."),
+          price_type: z
+            .enum(["fixed", "variable", "any"])
+            .optional()
+            .describe("fixed = prezzo fisso, variable = indexed to PUN. Default any."),
+          band_structure: z
+            .enum(["monoraria", "bioraria", "fasce", "dinamica", "any"])
+            .optional()
+            .describe("Offer price structure: monoraria (single price), bioraria (F1/F23), fasce (F1/F2/F3), dinamica (hourly). Default any."),
+          market: z
+            .enum(["free", "placet", "any"])
+            .optional()
+            .describe("free = mercato libero offers, placet = standard ARERA PLACET offers. Default any."),
+          green_only: z
+            .boolean()
+            .optional()
+            .describe("Only offers with a priced green-energy component (detected from component names). Default false."),
+          current_offer_code: z
+            .string()
+            .regex(/^[A-Za-z0-9]{8,40}$/, "Use the Portale Offerte offer code as printed on the bill (letters and digits).")
+            .optional()
+            .describe("Optional Portale Offerte code of the person's current offer (codice offerta on the bill) to compute savings against it."),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(OFFERS_LIMIT_MAX)
+            .optional()
+            .describe(`Number of offers returned, 1-${OFFERS_LIMIT_MAX}. Default 5.`),
+        }),
+        outputSchema: bestOffersOutput,
+        annotations: READ_ONLY,
+      },
+      async (input) => {
+        try {
+          const started = Date.now();
+          const { output, invalid } = await readBestElectricityOffers(input);
+          console.log("mcp find_best_electricity_offers", { ms: Date.now() - started, n: output.offers.length });
+          return toolResult(bestOffersText(output), output, invalid);
+        } catch (error) {
+          console.error("mcp find_best_electricity_offers", error);
+          const output = emptyBestOffers("Offer data is temporarily unavailable. Nothing was estimated.", input);
+          return toolResult(output.error ?? "Unavailable", output, true);
+        }
+      },
+    );
+
+    server.registerTool(
       "request_daily_price_email",
       {
         title: "Chiedi il codice della mail prezzi",
@@ -666,6 +761,6 @@ export const mcpHandler = createMcpHandler(
   {
     serverInfo: { name: "kilowattebanane", version: "1.0.0" },
     instructions:
-      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price.",
+      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. find_best_electricity_offers is the exception: it ranks household electricity offers for a CAP by estimated annual bill in EUR incl. VAT, from Portale Offerte open data, and states its assumptions. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price.",
   },
 );

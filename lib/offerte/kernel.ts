@@ -75,6 +75,11 @@ function isGreenName(name: string | null) {
   return /verde|rinnovab|cgo|prezzo_ev|\bfer\b|gdo/i.test(name ?? "");
 }
 
+/** Offer prices a green-energy component (guarantees of origin, "verde", renewables), by component name. */
+export function hasGreenComponent(components: Array<{ nome?: string | null }>) {
+  return components.some((component) => isGreenName(component.nome ?? null));
+}
+
 function emptyBands() {
   return { f0: [] as number[], f1: [] as number[], f2: [] as number[], f3: [] as number[], f23: [] as number[] };
 }
@@ -302,10 +307,9 @@ export function kernelToRow(kernel: OfferKernel) {
 }
 
 export function kernelFromRow(row: Record<string, unknown>): OfferKernel {
-  const nOrNull = (key: string) => {
-    const value = Number(row[key]);
-    return Number.isFinite(value) ? value : null;
-  };
+  // A NULL column must stay null: Number(null) is 0, and a 0 in energy_fisso_f0 / spread_f0
+  // would shadow the real F1/F23 price in bill.ts (firstNumber picks the first finite value).
+  const nOrNull = (key: string) => n(row[key] as number | string | null | undefined);
   const nOr0 = (key: string) => nOrNull(key) ?? 0;
   const plan = row.plan;
   return {

@@ -33,6 +33,10 @@ export type OfferteSearchQuery = {
   shareF1?: number;
   shareF2?: number;
   shareF3?: number;
+  /** Only offers with a green-energy component (name heuristic, see kernel.hasGreenComponent). */
+  verde?: boolean;
+  /** Only this Portale Offerte offer code. */
+  codOfferta?: string;
   offset?: number;
   limit?: number;
 };
@@ -43,6 +47,9 @@ export type OfferteBillBreakdown = {
   oneri: number;
   imposte: number;
   sconti: number;
+  energiaLorda?: number;
+  accise?: number;
+  iva?: number;
 };
 
 export type OfferteMonthPoint = {
@@ -111,6 +118,8 @@ export type OfferteSearchHit = {
   months: OfferteMonthPoint[] | null;
   breakdown: OfferteBillBreakdown | null;
   dettaglio: OfferteHitDettaglio;
+  verde?: boolean;
+  residenza?: "residente" | "non residente" | "entrambe" | null;
 };
 
 export type OfferteSearchResult = {
@@ -119,6 +128,8 @@ export type OfferteSearchResult = {
   punEurKwh: number | null;
   forwardAsOf: string | null;
   forwardSource: string | null;
+  offersAsOf?: string | null;
+  regulatedAsOf?: string | null;
   hits: OfferteSearchHit[];
   totalMatched: number;
 };

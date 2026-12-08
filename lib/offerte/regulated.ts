@@ -9,13 +9,39 @@ export type RegulatedStack = {
   oneriPerKwYear: number;
   oneriPerKwh: number;
   accisaPerKwh: number;
+  /**
+   * Art. 52 c.3 lett. e) D.Lgs. 504/1995: home of residence with up to 3 kW committed power,
+   * the first 150 kWh of each month are exempt from excise. 0 when the exemption does not apply.
+   */
+  accisaExemptKwhMonth: number;
+  /** Monthly kWh above which the exempt 150 kWh shrink 1:1 (150 up to 1.5 kW, 220 above 1.5 and up to 3 kW). */
+  accisaRecoveryAboveKwhMonth: number;
   ivaRate: number;
   lambda: number;
+  /**
+   * PCV is the regulated retail fee of the Maggior Tutela. It is loaded for reference only and is
+   * deliberately NOT added by bill.ts: free-market and PLACET offers price their own fixed retail fee
+   * (kernel.eurYearFixed / p_fix_*), which replaces PCV.
+   */
   pcvEurYear: number;
   dispbtEurYear: number;
   cdispPerKwh: number;
   bta: string | null;
 };
+
+export const ACCISA_EXEMPT_KWH_MONTH = 150;
+
+/** kWh of one month subject to excise, after the resident exemption (art. 52 c.3 lett. e TUA). */
+export function accisaTaxableKwh(
+  kwhMonth: number,
+  stack: Pick<RegulatedStack, "accisaExemptKwhMonth" | "accisaRecoveryAboveKwhMonth">,
+) {
+  if (!(kwhMonth > 0)) return 0;
+  if (!(stack.accisaExemptKwhMonth > 0)) return kwhMonth;
+  const recovered = Math.max(0, kwhMonth - stack.accisaRecoveryAboveKwhMonth);
+  const exempt = Math.max(0, Math.min(kwhMonth, stack.accisaExemptKwhMonth - recovered));
+  return kwhMonth - exempt;
+}
 
 function n(value: number | string | null | undefined) {
   if (value == null || value === "") return 0;
@@ -49,6 +75,20 @@ export async function loadParametriMap() {
   return map;
 }
 
+/** Latest Portale Offerte date on which the current regulated parameters were seen. */
+export async function loadParametriAsOf() {
+  const client = offerteReadClient();
+  const { data, error } = await client
+    .from("po_parametri_e")
+    .select("last_seen_on")
+    .eq("is_current", true)
+    .order("last_seen_on", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.last_seen_on as string | null | undefined) ?? null;
+}
+
 export function regulatedStack(
   params: Map<string, number>,
   options: {
@@ -78,6 +118,8 @@ export function regulatedStack(
         ? p("asos_dr") + p("arim_dr")
         : p("asos_dnr_v") + p("arim_dnr_v"),
       accisaPerKwh: accisa,
+      accisaExemptKwhMonth: residente && options.potenzaKw <= 3 ? ACCISA_EXEMPT_KWH_MONTH : 0,
+      accisaRecoveryAboveKwhMonth: options.potenzaKw <= 1.5 ? 150 : 220,
       ivaRate: p("iva_c") || 0.1,
       lambda: p("lambda") || 0.1,
       pcvEurYear: p("pcv_c"),
@@ -96,6 +138,8 @@ export function regulatedStack(
     oneriPerKwYear: p(`asos_nd_${band}_p`) + p(`arim_nd_${band}_p`),
     oneriPerKwh: p(`asos_nd_${band}_c`) + p(`arim_nd_${band}_c`),
     accisaPerKwh: p("acc_a_l_l"),
+    accisaExemptKwhMonth: 0,
+    accisaRecoveryAboveKwhMonth: 0,
     ivaRate: p("iva_a") || 0.22,
     lambda: p("lambda") || 0.1,
     pcvEurYear: p("pcv_a"),

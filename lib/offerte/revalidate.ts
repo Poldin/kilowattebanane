@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 export const OFFERTE_CACHE_TAG = "offerte";
@@ -9,4 +10,21 @@ export function revalidateOfferte() {
   revalidatePath("/offer-stats");
   revalidatePath("/offer-compare");
   revalidatePath("/api/offerte/stats", "page");
+  scheduleSearchSnapshotRebuild();
+}
+
+/** After the response: rebuild the precomputed search snapshot from the fresh data. */
+function scheduleSearchSnapshotRebuild() {
+  try {
+    after(async () => {
+      try {
+        const { rebuildSearchSnapshots } = await import("@/lib/offerte/search-snapshot");
+        await rebuildSearchSnapshots();
+      } catch (error) {
+        console.error("offerte: search snapshot rebuild failed", error instanceof Error ? error.message : error);
+      }
+    });
+  } catch {
+    // Outside a request scope (scripts): the warm-up route or the daily cron rebuilds it.
+  }
 }
