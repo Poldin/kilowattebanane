@@ -1,8 +1,9 @@
 import { SIGNUP_TOOL_NAMES, mcpHandler } from "@/lib/mcp/server";
-import { ALERT_SUBSCRIBE_TOOL } from "@/lib/mcp/alerts";
+import { ALERT_SUBSCRIBE_TOOL, ALERT_VERIFY_EMAIL_TOOL } from "@/lib/mcp/alerts";
 import {
   clientIp,
   MCP_ALERT_SUBSCRIBE_LIMIT,
+  MCP_ALERT_VERIFY_LIMIT,
   MCP_READ_LIMIT,
   MCP_SIGNUP_LIMIT,
   originAllowed,
@@ -79,6 +80,21 @@ async function route(request: Request) {
           `Too many alert subscriptions from this network. Retry after ${sub.retryAfterSec} seconds.`,
           429,
           sub.retryAfterSec,
+        );
+      }
+    }
+    if (call.name === ALERT_VERIFY_EMAIL_TOOL) {
+      const ver = takeRateLimit(
+        `mcp-alert-verify:${ip}`,
+        MCP_ALERT_VERIFY_LIMIT.limit,
+        MCP_ALERT_VERIFY_LIMIT.windowMs,
+      );
+      if (!ver.ok) {
+        return jsonRpcError(
+          call.id,
+          `Too many email confirmations from this network. Retry after ${ver.retryAfterSec} seconds.`,
+          429,
+          ver.retryAfterSec,
         );
       }
     }
