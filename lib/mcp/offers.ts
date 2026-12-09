@@ -578,15 +578,8 @@ export async function readBestElectricityOffers(
   return { output, invalid: false };
 }
 
-/** Whole euros; a non-zero amount below 0.50 € is shown with cents so it doesn't look like zero. */
-function eur0(value: number) {
-  if (value !== 0 && Math.round(value) === 0) return `${value.toFixed(2)} €`;
-  return `${Math.round(value)} €`;
-}
-
-/** True when the amount is not shown as zero in the text. */
-function shown(value: number) {
-  return value !== 0;
+function eur2(value: number) {
+  return `${value.toFixed(2)} €`;
 }
 
 function priceText(offer: OfferOutput) {
@@ -614,18 +607,18 @@ function breakdownText(offer: OfferOutput) {
   const b = offer.breakdown;
   const d = b.energy_detail;
   const energyParts = [
-    `energy price ${eur0(d.commodity_eur)}`,
-    shown(d.fixed_fee_eur) ? `seller fixed fee ${eur0(d.fixed_fee_eur)}` : "",
-    shown(d.power_fee_eur) ? `seller power fee ${eur0(d.power_fee_eur)}` : "",
-    shown(d.dispatching_eur) ? `dispatching ${eur0(d.dispatching_eur)}` : "",
+    d.commodity_eur !== 0 ? `energy price ${eur2(d.commodity_eur)}` : "",
+    d.fixed_fee_eur !== 0 ? `seller fixed fee ${eur2(d.fixed_fee_eur)}` : "",
+    d.power_fee_eur !== 0 ? `seller power fee ${eur2(d.power_fee_eur)}` : "",
+    d.dispatching_eur !== 0 ? `dispatching ${eur2(d.dispatching_eur)}` : "",
   ].filter(Boolean);
   return (
-    `Cost structure, €/year: Energy ${eur0(b.energy_eur)} (${energyParts.join(" + ")})` +
-    ` + Grid & meter (transport and meter management) ${eur0(b.network_eur)}` +
-    ` + System charges (oneri di sistema) ${eur0(b.system_charges_eur)}` +
-    ` + Excise duty (accise) ${eur0(b.excise_eur)} + VAT 10% ${eur0(b.vat_eur)}` +
-    `${shown(b.discounts_eur) ? ` - Discounts/bonuses ${eur0(b.discounts_eur)}` : ""}` +
-    ` = Total ${eur0(b.total_eur)}/year incl. VAT.` +
+    `Cost structure, €/year: Energy ${eur2(b.energy_eur)}${energyParts.length ? ` (${energyParts.join(" + ")})` : ""}` +
+    ` + Grid & meter (transport and meter management) ${eur2(b.network_eur)}` +
+    ` + System charges (oneri di sistema) ${eur2(b.system_charges_eur)}` +
+    ` + Excise duty (accise) ${eur2(b.excise_eur)} + VAT 10% ${eur2(b.vat_eur)}` +
+    `${b.discounts_eur !== 0 ? ` - Discounts/bonuses ${eur2(b.discounts_eur)}` : ""}` +
+    ` = Total ${eur2(b.total_eur)}/year incl. VAT.` +
     priceText(offer)
   );
 }
@@ -640,7 +633,7 @@ export function bestOffersText(output: BestOffersOutput) {
         : offer.savings_vs_best_placet_eur != null
           ? `, ${offer.savings_vs_best_placet_eur.toFixed(0)} €/yr less than best PLACET`
           : "";
-    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(0)} €/yr incl. VAT${save}. ${breakdownText(offer)}`;
+    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}`;
   });
   return [
     `Best electricity offers for CAP ${output.location?.cap} (${where}), ${output.profile?.annual_kwh} kWh/yr, ${output.profile?.contracted_power_kw} kW, ${output.profile?.resident ? "resident" : "non-resident"}. ${output.total_matched} offers matched; offers as_of ${output.as_of.offers ?? "n/a"}.`,
