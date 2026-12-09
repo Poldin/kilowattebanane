@@ -87,10 +87,10 @@ async function main() {
   const names = tools.map((tool) => tool.name);
   assert(
     names.join(",") ===
-      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,subscribe_offer_alerts,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,request_daily_price_email,verify_daily_price_email",
+      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,subscribe_offer_alerts,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,request_daily_price_email,verify_daily_price_email,send_feedback",
     `tool order ${names.join(",")}`,
   );
-  const isWrite = (tool) => /^(request_|verify_)|_offer_alerts$/.test(tool.name);
+  const isWrite = (tool) => /^(request_|verify_|send_feedback$)|_offer_alerts$/.test(tool.name);
   const readTools = tools.filter((tool) => !isWrite(tool));
   const writeTools = tools.filter(isWrite);
   assert(readTools.every((tool) => tool.annotations?.readOnlyHint === true), "read tools not read-only");
@@ -102,7 +102,7 @@ async function main() {
       assert(tool.description?.includes("Energy-Charts"), `${tool.name} description`);
     } else if (tool.name === "find_best_electricity_offers" || tool.name === "subscribe_offer_alerts") {
       assert(tool.description?.includes("Portale Offerte"), `${tool.name} description`);
-    } else if (tool.name.endsWith("_offer_alerts")) {
+    } else if (tool.name.endsWith("_offer_alerts") || tool.name === "send_feedback") {
       assert(tool.description?.length > 80, `${tool.name} description`);
     } else if (!tool.name.startsWith("verify")) {
       assert(tool.description?.includes("c€/kWh"), `${tool.name} description`);
@@ -348,6 +348,14 @@ async function offersChecks() {
     const b = offer.breakdown;
     const sum = b.energy_eur + b.network_eur + b.system_charges_eur + b.taxes_eur - b.discounts_eur;
     assert(Math.abs(sum - offer.annual_eur) <= 0.05, `breakdown ${sum} != ${offer.annual_eur} for ${offer.offer_code}`);
+    const d = b.energy_detail;
+    assert(d, `energy_detail missing for ${offer.offer_code}`);
+    const energySum = d.commodity_eur + d.fixed_fee_eur + d.power_fee_eur + d.dispatching_eur;
+    assert(Math.abs(energySum - b.energy_eur) <= 0.02, `energy detail ${energySum} != ${b.energy_eur} for ${offer.offer_code}`);
+    const full = b.energy_eur + b.network_eur + b.system_charges_eur + b.excise_eur + b.vat_eur - b.discounts_eur;
+    assert(Math.abs(full - offer.annual_eur) <= 0.05, `full breakdown ${full} != ${offer.annual_eur} for ${offer.offer_code}`);
+    assert(Math.abs(b.total_eur - offer.annual_eur) <= 0.005, `total_eur ${b.total_eur} != ${offer.annual_eur}`);
+    assert(offer.energy_price && Object.keys(offer.energy_price.bands).length > 0, `energy_price missing for ${offer.offer_code}`);
     assert(offer.resident_eligibility !== "non residente", `non-resident offer for a resident: ${offer.name}`);
     assert(!/seconda\s*casa/i.test(offer.name), `second-home offer for a resident: ${offer.name}`);
     assert(/^https:\/\/www\.ilportaleofferte\.it\//.test(offer.links.portale_offerte_compare_url), "portale link");
@@ -430,6 +438,7 @@ async function offersChecks() {
   console.log("warm-up route protected");
 
   await alertsChecks(body);
+  if (process.env.MCP_E2E_FEEDBACK === "1") await feedbackChecks();
 }
 
 /** Reads a request received by a webhook.site bin: MCP_E2E_BIN_API=https://webhook.site/token/<id>. */
@@ -635,6 +644,34 @@ function readNewCode(email, fromLength) {
   return code;
 }
 
+async function feedbackChecks() {
+  const marker = `e2e-feedback-${Date.now()}`;
+  const sent = await callTool("send_feedback", {
+    category: "calcolo",
+    message: `Test automatico send_feedback ${marker}: ignorare.`,
+    related_tool: "find_best_electricity_offers",
+    cap: "35121",
+    client_name: "kwb-e2e",
+  });
+  assert(sent.isError !== true, `send_feedback error ${JSON.stringify(sent).slice(0, 400)}`);
+  assert(sent.structuredContent?.ok === true && sent.structuredContent?.feedback_id, "send_feedback id");
+  assert(sent.structuredContent?.status === "ok", `send_feedback status ${sent.structuredContent?.status}`);
+  const again = await callTool("send_feedback", {
+    category: "calcolo",
+    message: `  Test automatico send_feedback ${marker}:   IGNORARE. `,
+  });
+  assert(
+    again.structuredContent?.status === "duplicate" &&
+      again.structuredContent?.feedback_id === sent.structuredContent.feedback_id,
+    `dedupe ${JSON.stringify(again.structuredContent).slice(0, 300)}`,
+  );
+  const bad = await callTool("send_feedback", { category: "calcolo", message: "x" });
+  assert(bad.isError === true, "short message should be rejected");
+  const badCat = await callTool("send_feedback", { category: "spam", message: "Messaggio di prova abbastanza lungo" });
+  assert(badCat.isError === true, "bad category should be rejected");
+  console.log("feedback ok", sent.structuredContent.feedback_id);
+  return sent.structuredContent.feedback_id;
+}
 main().catch((error) => {
   console.error(error);
   process.exit(1);

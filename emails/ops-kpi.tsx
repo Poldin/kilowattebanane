@@ -14,6 +14,11 @@ import {
   shortItDate,
   type OpsKpiReport,
 } from "@/lib/mail/ops-kpis";
+import {
+  feedbackItemLine,
+  feedbackSummaryLine,
+  feedbackTrendLine,
+} from "@/lib/mail/ops-feedback";
 
 export function OpsKpiEmail({ report }: { report: OpsKpiReport }) {
   const sign = (value: number) => (value > 0 ? `+${value}` : String(value));
@@ -68,6 +73,25 @@ export function OpsKpiEmail({ report }: { report: OpsKpiReport }) {
             <span style={styles.label}>LEARN</span>
             {formatLearnLine(report.learn)}
           </Text>
+
+          <Text style={styles.row}>
+            <span style={styles.label}>SEGNALAZIONI</span>
+            {feedbackSummaryLine(report.feedback)}
+          </Text>
+          {report.feedback.available && report.feedback.total > 0 ? (
+            <>
+              <Text style={styles.trend}>
+                <span style={styles.label}>{"\u00a0"}</span>
+                {feedbackTrendLine(report.feedback)}
+              </Text>
+              {report.feedback.latest.map((item) => (
+                <Text key={item.id} style={styles.feedbackItem}>
+                  <span style={styles.label}>{"\u00a0"}</span>
+                  {feedbackItemLine(item)}
+                </Text>
+              ))}
+            </>
+          ) : null}
 
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
@@ -173,6 +197,20 @@ const styles = {
     marginRight: "10px",
     minWidth: "108px",
     textTransform: "uppercase" as const,
+  },
+  trend: {
+    color: "#525252",
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+    fontSize: "13px",
+    letterSpacing: "1px",
+    lineHeight: "20px",
+    margin: "0 0 6px",
+  },
+  feedbackItem: {
+    color: "#404040",
+    fontSize: "12px",
+    lineHeight: "18px",
+    margin: "0 0 4px",
   },
   hr: {
     borderColor: "#e5e5e5",
