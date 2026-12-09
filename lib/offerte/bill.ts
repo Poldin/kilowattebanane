@@ -24,6 +24,11 @@ export type BillBreakdown = {
   energiaLorda?: number;
   accise?: number;
   iva?: number;
+  /** Split of energiaLorda: materiaEnergia + quotaFissa + quotaPotenza + dispacciamento. */
+  materiaEnergia?: number;
+  quotaFissa?: number;
+  quotaPotenza?: number;
+  dispacciamento?: number;
 };
 
 export type BillMonth = {
@@ -56,12 +61,10 @@ function firstNumber(...values: Array<number | null | undefined>) {
   return 0;
 }
 
-function energyForBand(
-  kernel: OfferKernel,
-  band: "f0" | "f1" | "f2" | "f3" | "f23",
-  punByBand: Record<"f0" | "f1" | "f2" | "f3" | "f23", number | null>,
-  lambda: number,
-) {
+type Band = "f0" | "f1" | "f2" | "f3" | "f23";
+
+/** Fixed price and spread the bill uses for one band, with the same fallbacks (never 0 for a missing band). */
+function bandInputs(kernel: OfferKernel, band: Band) {
   // A band the kernel does not price falls back to the closest priced band, never to 0:
   // a missing F23 price must not make two thirds of the kWh free.
   const spread =
@@ -84,7 +87,31 @@ function energyForBand(
           : band === "f3"
             ? firstNumber(kernel.energyFissoF3, kernel.energyFissoF23, kernel.energyFissoF0, kernel.energyFissoF1)
             : firstNumber(kernel.energyFissoF23, kernel.energyFissoF0, kernel.energyFissoF1);
+  return { spread, fisso };
+}
 
+/** Vendor energy price per band the offer's plan uses, EUR/kWh before network losses. For display only. */
+export function kernelBandPrices(kernel: OfferKernel) {
+  const bands: Band[] =
+    kernel.plan === "fasce" ? ["f1", "f2", "f3"] : kernel.plan === "bioraria" ? ["f1", "f23"] : ["f0"];
+  const out: Partial<Record<Band, { fisso: number | null; spread: number | null }>> = {};
+  for (const band of bands) {
+    const { spread, fisso } = bandInputs(kernel, band);
+    out[band] = {
+      fisso: kernel.variabile ? (fisso > 0 ? fisso : null) : fisso,
+      spread: kernel.variabile ? spread : null,
+    };
+  }
+  return out;
+}
+
+function energyForBand(
+  kernel: OfferKernel,
+  band: Band,
+  punByBand: Record<Band, number | null>,
+  lambda: number,
+) {
+  const { spread, fisso } = bandInputs(kernel, band);
   const loss = 1 + lambda;
   if (!kernel.variabile) return fisso * loss;
 
@@ -234,6 +261,10 @@ export function estimateOfferBill(
   let accise12 = 0;
   let iva12 = 0;
   let sconti12 = 0;
+  let materia12 = 0;
+  let quotaFissa12 = 0;
+  let quotaPotenza12 = 0;
+  let disp12 = 0;
 
   for (let i = 0; i < n; i++) {
     const point = monthStarts[i];
@@ -241,12 +272,11 @@ export function estimateOfferBill(
     const kwhM = kwhByMonth[i] ?? options.consumoKwh / 12;
     const punMonth = kernel.variabile ? (point?.punEurKwh ?? pun0) : pun0;
     const energyYear = kernel.variabile ? energyAt(punMonth) : fissoEnergyYear;
-    const energia =
-      vendorFixed / 12 +
-      (kernel.eurKwYear * options.potenzaKw) / 12 +
-      energyYear * shareM +
-      dispKwh * kwhM +
-      dispFixed / 12;
+    const quotaFissaM = vendorFixed / 12;
+    const quotaPotenzaM = (kernel.eurKwYear * options.potenzaKw) / 12;
+    const materiaM = energyYear * shareM;
+    const dispM = dispKwh * kwhM + dispFixed / 12;
+    const energia = quotaFissaM + quotaPotenzaM + materiaM + dispM;
     const reteM = reteFixedM + reteKwM + options.regulated.retePerKwh * kwhM;
     const oneriM = oneriFixedM + oneriKwM + options.regulated.oneriPerKwh * kwhM;
     const acciseM = options.regulated.accisaPerKwh * accisaTaxableKwh(kwhM, options.regulated);
@@ -273,6 +303,10 @@ export function estimateOfferBill(
       accise12 += acciseM;
       iva12 += iva;
       sconti12 += sconti;
+      materia12 += materiaM;
+      quotaFissa12 += quotaFissaM;
+      quotaPotenza12 += quotaPotenzaM;
+      disp12 += dispM;
     }
   }
 
@@ -291,6 +325,10 @@ export function estimateOfferBill(
       energiaLorda: energiaLorda12,
       accise: accise12,
       iva: iva12,
+      materiaEnergia: materia12,
+      quotaFissa: quotaFissa12,
+      quotaPotenza: quotaPotenza12,
+      dispacciamento: disp12,
     },
   };
 }
