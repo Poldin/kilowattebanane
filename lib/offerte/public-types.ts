@@ -50,6 +50,23 @@ export type OfferteBillBreakdown = {
   energiaLorda?: number;
   accise?: number;
   iva?: number;
+  /** Split of energiaLorda (first 12 months): materiaEnergia + quotaFissa + quotaPotenza + dispacciamento. */
+  materiaEnergia?: number;
+  quotaFissa?: number;
+  quotaPotenza?: number;
+  dispacciamento?: number;
+};
+
+/** Vendor energy price of one band, EUR/kWh before network losses: fixed price and/or spread over the index. */
+export type OffertePrezzoBanda = { fisso: number | null; spread: number | null };
+
+export type OffertePrezzi = {
+  /** "PUN" when the variable price is indexed to the PUN, null for fixed offers. */
+  indice: "PUN" | null;
+  /** Multiplier applied to the index (PUN x coefficiente + spread). */
+  coefficiente: number | null;
+  /** Bands the offer prices: f0 (single), f1/f23 (bioraria) or f1/f2/f3 (fasce). */
+  bande: Partial<Record<"f0" | "f1" | "f2" | "f3" | "f23", OffertePrezzoBanda>>;
 };
 
 export type OfferteMonthPoint = {
@@ -117,6 +134,8 @@ export type OfferteSearchHit = {
   firstMonthEur: number | null;
   months: OfferteMonthPoint[] | null;
   breakdown: OfferteBillBreakdown | null;
+  /** Energy price per band from the offer kernel (no extra query). Null when the offer is not priced. */
+  prezzi?: OffertePrezzi | null;
   dettaglio: OfferteHitDettaglio;
   verde?: boolean;
   residenza?: "residente" | "non residente" | "entrambe" | null;
