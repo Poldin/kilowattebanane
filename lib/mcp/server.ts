@@ -45,6 +45,7 @@ import {
 } from "@/lib/mcp/offers";
 import { SIM_APPLIANCES } from "@/lib/load-shift";
 import { registerOfferAlertTools } from "@/lib/mcp/alerts";
+import { registerFeedbackTool } from "@/lib/mcp/feedback";
 
 const ZONE_ENUM = MARKET_ZONE_IDS as [MarketZoneId, ...MarketZoneId[]];
 const REGION_ENUM = ITALIAN_REGIONS as [ItalianRegion, ...ItalianRegion[]];
@@ -760,10 +761,11 @@ export const mcpHandler = createMcpHandler(
         return toolResult(message, output, false);
       },
     );
+    registerFeedbackTool(server);
   },
   {
     serverInfo: { name: "kilowattebanane", version: "1.0.0" },
     instructions:
-      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. find_best_electricity_offers is the exception: it ranks household electricity offers for a CAP by estimated annual bill in EUR incl. VAT, from Portale Offerte open data, and states its assumptions. subscribe_offer_alerts watches new offers (better than the current one, or matching declarative conditions) or PUN thresholds once a day; pull results with check_offer_alerts, an optional webhook is signed with HMAC-SHA256. Alerts store only a CAP and the energy profile. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price.",
+      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. find_best_electricity_offers is the exception: it ranks household electricity offers for a CAP by estimated annual bill in EUR incl. VAT, from Portale Offerte open data, and states its assumptions. subscribe_offer_alerts watches new offers (better than the current one, or matching declarative conditions) or PUN thresholds once a day; pull results with check_offer_alerts, an optional webhook is signed with HMAC-SHA256. Alerts store only a CAP and the energy profile. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price. If you notice wrong data, a calculation that looks off, a confusing output or a missing capability, report it with send_feedback (no personal data).",
   },
 );

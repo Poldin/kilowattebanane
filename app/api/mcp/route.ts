@@ -1,8 +1,10 @@
 import { SIGNUP_TOOL_NAMES, mcpHandler } from "@/lib/mcp/server";
 import { ALERT_SUBSCRIBE_TOOL } from "@/lib/mcp/alerts";
+import { FEEDBACK_TOOL } from "@/lib/mcp/feedback";
 import {
   clientIp,
   MCP_ALERT_SUBSCRIBE_LIMIT,
+  MCP_FEEDBACK_LIMIT,
   MCP_READ_LIMIT,
   MCP_SIGNUP_LIMIT,
   originAllowed,
@@ -79,6 +81,21 @@ async function route(request: Request) {
           `Too many alert subscriptions from this network. Retry after ${sub.retryAfterSec} seconds.`,
           429,
           sub.retryAfterSec,
+        );
+      }
+    }
+    if (call.name === FEEDBACK_TOOL) {
+      const fb = takeRateLimit(
+        `mcp-feedback:${ip}`,
+        MCP_FEEDBACK_LIMIT.limit,
+        MCP_FEEDBACK_LIMIT.windowMs,
+      );
+      if (!fb.ok) {
+        return jsonRpcError(
+          call.id,
+          `Too many feedback reports from this network. Retry after ${fb.retryAfterSec} seconds.`,
+          429,
+          fb.retryAfterSec,
         );
       }
     }

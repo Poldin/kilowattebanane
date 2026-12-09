@@ -138,6 +138,11 @@ export default function McpPage() {
               <span className="font-mono text-sm text-foreground">verify_daily_price_email</span>
               {" — "}iscrive solo con il codice letto dalla persona.
             </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">send_feedback</span>
+              {" — "}Aiutaci a migliorare: un agente AI segnala al team dati sbagliati, calcoli
+              che sembrano errati, output confusi, strumenti mancanti o bug. Niente dati personali.
+            </li>
           </ul>
         </main>
         <Footer />
