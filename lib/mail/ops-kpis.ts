@@ -4,6 +4,14 @@ import { isCompleteDay } from "@/lib/insights";
 import { MARKET_ZONES, MARKET_ZONE_IDS } from "@/lib/market-zones";
 import { createSecretClient } from "@/lib/supabase/secret";
 import type { ImportKind } from "@/lib/offerte/types";
+import {
+  emptyFeedbackStats,
+  feedbackItemLine,
+  feedbackSummaryLine,
+  feedbackTrendLine,
+  loadFeedbackStats,
+  type OpsFeedbackStats,
+} from "@/lib/mail/ops-feedback";
 
 const OFFERTE_KINDS: ImportKind[] = ["parametri_e", "placet_e", "ml_e"];
 
@@ -106,6 +114,7 @@ export type OpsKpiReport = {
     cme: OpsForwardSource;
   };
   learn: OpsLearnStats;
+  feedback: OpsFeedbackStats;
 };
 
 type ImportRunRow = {
@@ -322,6 +331,7 @@ export function formatOpsKpiText(report: OpsKpiReport) {
     `OFFERTE      ${offerte}`,
     `FORWARD      ${forwardSourceLine(report.forward.gme)} · ${forwardSourceLine(report.forward.cme)}`,
     `LEARN        ${formatLearnLine(report.learn)}`,
+    ...feedbackTextLines(report.feedback),
   ].join("\n");
 }
 
@@ -350,6 +360,7 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     cerTodayRes,
     cerYesterdayRes,
     cerPullRes,
+    feedbackStats,
   ] = await Promise.all([
     supabase
       .from("subscribers")
@@ -424,6 +435,10 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
       .order("id", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    loadFeedbackStats(supabase, today).catch((error: unknown) => {
+      console.error("ops feedback stats", error instanceof Error ? error.message : "unknown error");
+      return emptyFeedbackStats();
+    }),
   ]);
 
   for (const result of [
@@ -584,5 +599,15 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     offerte: { lastOkDate, staleDays, runs },
     forward: { gme: gmeRes, cme: cmeRes },
     learn,
+    feedback: feedbackStats,
   };
+}
+
+export function feedbackTextLines(stats: OpsFeedbackStats) {
+  const lines = [`SEGNALAZIONI ${feedbackSummaryLine(stats)}`];
+  if (stats.available && stats.total > 0) {
+    lines.push(`             ${feedbackTrendLine(stats)}`);
+    for (const item of stats.latest) lines.push(`  - ${feedbackItemLine(item)}`);
+  }
+  return lines;
 }
