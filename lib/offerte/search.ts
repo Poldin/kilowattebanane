@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { fasciaSharesFor, parseConsumoProfilo } from "@/lib/offerte/consumo-profile";
-import { estimateOfferBill } from "@/lib/offerte/bill";
+import { estimateOfferBill, kernelBandPrices } from "@/lib/offerte/bill";
 import { offerteReadClient, paginateSelect } from "@/lib/offerte/db";
 import { addIsoDays, romeToday } from "@/lib/offerte/dates";
 import type { MlComponentInput } from "@/lib/offerte/estimate";
@@ -521,8 +521,15 @@ export async function searchOfferteUncached(
     offersAsOf: dataset.offersAsOf,
     regulatedAsOf: dataset.regulatedAsOf,
     totalMatched: filtered.length,
-    hits: ranked.map(({ mlOfferId, offerKey: _key, kernel: _kernel, scontiRaw: _sconti, ...hit }) => ({
+    hits: ranked.map(({ mlOfferId, offerKey: _key, kernel, scontiRaw: _sconti, ...hit }) => ({
       ...hit,
+      prezzi: hit.breakdown
+        ? {
+            indice: kernel.variabile && kernel.needsForward ? ("PUN" as const) : null,
+            coefficiente: kernel.variabile && kernel.needsForward ? kernel.punCoeff : null,
+            bande: kernelBandPrices(kernel),
+          }
+        : null,
       dettaglio: {
         ...hit.dettaglio,
         sconti: mlOfferId != null ? (scontiByOffer.get(mlOfferId) ?? []) : hit.dettaglio.sconti,

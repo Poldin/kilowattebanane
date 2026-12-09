@@ -348,6 +348,14 @@ async function offersChecks() {
     const b = offer.breakdown;
     const sum = b.energy_eur + b.network_eur + b.system_charges_eur + b.taxes_eur - b.discounts_eur;
     assert(Math.abs(sum - offer.annual_eur) <= 0.05, `breakdown ${sum} != ${offer.annual_eur} for ${offer.offer_code}`);
+    const d = b.energy_detail;
+    assert(d, `energy_detail missing for ${offer.offer_code}`);
+    const energySum = d.commodity_eur + d.fixed_fee_eur + d.power_fee_eur + d.dispatching_eur;
+    assert(Math.abs(energySum - b.energy_eur) <= 0.02, `energy detail ${energySum} != ${b.energy_eur} for ${offer.offer_code}`);
+    const full = b.energy_eur + b.network_eur + b.system_charges_eur + b.excise_eur + b.vat_eur - b.discounts_eur;
+    assert(Math.abs(full - offer.annual_eur) <= 0.05, `full breakdown ${full} != ${offer.annual_eur} for ${offer.offer_code}`);
+    assert(Math.abs(b.total_eur - offer.annual_eur) <= 0.005, `total_eur ${b.total_eur} != ${offer.annual_eur}`);
+    assert(offer.energy_price && Object.keys(offer.energy_price.bands).length > 0, `energy_price missing for ${offer.offer_code}`);
     assert(offer.resident_eligibility !== "non residente", `non-resident offer for a resident: ${offer.name}`);
     assert(!/seconda\s*casa/i.test(offer.name), `second-home offer for a resident: ${offer.name}`);
     assert(/^https:\/\/www\.ilportaleofferte\.it\//.test(offer.links.portale_offerte_compare_url), "portale link");

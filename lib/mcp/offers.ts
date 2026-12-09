@@ -46,12 +46,69 @@ export type BestOffersInput = {
 
 const money = z.number();
 
+// All EUR are per year, first 12 months. Parts are excluded from VAT; VAT is a separate line.
 const breakdownSchema = z.object({
-  energy_eur: money,
-  network_eur: money,
-  system_charges_eur: money,
-  taxes_eur: money,
-  discounts_eur: money,
+  energy_eur: money.describe(
+    "Energy, EUR/year excl. VAT = sum of energy_detail: energy price x kWh + seller fixed fee + seller power fee (if any) + dispatching.",
+  ),
+  energy_detail: z
+    .object({
+      commodity_eur: money.describe(
+        "Energy price: the seller's price per kWh x annual kWh, including 10% network losses. Fixed price, or PUN x coefficient + spread for PUN-indexed offers. EUR/year.",
+      ),
+      fixed_fee_eur: money.describe(
+        "Seller fixed fee (quota fissa del venditore / commercializzazione): the seller's yearly fee, not the regulated grid fixed charge. EUR/year.",
+      ),
+      power_fee_eur: money.describe(
+        "Seller power fee: the seller's fee per kW of contracted power per year, only if the offer has one. EUR/year.",
+      ),
+      dispatching_eur: money.describe(
+        "Dispatching (dispacciamento): the offer's own dispatching charge if it has one, otherwise the regulated dispatching component. EUR/year.",
+      ),
+    })
+    .describe("Parts of energy_eur."),
+  network_eur: money.describe(
+    "Grid & meter (transport and meter management / trasporto e gestione del contatore), regulated: fixed, per kW and per kWh parts. EUR/year.",
+  ),
+  system_charges_eur: money.describe("System charges (oneri di sistema: ASOS, ARIM), regulated. EUR/year."),
+  excise_eur: money.describe(
+    "Excise duty (accise), after the resident exemption (up to 3 kW) when it applies. EUR/year.",
+  ),
+  vat_eur: money.describe("VAT 10% (IVA) on the other parts, after discounts. EUR/year."),
+  taxes_eur: money.describe("excise_eur + vat_eur (excise duty + VAT). EUR/year."),
+  discounts_eur: money.describe(
+    "Discounts/bonuses: first-year unconditional discounts, subtracted from the total. EUR/year.",
+  ),
+  total_eur: money.describe(
+    "Total, EUR/year incl. VAT = energy + grid & meter + system charges + excise + VAT - discounts/bonuses = annual_eur.",
+  ),
+});
+
+const bandPriceSchema = z.object({
+  fixed_eur_kwh: z
+    .number()
+    .nullable()
+    .describe("Seller's fixed energy price for this band, EUR/kWh as published in the offer, excluding 10% network losses."),
+  spread_eur_kwh: z
+    .number()
+    .nullable()
+    .describe("Spread over PUN for this band (PUN-indexed offers), EUR/kWh, excluding 10% network losses."),
+});
+
+const energyPriceSchema = z.object({
+  index: z.literal("PUN").nullable().describe("PUN for PUN-indexed variable offers, null for fixed-price offers."),
+  index_coefficient: z.number().nullable().describe("Multiplier on the index: price = PUN x coefficient + spread."),
+  bands: z
+    .record(z.string(), bandPriceSchema)
+    .describe(
+      "Seller's energy price per band, EUR/kWh excluding network losses: F0 (single price), F1+F23 (bioraria) or F1/F2/F3 (fasce).",
+    ),
+  avg_commodity_eur_kwh: z
+    .number()
+    .nullable()
+    .describe(
+      "Average energy price actually charged, EUR/kWh including 10% network losses (and the PUN assumption for variable offers) = energy_detail.commodity_eur / annual kWh. Higher than the published band prices, which exclude losses.",
+    ),
 });
 
 const offerSchema = z.object({
@@ -68,6 +125,7 @@ const offerSchema = z.object({
   annual_eur: money,
   monthly_eur: money,
   breakdown: breakdownSchema,
+  energy_price: energyPriceSchema,
   green_energy: z.boolean(),
   resident_eligibility: z.enum(["residente", "non residente", "entrambe"]).nullable(),
   discounts_counted: z.array(z.object({ name: z.string(), value: z.string().nullable() })),
@@ -208,26 +266,69 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
   };
 }
 
-/** Breakdown that adds up to annual_eur: energy + network + system charges + taxes - discounts. */
+/**
+ * Cost structure that adds up to annual_eur: energy (energy price + seller fixed fee + seller power fee
+ * + dispatching) + grid & meter + system charges + excise + VAT - discounts/bonuses.
+ * Taken from the bill engine, no extra query.
+ */
 function breakdownOf(hit: OfferteSearchHit, annual: number) {
   const b = hit.breakdown;
   if (!b) return null;
-  const discounts = b.sconti;
-  const energy = b.energiaLorda ?? b.energia + discounts;
-  const network = b.rete;
-  const charges = b.oneri;
-  const taxes = b.imposte;
+  const discounts = round2(b.sconti);
+  const fixedFee = round2(b.quotaFissa ?? 0);
+  const powerFee = round2(b.quotaPotenza ?? 0);
+  const dispatching = round2(b.dispacciamento ?? 0);
+  const grossEnergy = b.energiaLorda ?? b.energia + b.sconti;
+  // Commodity absorbs rounding so energy_eur is exactly the sum of its parts.
+  const commodity = round2(round2(grossEnergy) - fixedFee - powerFee - dispatching);
+  const energy = round2(commodity + fixedFee + powerFee + dispatching);
+  const network = round2(b.rete);
+  const charges = round2(b.oneri);
+  const excise = round2(b.accise ?? 0);
+  const vat = round2(b.iva ?? b.imposte - (b.accise ?? 0));
   const out = {
-    energy_eur: round2(energy),
-    network_eur: round2(network),
-    system_charges_eur: round2(charges),
-    taxes_eur: round2(taxes),
-    discounts_eur: round2(discounts),
+    energy_eur: energy,
+    energy_detail: {
+      commodity_eur: commodity,
+      fixed_fee_eur: fixedFee,
+      power_fee_eur: powerFee,
+      dispatching_eur: dispatching,
+    },
+    network_eur: network,
+    system_charges_eur: charges,
+    excise_eur: excise,
+    vat_eur: vat,
+    taxes_eur: round2(excise + vat),
+    discounts_eur: discounts,
+    total_eur: annual,
   };
-  // Absorb rounding so the parts add up to the rounded total to the cent.
-  const sum = out.energy_eur + out.network_eur + out.system_charges_eur + out.taxes_eur - out.discounts_eur;
-  if (Math.abs(annual - sum) < 0.05) out.taxes_eur = round2(out.taxes_eur + (annual - sum));
+  // Absorb rounding (a few cents) in VAT so the parts add up to the rounded total to the cent.
+  const sum = energy + network + charges + out.taxes_eur - discounts;
+  if (Math.abs(annual - sum) < 0.05) {
+    out.vat_eur = round2(out.vat_eur + (annual - sum));
+    out.taxes_eur = round2(out.excise_eur + out.vat_eur);
+  }
   return out;
+}
+
+const BAND_LABEL: Record<string, string> = { f0: "F0", f1: "F1", f2: "F2", f3: "F3", f23: "F23" };
+
+function energyPriceOf(hit: OfferteSearchHit, commodityEur: number, annualKwh: number) {
+  const prezzi = hit.prezzi;
+  const bands: Record<string, { fixed_eur_kwh: number | null; spread_eur_kwh: number | null }> = {};
+  for (const [band, price] of Object.entries(prezzi?.bande ?? {})) {
+    if (!price) continue;
+    bands[BAND_LABEL[band] ?? band] = {
+      fixed_eur_kwh: price.fisso == null ? null : Math.round(price.fisso * 100000) / 100000,
+      spread_eur_kwh: price.spread == null ? null : Math.round(price.spread * 100000) / 100000,
+    };
+  }
+  return {
+    index: prezzi?.indice ?? null,
+    index_coefficient: prezzi?.coefficiente == null ? null : Math.round(prezzi.coefficiente * 10000) / 10000,
+    bands,
+    avg_commodity_eur_kwh: annualKwh > 0 ? Math.round((commodityEur / annualKwh) * 100000) / 100000 : null,
+  };
 }
 
 function placesOf(places: CapPlace[]) {
@@ -398,6 +499,7 @@ export async function readBestElectricityOffers(
       annual_eur: annual,
       monthly_eur: round2(annual / 12),
       breakdown,
+      energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
       green_energy: hit.verde === true,
       resident_eligibility: hit.residenza ?? null,
       discounts_counted: (hit.dettaglio.sconti ?? []).map((sconto) => ({ name: sconto.nome, value: sconto.valore })),
@@ -424,7 +526,7 @@ export async function readBestElectricityOffers(
     pun != null
       ? `Offerte variabili: PUN stimato ${pun.toFixed(3).replace(".", ",")} €/kWh (media dei forward dei prossimi 4 trimestri, fonte ${main.forwardSource ?? "n/d"}, dati del ${main.forwardAsOf ?? "n/d"}), mese per mese dove disponibile. Il prezzo variabile reale dipende dal PUN futuro.`
       : "PUN futuro non disponibile: le offerte variabili non sono stimate.",
-    "Componenti regolate (rete, oneri, accise, IVA 10%) dai parametri del Portale Offerte; perdite di rete 10%.",
+    "Componenti regolate (rete e contatore, oneri di sistema, accise, IVA 10%) dai parametri del Portale Offerte; perdite di rete 10% incluse nel prezzo energia. Struttura dei costi per offerta (breakdown), EUR/anno: Energia (prezzo energia + quota fissa venditore + dispacciamento) + Rete e contatore + Oneri di sistema + Accise + IVA 10% − Sconti/bonus = Totale IVA inclusa (= annual_eur). Prezzi per fascia in energy_price: €/kWh come pubblicati, senza perdite di rete.",
     resident && powerKw <= 3
       ? "Accise: esenzione per l'abitazione di residenza fino a 3 kW sui primi 150 kWh al mese, ridotta oltre 220 kWh/mese (art. 52 D.Lgs. 504/1995)."
       : "Accise piene su tutti i kWh (l'esenzione vale solo per residenti fino a 3 kW).",
@@ -476,6 +578,51 @@ export async function readBestElectricityOffers(
   return { output, invalid: false };
 }
 
+function eur2(value: number) {
+  return `${value.toFixed(2)} €`;
+}
+
+function priceText(offer: OfferOutput) {
+  const price = offer.energy_price;
+  const entries = Object.entries(price.bands);
+  if (entries.length === 0) return "";
+  const parts = entries.map(([band, value]) => {
+    const fixed = value.fixed_eur_kwh;
+    const spread = value.spread_eur_kwh;
+    if (price.index) {
+      const spreadText = spread == null ? "" : ` + ${spread.toFixed(4)}`;
+      const fixedText = fixed != null && fixed !== 0 ? ` + ${fixed.toFixed(4)}` : "";
+      return `${band} PUN×${price.index_coefficient ?? 1}${spreadText}${fixedText}`;
+    }
+    return `${band} ${fixed == null ? "n/d" : fixed.toFixed(4)}`;
+  });
+  return ` Seller's energy price by band, EUR/kWh excl. 10% network losses: ${parts.join(", ")}.`;
+}
+
+/**
+ * One compact line per offer: cost structure whose parts add up to annual_eur.
+ * English like the rest of the tool text, with the Italian bill terms in brackets.
+ */
+function breakdownText(offer: OfferOutput) {
+  const b = offer.breakdown;
+  const d = b.energy_detail;
+  const energyParts = [
+    d.commodity_eur !== 0 ? `energy price ${eur2(d.commodity_eur)}` : "",
+    d.fixed_fee_eur !== 0 ? `seller fixed fee ${eur2(d.fixed_fee_eur)}` : "",
+    d.power_fee_eur !== 0 ? `seller power fee ${eur2(d.power_fee_eur)}` : "",
+    d.dispatching_eur !== 0 ? `dispatching ${eur2(d.dispatching_eur)}` : "",
+  ].filter(Boolean);
+  return (
+    `Cost structure, €/year: Energy ${eur2(b.energy_eur)}${energyParts.length ? ` (${energyParts.join(" + ")})` : ""}` +
+    ` + Grid & meter (transport and meter management) ${eur2(b.network_eur)}` +
+    ` + System charges (oneri di sistema) ${eur2(b.system_charges_eur)}` +
+    ` + Excise duty (accise) ${eur2(b.excise_eur)} + VAT 10% ${eur2(b.vat_eur)}` +
+    `${b.discounts_eur !== 0 ? ` - Discounts/bonuses ${eur2(b.discounts_eur)}` : ""}` +
+    ` = Total ${eur2(b.total_eur)}/year incl. VAT.` +
+    priceText(offer)
+  );
+}
+
 export function bestOffersText(output: BestOffersOutput) {
   if (!output.available) return output.error ?? "No offers available. Nothing was estimated.";
   const where = output.location?.places.map((place) => place.comune).join(", ") ?? output.location?.cap;
@@ -486,7 +633,7 @@ export function bestOffersText(output: BestOffersOutput) {
         : offer.savings_vs_best_placet_eur != null
           ? `, ${offer.savings_vs_best_placet_eur.toFixed(0)} €/yr less than best PLACET`
           : "";
-    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(0)} €/yr incl. VAT${save}.`;
+    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}`;
   });
   return [
     `Best electricity offers for CAP ${output.location?.cap} (${where}), ${output.profile?.annual_kwh} kWh/yr, ${output.profile?.contracted_power_kw} kW, ${output.profile?.resident ? "resident" : "non-resident"}. ${output.total_matched} offers matched; offers as_of ${output.as_of.offers ?? "n/a"}.`,
