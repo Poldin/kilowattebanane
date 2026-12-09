@@ -1,5 +1,13 @@
+import { after } from "next/server";
 import { SIGNUP_TOOL_NAMES, mcpHandler } from "@/lib/mcp/server";
 import { ALERT_SUBSCRIBE_TOOL } from "@/lib/mcp/alerts";
+import {
+  buildRows,
+  parseMessages,
+  readRpcBody,
+  writeMcpCalls,
+  type RpcMessage,
+} from "@/lib/mcp/metrics";
 import {
   clientIp,
   MCP_ALERT_SUBSCRIBE_LIMIT,
@@ -13,24 +21,25 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-type Peek = { id: unknown; name?: string };
+type Peek = { id: unknown; name?: string; messages: RpcMessage[] };
 
 async function peek(request: Request): Promise<Peek> {
-  if (request.method !== "POST") return { id: null };
+  if (request.method !== "POST") return { id: null, messages: [] };
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.includes("application/json")) return { id: null };
+  if (!contentType.includes("application/json")) return { id: null, messages: [] };
   try {
-    const body = (await request.clone().json()) as {
+    const raw = (await request.clone().json()) as unknown;
+    const body = raw as {
       id?: unknown;
-      method?: unknown;
       params?: { name?: unknown };
     };
     return {
       id: body && typeof body === "object" && "id" in body ? body.id : null,
       name: typeof body?.params?.name === "string" ? body.params.name : undefined,
+      messages: parseMessages(raw),
     };
   } catch {
-    return { id: null };
+    return { id: null, messages: [] };
   }
 }
 
@@ -50,16 +59,39 @@ function jsonRpcError(id: unknown, message: string, status: number, retryAfter?:
   );
 }
 
+/** Usage log: runs after the response is sent and never throws into the request. */
+function logBlocked(
+  request: Request,
+  messages: RpcMessage[],
+  started: number,
+  flag: "rateLimited" | "originBlocked",
+  status: number,
+) {
+  if (messages.length === 0) return;
+  after(async () => {
+    try {
+      await writeMcpCalls(buildRows(request, messages, { status, [flag]: true }, Date.now() - started));
+    } catch {
+      // metrics must never affect the MCP route
+    }
+  });
+}
+
 async function route(request: Request) {
+  const started = Date.now();
   if (!originAllowed(request.headers.get("origin"))) {
+    logBlocked(request, (await peek(request)).messages, started, "originBlocked", 403);
     return jsonRpcError(null, "Origin not allowed.", 403);
   }
 
+  let messages: RpcMessage[] = [];
   if (request.method === "POST") {
     const call = await peek(request);
+    messages = call.messages;
     const ip = clientIp(request);
     const read = takeRateLimit(`mcp:${ip}`, MCP_READ_LIMIT.limit, MCP_READ_LIMIT.windowMs);
     if (!read.ok) {
+      logBlocked(request, messages, started, "rateLimited", 429);
       return jsonRpcError(
         call.id,
         `Too many requests. Retry after ${read.retryAfterSec} seconds.`,
@@ -74,6 +106,7 @@ async function route(request: Request) {
         MCP_ALERT_SUBSCRIBE_LIMIT.windowMs,
       );
       if (!sub.ok) {
+        logBlocked(request, messages, started, "rateLimited", 429);
         return jsonRpcError(
           call.id,
           `Too many alert subscriptions from this network. Retry after ${sub.retryAfterSec} seconds.`,
@@ -89,6 +122,7 @@ async function route(request: Request) {
         MCP_SIGNUP_LIMIT.windowMs,
       );
       if (!signup.ok) {
+        logBlocked(request, messages, started, "rateLimited", 429);
         return jsonRpcError(
           call.id,
           `Too many signup attempts from this network. Retry after ${signup.retryAfterSec} seconds. Per email, the website limits still apply: 5 codes per hour and 60 seconds between codes.`,
@@ -100,8 +134,21 @@ async function route(request: Request) {
   }
 
   const response = await mcpHandler(request);
+  // The copy is read only after the response is out; the client's stream is untouched.
+  const copy = messages.length > 0 ? response.clone() : null;
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
+  if (copy) {
+    after(async () => {
+      try {
+        const body = await readRpcBody(copy);
+        const rows = buildRows(request, messages, { status: response.status, body }, Date.now() - started);
+        await writeMcpCalls(rows);
+      } catch {
+        // metrics must never affect the MCP route
+      }
+    });
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
