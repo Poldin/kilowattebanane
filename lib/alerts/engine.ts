@@ -88,6 +88,12 @@ export type AlertRow = {
   webhook_url: string | null;
   webhook_failures: number;
   webhook_disabled_at: string | null;
+  email: string | null;
+  email_verified_at: string | null;
+  email_otp: string | null;
+  email_otp_sent_at: string | null;
+  email_otp_attempts: number;
+  email_otp_sends: number;
   created_at: string;
   expires_at: string;
 };

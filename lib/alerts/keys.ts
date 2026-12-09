@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { directSiteUrl } from "@/lib/app-url";
 
 /**
@@ -54,4 +54,20 @@ export function verifyUnsubscribeSig(alertId: string, sig: string) {
   const expected = Buffer.from(unsubscribeSig(alertId));
   const given = Buffer.from(sig);
   return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+/** Six-digit code for confirming an alert's email address. */
+export function newEmailOtp() {
+  return String(randomInt(0, 1_000_000)).padStart(6, "0");
+}
+
+/** Only this hash is stored (salted with the alert id and keyed with the root key). */
+export function emailOtpHash(alertId: string, code: string) {
+  return createHmac("sha256", rootKey()).update(`email-otp:${alertId}:${code}`).digest("hex");
+}
+
+export function emailOtpMatches(alertId: string, code: string, storedHash: string) {
+  const left = Buffer.from(storedHash, "hex");
+  const right = Buffer.from(emailOtpHash(alertId, code), "hex");
+  return left.length === right.length && timingSafeEqual(left, right);
 }

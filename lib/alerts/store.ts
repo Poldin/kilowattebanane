@@ -33,6 +33,19 @@ import {
 } from "@/lib/alerts/engine";
 import { hashToken, looksLikeToken, newManagementToken, unsubscribeUrl, webhookSecret } from "@/lib/alerts/keys";
 import { checkWebhookUrl, deliverWebhook, WEBHOOK_DISABLE_AFTER } from "@/lib/alerts/webhook";
+import {
+  checkEmailAllowed,
+  freshOtp,
+  maskEmail,
+  normalizeEmail,
+  purgeAlertEmails,
+  sendAlertEmails,
+  verifyAlertEmail,
+  type EmailRunStats,
+  type VerifyResult,
+} from "@/lib/alerts/email";
+import { sendAlertOtpEmail } from "@/lib/mail/offer-alerts";
+import { isSuppressedEmailError } from "@/lib/mail/suppression";
 
 export const ALERT_EXPIRY_DAYS = 180;
 export const ALERT_EXPIRY_MIN_DAYS = 7;
@@ -72,6 +85,7 @@ export type SubscribeInput = {
   pun?: { metric: PunMetric; zone?: string; below_eur_mwh?: number; above_eur_mwh?: number };
   include_existing?: boolean;
   webhook_url?: string;
+  email?: string;
   expires_in_days?: number;
   token?: string;
 };
@@ -83,6 +97,7 @@ export type SubscribeOk = {
   token_is_new: boolean;
   webhook_secret: string | null;
   webhook: { url: string; verified: true } | null;
+  email: { masked: string; status: "pending_verification" } | null;
   expires_at: string;
   criteria: string[];
   notes: string[];
@@ -223,6 +238,14 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
   if ((live.count ?? 0) >= MAX_LIVE_ALERTS)
     return { ok: false, status: "limit", error: "The alert service is at capacity. Try again later." };
 
+  let email: string | null = null;
+  if (input.email != null && input.email.trim() !== "") {
+    email = normalizeEmail(input.email);
+    if (!email) return { ok: false, status: "invalid", error: "email is not a valid address." };
+    const allowed = await checkEmailAllowed(client, email, { newAlert: true });
+    if (!allowed.ok) return allowed;
+  }
+
   const built = kind === "pun" ? buildPunSpec(input) : await buildOfferSpec(input);
   if (!built.ok) return built;
   const spec: AlertSpec = built.spec;
@@ -263,6 +286,8 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
 
   const fp = specFingerprint(spec);
   const isOffers = spec.kind === "offers";
+  const otp = email ? freshOtp(id) : null;
+  const otpSentMs = Date.now();
   const { error } = await client.from(T_ALERTS).insert({
     id,
     token_hash: tokenHash,
@@ -278,8 +303,23 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
     hw_placet: isOffers && spec.baseline ? spec.baseline.placet : 0,
     webhook_url: webhook?.url ?? null,
     expires_at: expiresAt,
+    ...(email && otp
+      ? { email, email_otp: otp.hash, email_otp_sent_at: new Date(otpSentMs).toISOString(), email_otp_sends: 1 }
+      : {}),
   });
   dbError(error);
+  if (email && otp) {
+    try {
+      await sendAlertOtpEmail(email, otp.code, id, otpSentMs, isOffers ? spec.profile.cap : null);
+    } catch (e) {
+      // No half-created alert: without the code the address could never be confirmed.
+      await client.from(T_ALERTS).delete().eq("id", id);
+      if (isSuppressedEmailError(e))
+        return { ok: false, status: "invalid", error: "We cannot write to this email address (earlier bounce or complaint). Nothing was created." };
+      console.error("offer-alerts subscribe otp mail", e instanceof Error ? e.name : "error");
+      return { ok: false, status: "unavailable", error: "The confirmation email could not be sent. Nothing was created; retry later." };
+    }
+  }
   return {
     ok: true,
     alert_id: id,
@@ -287,6 +327,7 @@ export async function subscribeOfferAlert(input: SubscribeInput): Promise<Subscr
     token_is_new: tokenIsNew,
     webhook_secret: secret,
     webhook,
+    email: email ? { masked: maskEmail(email), status: "pending_verification" } : null,
     expires_at: expiresAt,
     criteria: criteriaEcho(spec),
     notes,
@@ -299,6 +340,7 @@ export type AlertSummary = {
   cap: string | null;
   criteria: string[];
   webhook: { host: string; status: "active" | "disabled"; consecutive_failures: number } | null;
+  email: { masked: string; status: "verified" | "pending_verification" } | null;
   created_at: string;
   expires_at: string;
   expired: boolean;
@@ -321,6 +363,7 @@ function summary(row: AlertRow, pending: number): AlertSummary {
     webhook: host
       ? { host, status: row.webhook_disabled_at ? "disabled" : "active", consecutive_failures: row.webhook_failures }
       : null,
+    email: row.email ? { masked: maskEmail(row.email), status: row.email_verified_at ? "verified" : "pending_verification" } : null,
     created_at: row.created_at,
     expires_at: row.expires_at,
     expired: row.expires_at <= new Date().toISOString(),
@@ -376,6 +419,17 @@ export async function unsubscribeOfferAlerts(token: string, alertIds?: string[])
   const removed = (data ?? []).map((r) => r.id as string);
   if (!removed.length) return { ok: false, status: "not_found", error: "No matching alerts for this token." };
   return { ok: true, removed };
+}
+
+export async function verifyOfferAlertEmail(input: { token: string; alert_id?: string; code?: string }): Promise<VerifyResult> {
+  const client = db();
+  const rows = await alertsForToken(client, input.token, input.alert_id);
+  const nowIso = new Date().toISOString();
+  const live = rows.filter((r) => r.expires_at > nowIso);
+  if (!live.length) return { ok: false, status: "not_found", error: "No live alert for this token." };
+  return verifyAlertEmail(client, live, input, async (to, code, alert, sentAtMs) =>
+    sendAlertOtpEmail(to, code, alert.id, sentAtMs, alert.cap),
+  );
 }
 
 export async function unsubscribeById(alertId: string) {
@@ -599,8 +653,9 @@ export type NightlyResult = {
   stats?: EvalStats;
   matches_inserted?: number;
   webhooks?: { attempted: number; delivered: number; failed: number; disabled: number };
+  emails?: EmailRunStats;
   weekly_full_pass?: { due_since: string | null; started_today: boolean; pending: number; complete: boolean };
-  purged?: { alerts: number; matches: number };
+  purged?: { alerts: number; matches: number; emails?: number };
   queries: number;
   ms: number;
 };
@@ -714,6 +769,16 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
   await markAlerts(client, [...markById.values()]);
   queries++;
 
+  // Email (optional channel): one message per alert with new matches, verified addresses only.
+  let emails: EmailRunStats | undefined;
+  try {
+    const { queries: emailQueries, ...emailStats } = await sendAlertEmails(client, alerts, { today, deadline });
+    emails = emailStats;
+    queries += emailQueries;
+  } catch (error) {
+    console.error("offer-alerts email step failed", error instanceof Error ? error.message : "error");
+  }
+
   // Housekeeping: expired alerts after a grace period, old matches already seen or delivered.
   const purgeBefore = new Date(Date.now() - PURGE_EXPIRED_AFTER_DAYS * 86_400_000).toISOString();
   const [{ data: purgedAlerts, error: pa }, { data: purgedMatches, error: pm }] = await Promise.all([
@@ -722,12 +787,17 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
       .from(T_MATCHES)
       .delete()
       .lt("found_on", addIsoDays(today, -MATCH_RETENTION_DAYS))
-      .or("pulled_at.not.is.null,delivered_at.not.is.null")
+      .or("pulled_at.not.is.null,delivered_at.not.is.null,emailed_at.not.is.null")
       .select("id"),
   ]);
   queries += 2;
   dbError(pa);
   dbError(pm);
+  const emailsPurged = await purgeAlertEmails(client, nowIso).catch((error) => {
+    console.error("offer-alerts email purge failed", error instanceof Error ? error.message : "error");
+    return 0;
+  });
+  queries++;
 
   const fullDone = new Set(marks.filter((m) => m.full_evaluated_on).map((m) => m.id));
   const fullPending = alerts.filter(
@@ -742,7 +812,8 @@ export async function runNightlyOfferAlerts(options: { force?: boolean; budgetMs
     stats,
     matches_inserted: inserted,
     webhooks,
-    purged: { alerts: purgedAlerts?.length ?? 0, matches: purgedMatches?.length ?? 0 },
+    emails,
+    purged: { alerts: purgedAlerts?.length ?? 0, matches: purgedMatches?.length ?? 0, emails: emailsPurged },
     queries: queries + 1,
     ms: Date.now() - started,
   };
