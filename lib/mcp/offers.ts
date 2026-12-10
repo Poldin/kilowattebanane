@@ -2,6 +2,7 @@ import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
+import { estimateHousehold, DEFAULT_PEOPLE, type HouseholdProfile } from "@/lib/mcp/household-estimate";
 import {
   DEFAULT_ANNUAL_KWH,
   DEFAULT_POWER_KW,
@@ -56,6 +57,7 @@ export type BestOffersInput = {
   consumption_by_band?: { f1: number; f2: number; f3: number };
   annual_spend_eur?: number;
   monthly_spend_eur?: number;
+  household_profile?: HouseholdProfile;
   current_market?: CurrentMarket;
   contracted_power_kw?: number;
   resident?: boolean;
@@ -191,7 +193,7 @@ export const bestOffersOutput = z.object({
       "How reliable the cost estimate is: high = F1/F2/F3 kWh from the bill, good = annual kWh, rough = estimated from the spend, indicative = typical household default.",
     ),
   consumption_source: z
-    .enum(["bands", "annual_kwh", "spend_estimate", "default_typical"])
+    .enum(["bands", "annual_kwh", "household_profile", "spend_estimate", "default_typical"])
     .nullable()
     .describe("Where the consumption used for the estimate came from."),
   estimate_warning: z
@@ -203,6 +205,17 @@ export const bestOffersOutput = z.object({
   defaults_used: z
     .array(z.object({ field: z.string(), value: z.union([z.string(), z.number(), z.boolean()]), note: z.string() }))
     .describe("Every input that was missing and replaced by a default, with the value applied."),
+  household_estimate: z
+    .object({
+      annual_kwh: z.number(),
+      people: z.number().int(),
+      usage_period: z.enum(["all_year", "weekend", "summer", "winter"]),
+      items: z.array(z.object({ item: z.string(), kwh: z.number() })).describe("Item -> kWh/year. They add up to estimated_annual_kwh before any clamp."),
+      clamped_to_min: z.boolean().describe("true if the estimate was below the minimum the comparison accepts and was raised to it."),
+      model: z.string(),
+    })
+    .nullable()
+    .describe("Present when consumption was estimated from household_profile: the kWh and the itemized breakdown to show the user."),
   spend_estimate: z
     .object({
       annual_spend_eur: z.number(),
@@ -345,6 +358,7 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     consumption_source: null,
     estimate_warning: null,
     defaults_used: [],
+    household_estimate: null,
     spend_estimate: null,
     current_market: input?.current_market ?? null,
     alert_suggestion: null,
@@ -538,6 +552,7 @@ export async function readBestElectricityOffers(
     annualKwh: input.annual_consumption_kwh ?? null,
     annualSpendEur: input.annual_spend_eur ?? null,
     monthlySpendEur: input.monthly_spend_eur ?? null,
+    hasHouseholdProfile: input.household_profile != null,
   });
   const powerKw = clampPotenzaKw(input.contracted_power_kw ?? DEFAULT_POWER_KW, "domestico");
   const resident = input.resident !== false;
@@ -545,12 +560,16 @@ export async function readBestElectricityOffers(
   const defaultsUsed: DefaultUsed[] = [];
   const notUsed: string[] = [];
   let spendEstimate: BestOffersOutput["spend_estimate"] = null;
+  let householdEstimate: BestOffersOutput["household_estimate"] = null;
   let annualKwh: number;
 
   if (source === "bands" || source === "annual_kwh") {
     // With both, the bands are used as shares of annual_consumption_kwh.
     annualKwh = input.annual_consumption_kwh ?? bandSum!;
     // The kWh came from the bill: a spend given as well is not used to estimate them.
+    if (input.household_profile != null) {
+      notUsed.push("household_profile non usato per stimare il consumo: i kWh sono stati indicati direttamente.");
+    }
     if (input.annual_spend_eur != null || input.monthly_spend_eur != null) {
       notUsed.push(
         `${input.annual_spend_eur != null ? "annual_spend_eur" : "monthly_spend_eur"} non usato per stimare il consumo: i kWh sono stati indicati direttamente.`,
@@ -564,6 +583,51 @@ export async function readBestElectricityOffers(
         ),
         invalid: true,
       };
+    }
+  } else if (source === "household_profile") {
+    const profile = input.household_profile!;
+    const estimate = estimateHousehold(profile);
+    annualKwh = Math.min(OFFERS_KWH_MAX, Math.max(OFFERS_KWH_MIN, estimate.annual_kwh));
+    householdEstimate = {
+      annual_kwh: annualKwh,
+      people: estimate.people,
+      usage_period: estimate.usage_period,
+      items: estimate.items,
+      clamped_to_min: annualKwh !== estimate.annual_kwh,
+      model: HOUSEHOLD_MODEL,
+    };
+    if (estimate.people_assumed) {
+      defaultsUsed.push({ field: "household_profile.people", value: DEFAULT_PEOPLE, note: "People living in the home; ask the user." });
+    }
+    const missing: [keyof HouseholdProfile, string | number | boolean, string][] = [
+      ["usage_period", "all_year", "Home used all year."],
+      ["cooking", "gas", "Gas hob (no electric/induction hob)."],
+      ["electric_oven", false, "No electric oven."],
+      ["hot_water", "gas_or_other", "Hot water not from electricity."],
+      ["air_conditioners", 0, "No air conditioners."],
+      ["electric_heater", false, "No electric heater."],
+      ["dishwasher", false, "No dishwasher."],
+      ["tumble_dryer", false, "No tumble dryer."],
+      ["freezer", false, "No separate freezer."],
+      ["lighting", "led", "LED lighting."],
+    ];
+    for (const [field, value, note] of missing) {
+      if (profile[field] == null) defaultsUsed.push({ field: `household_profile.${field}`, value, note });
+    }
+    for (const [field, label] of [
+      ["fridge", "fridge"],
+      ["washing_machine", "washing machine"],
+      ["television", "television"],
+      ["personal_computer", "personal computer"],
+    ] as const) {
+      if (profile[field] == null) {
+        defaultsUsed.push({ field: `household_profile.${field}`, value: true, note: `A ${label} is always assumed.` });
+      }
+    }
+    if (input.annual_spend_eur != null || input.monthly_spend_eur != null) {
+      notUsed.push(
+        `${input.annual_spend_eur != null ? "annual_spend_eur" : "monthly_spend_eur"} non usato per stimare il consumo: ha la precedenza household_profile.`,
+      );
     }
   } else if (source === "spend_estimate") {
     const spend = annualSpendOf({ annualSpendEur: input.annual_spend_eur ?? null, monthlySpendEur: input.monthly_spend_eur ?? null })!;
@@ -752,7 +816,7 @@ export async function readBestElectricityOffers(
   const pun = main.punEurKwh;
   const assumptions = [
     `Spesa annua stimata dei primi 12 mesi, IVA inclusa, per ${Math.round(annualKwh)} kWh/anno e ${String(powerKw).replace(".", ",")} kW, cliente domestico ${resident ? "residente" : "non residente"}. Esclusi canone RAI e bonus sociale.`,
-    consumptionAssumption(source, spendEstimate),
+    consumptionAssumption(source, spendEstimate, householdEstimate),
     ...notUsed,
     nationalOnly
       ? "Nessun CAP indicato: confrontate solo le offerte valide in tutta Italia (nazionali). Le offerte locali richiedono il CAP."
@@ -802,6 +866,7 @@ export async function readBestElectricityOffers(
     consumption_source: source,
     estimate_warning: estimateWarning(source, annualKwh),
     defaults_used: defaultsUsed,
+    household_estimate: householdEstimate,
     spend_estimate: spendEstimate,
     current_market: input.current_market ?? null,
     alert_suggestion: buildAlertSuggestion({
@@ -840,8 +905,16 @@ export async function readBestElectricityOffers(
   return { output, invalid: false };
 }
 
-function consumptionAssumption(source: ConsumptionSource, spend: BestOffersOutput["spend_estimate"]) {
+const HOUSEHOLD_MODEL = "ARERA/Acquirente Unico Portale Offerte consumption estimator (ilportaleofferte.it), additive by appliance and household size";
+
+function consumptionAssumption(
+  source: ConsumptionSource,
+  spend: BestOffersOutput["spend_estimate"],
+  household: BestOffersOutput["household_estimate"],
+) {
   switch (source) {
+    case "household_profile":
+      return `Consumo STIMATO dal profilo della famiglia (${household?.people} ${household?.people === 1 ? "persona" : "persone"}): circa ${household?.annual_kwh} kWh/anno col modello del simulatore del Portale Offerte (ARERA / Acquirente Unico), somma per elettrodomestico${household?.clamped_to_min ? `; stima sotto il minimo, portata a ${OFFERS_KWH_MIN} kWh` : ""}. Precisione approssimativa.`;
     case "bands":
       return "Consumo indicato per fascia F1/F2/F3 (precisione alta).";
     case "annual_kwh":
@@ -927,6 +1000,9 @@ export function bestOffersText(output: BestOffersOutput) {
       : "",
     output.pun_assumption?.eur_per_kwh != null
       ? `Variable offers assume PUN ${output.pun_assumption.eur_per_kwh} €/kWh (${output.pun_assumption.source}, ${output.pun_assumption.as_of}).`
+      : "",
+    output.household_estimate
+      ? `Household estimate (${output.household_estimate.people} people, ${output.household_estimate.usage_period}): ${output.household_estimate.items.map((entry) => `${entry.item} ${entry.kwh} kWh`).join(", ")} = ${output.household_estimate.annual_kwh} kWh/yr${output.household_estimate.clamped_to_min ? ` (raised to the minimum ${OFFERS_KWH_MIN})` : ""}. Show this breakdown to the user and let them correct it.`
       : "",
     output.precision ? `Precision: ${output.precision} (consumption source: ${output.consumption_source}).` : "",
     output.defaults_used.length ? `Defaults used: ${output.defaults_used.map((d) => `${d.field}=${d.value}`).join("; ")}.` : "",

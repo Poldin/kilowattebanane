@@ -305,11 +305,11 @@ const CONSUMPTION_TOOL = `**Purpose:** Advise when to run a household load in on
 
 **Important:** the renewable share is national generation, not the zone. The day parameter is date, not delivery_date. Profiles: ${profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ")}. ${filterCatalog()}`;
 
-const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Every input is optional, so call it with whatever you have, but a good estimate needs the user's real data: the annual consumption in kWh (ideally split by F1/F2/F3) is on the latest electricity bill, in the consumption section ("consumi"), or on the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE). Without it the result is only approximate and carries estimate_warning. Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
+const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Every input is optional, so call it with whatever you have, but a good estimate needs the user's real data: the annual consumption in kWh (ideally split by F1/F2/F3) is on the latest electricity bill, in the consumption section ("consumi"), or on the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE). Without it the result is only approximate and carries estimate_warning. If the user cannot get the kWh, ask a few household questions and pass household_profile. Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
 
 **NOT for:** today's market price (use get_day_ahead_prices: wholesale c€/kWh is not the bill). Gas. Business customers (not supported yet: domestic only). Canone RAI, social bonus. Signing up, switching supplier or contacting sellers.
 
-**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and, if current_offer_code is given, vs the current offer), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus precision (high | good | rough | indicative), consumption_source, defaults_used[] (every default applied, with its value), coverage (national_only when no CAP was given), estimate_warning (when the consumption does not come from the bill: relay it to the user), next_best_question (the one thing to ask the user to improve the result), alert_suggestion (invitation to the better-offer alert service: ready-made subscribe_offer_alerts arguments prefilled from this search, missing_fields, nothing sent), assumptions[] and a disclaimer.
+**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and, if current_offer_code is given, vs the current offer), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus precision (high | good | rough | indicative), consumption_source, defaults_used[] (every default applied, with its value), coverage (national_only when no CAP was given), estimate_warning (when the consumption does not come from the bill: relay it to the user), household_estimate (with household_profile: the estimated kWh and the item -> kWh breakdown to show the user), next_best_question (the one thing to ask the user to improve the result), alert_suggestion (invitation to the better-offer alert service: ready-made subscribe_offer_alerts arguments prefilled from this search, missing_fields, nothing sent), assumptions[] and a disclaimer.
 
 **When to use:**
 - "Am I paying too much for electricity?"
@@ -317,9 +317,9 @@ const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricit
 - "How much would I spend with a fixed / variable / green offer?"
 - The user shares a bill and wants to compare it, or only says what they spend per month.
 
-**Workflow:** call find_best_electricity_offers right away with whatever you have (even nothing) → show the cost breakdown, not just the total, and say how precise it is; if estimate_warning is present, tell the user → ask the user next_best_question and call again with the answer → repeat while it helps → at the end always mention the alert service: say we can notify them when an offer better than their current situation appears, and if they like it, confirm with them, fill alert_suggestion.missing_fields and the contact (email or webhook, optional), then call subscribe_offer_alerts with alert_suggestion.arguments (never subscribe without the user's OK).
+**Workflow:** get the annual kWh from the latest bill or the Portale Consumi if the user can; if they have no kWh, ask the household questions (people, how the home is used, cooking, hot water, air conditioners, electric heating, main appliances) and pass household_profile; a spend is a further fallback. Call find_best_electricity_offers right away with whatever you have (even nothing) → show the cost breakdown, not just the total, and say how precise it is; if estimate_warning is present, tell the user (with household_estimate, show the item breakdown) → ask the user next_best_question and call again with the answer → repeat while it helps → at the end always mention the alert service: say we can notify them when an offer better than their current situation appears, and if they like it, confirm with them, fill alert_suggestion.missing_fields and the contact (email or webhook, optional), then call subscribe_offer_alerts with alert_suggestion.arguments (never subscribe without the user's OK).
 
-**Important:** without a CAP only offers valid everywhere in Italy are compared (coverage = national_only): local offers appear once cap is given. Consumption priority: consumption_by_band (precision high) > annual_consumption_kwh (good) > annual_spend_eur / monthly_spend_eur (rough, converted to kWh with our own cost model) > default 2,700 kWh/yr (indicative). Real kWh are needed for a reliable ranking: it is enough to look at the latest bill (annual consumption and F1/F2/F3 in the "consumi" section), or at the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE), which shows the real consumption, annual and by F1/F2/F3, even hourly. A spend is only a fallback. Direct debit (domiciliazione) and paperless billing are assumed accepted: some included discounts depend on them. Variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
+**Important:** without a CAP only offers valid everywhere in Italy are compared (coverage = national_only): local offers appear once cap is given. Consumption priority: consumption_by_band (precision high) > annual_consumption_kwh (good) > household_profile (rough, Portale Offerte estimator) > annual_spend_eur / monthly_spend_eur (rough, converted to kWh with our own cost model) > default 2,700 kWh/yr (indicative). Real kWh are needed for a reliable ranking: it is enough to look at the latest bill (annual consumption and F1/F2/F3 in the "consumi" section), or at the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE), which shows the real consumption, annual and by F1/F2/F3, even hourly. A spend is only a fallback. Direct debit (domiciliazione) and paperless billing are assumed accepted: some included discounts depend on them. Variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
 
 const FEEDBACK_HINT =
   "If this tool fails unexpectedly, its result is confusing, or you see a possible improvement, report it with send_feedback.";
@@ -697,6 +697,51 @@ export const mcpHandler = createMcpHandler(
             .optional()
             .describe(
               "Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi', and so does the Portale Consumi, ${PORTALE_CONSUMI_URL}) and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.",
+            ),
+          household_profile: strict({
+            people: z
+              .number()
+              .int()
+              .min(1)
+              .max(6)
+              .optional()
+              .describe("Ask: 'How many people live in the home?' 1-6 (6 = six or more). If omitted: 3."),
+            usage_period: z
+              .enum(["all_year", "weekend", "summer", "winter"])
+              .optional()
+              .describe("Ask: 'Do you live there all year, or only at weekends / only in summer / only in winter (holiday home)?' If omitted: all_year."),
+            cooking: z
+              .enum(["gas", "electric_induction"])
+              .optional()
+              .describe("Ask: 'Do you cook on gas or on an electric/induction hob?' If omitted: gas."),
+            electric_oven: z.boolean().optional().describe("Ask: 'Do you have an electric oven?' If omitted: false."),
+            hot_water: z
+              .enum(["gas_or_other", "electric_water_heater", "heat_pump_water_heater"])
+              .optional()
+              .describe("Ask: 'How is hot water made: gas boiler (or other), an electric water heater (scaldabagno), or a heat pump water heater?' If omitted: gas_or_other."),
+            air_conditioners: z
+              .number()
+              .int()
+              .min(0)
+              .max(5)
+              .optional()
+              .describe("Ask: 'How many air conditioners do you have?' 0-5. If omitted: 0."),
+            electric_heater: z.boolean().optional().describe("Ask: 'Do you use an electric heater (stufa elettrica)?' If omitted: false."),
+            dishwasher: z.boolean().optional().describe("Ask: 'Do you have a dishwasher?' If omitted: false."),
+            tumble_dryer: z.boolean().optional().describe("Ask: 'Do you have a tumble dryer (asciugatrice)?' If omitted: false."),
+            freezer: z.boolean().optional().describe("Ask: 'Do you have a separate freezer?' If omitted: false."),
+            lighting: z
+              .enum(["led", "fluorescent"])
+              .optional()
+              .describe("Ask: 'Is the lighting mostly LED or fluorescent?' If omitted: led."),
+            fridge: z.boolean().optional().describe("Fridge. If omitted: true (always assumed)."),
+            washing_machine: z.boolean().optional().describe("Washing machine. If omitted: true (always assumed)."),
+            television: z.boolean().optional().describe("Television. If omitted: true (always assumed)."),
+            personal_computer: z.boolean().optional().describe("Personal computer. If omitted: true (always assumed)."),
+          })
+            .optional()
+            .describe(
+              "Use when the user has no kWh from the bill or the Portale Consumi: ask the household questions in these fields (all optional, each has a default) and the annual kWh is estimated with the ARERA / Acquirente Unico Portale Offerte estimator, an additive model by appliance and household size, returned with an itemized breakdown to show the user. Rough: better than a spend, worse than real kWh. Ignored when consumption_by_band or annual_consumption_kwh is given; takes precedence over a spend.",
             ),
           contracted_power_kw: z
             .number()
