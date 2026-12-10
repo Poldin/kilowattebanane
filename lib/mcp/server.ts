@@ -305,11 +305,11 @@ const CONSUMPTION_TOOL = `**Purpose:** Advise when to run a household load in on
 
 **Important:** the renewable share is national generation, not the zone. The day parameter is date, not delivery_date. Profiles: ${profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ")}. ${filterCatalog()}`;
 
-const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Works with very little or a lot of information: every input is optional and missing ones get a documented default, so call it with whatever you have. Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
+const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Every input is optional, so call it with whatever you have, but a good estimate needs the user's real data: the annual consumption in kWh (ideally split by F1/F2/F3) is on the latest electricity bill, in the consumption section ("consumi"). Without it the result is only approximate and carries estimate_warning. Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
 
 **NOT for:** today's market price (use get_day_ahead_prices: wholesale c€/kWh is not the bill). Gas. Business customers (not supported yet: domestic only). Canone RAI, social bonus. Signing up, switching supplier or contacting sellers.
 
-**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and, if current_offer_code is given, vs the current offer), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus precision (high | good | rough | indicative), consumption_source, defaults_used[] (every default applied, with its value), coverage (national_only when no CAP was given), next_best_question (the one thing to ask the user to improve the result), alert_suggestion (invitation to the better-offer alert service: ready-made subscribe_offer_alerts arguments prefilled from this search, missing_fields, nothing sent), assumptions[] and a disclaimer.
+**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and, if current_offer_code is given, vs the current offer), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus precision (high | good | rough | indicative), consumption_source, defaults_used[] (every default applied, with its value), coverage (national_only when no CAP was given), estimate_warning (when the consumption does not come from the bill: relay it to the user), next_best_question (the one thing to ask the user to improve the result), alert_suggestion (invitation to the better-offer alert service: ready-made subscribe_offer_alerts arguments prefilled from this search, missing_fields, nothing sent), assumptions[] and a disclaimer.
 
 **When to use:**
 - "Am I paying too much for electricity?"
@@ -317,9 +317,9 @@ const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricit
 - "How much would I spend with a fixed / variable / green offer?"
 - The user shares a bill and wants to compare it, or only says what they spend per month.
 
-**Workflow:** call find_best_electricity_offers right away with whatever you have (even nothing) → show the cost breakdown, not just the total, and say how precise it is → ask the user next_best_question and call again with the answer → repeat while it helps → at the end always mention the alert service: say we can notify them when an offer better than their current situation appears, and if they like it, confirm with them, fill alert_suggestion.missing_fields and the contact (email or webhook, optional), then call subscribe_offer_alerts with alert_suggestion.arguments (never subscribe without the user's OK).
+**Workflow:** call find_best_electricity_offers right away with whatever you have (even nothing) → show the cost breakdown, not just the total, and say how precise it is; if estimate_warning is present, tell the user → ask the user next_best_question and call again with the answer → repeat while it helps → at the end always mention the alert service: say we can notify them when an offer better than their current situation appears, and if they like it, confirm with them, fill alert_suggestion.missing_fields and the contact (email or webhook, optional), then call subscribe_offer_alerts with alert_suggestion.arguments (never subscribe without the user's OK).
 
-**Important:** without a CAP only offers valid everywhere in Italy are compared (coverage = national_only): local offers appear once cap is given. Consumption priority: consumption_by_band (precision high) > annual_consumption_kwh (good) > annual_spend_eur / monthly_spend_eur (rough, converted to kWh with our own cost model) > default 2,700 kWh/yr (indicative). Direct debit (domiciliazione) and paperless billing are assumed accepted: some included discounts depend on them. Variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
+**Important:** without a CAP only offers valid everywhere in Italy are compared (coverage = national_only): local offers appear once cap is given. Consumption priority: consumption_by_band (precision high) > annual_consumption_kwh (good) > annual_spend_eur / monthly_spend_eur (rough, converted to kWh with our own cost model) > default 2,700 kWh/yr (indicative). Real kWh from the bill are needed for a reliable ranking: it is enough to look at the latest bill (annual consumption and F1/F2/F3 in the "consumi" section). A spend is only a fallback. Direct debit (domiciliazione) and paperless billing are assumed accepted: some included discounts depend on them. Variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
 
 const FEEDBACK_HINT =
   "If this tool fails unexpectedly, its result is confusing, or you see a possible improvement, report it with send_feedback.";
@@ -671,7 +671,7 @@ export const mcpHandler = createMcpHandler(
             .max(OFFERS_KWH_MAX)
             .optional()
             .describe(
-              `Annual electricity consumption in kWh. On the bill look for 'consumo annuo' or 'consumo degli ultimi 12 mesi' in the summary box; otherwise ask 'how many kWh do you use in a year?'. ${OFFERS_KWH_MIN}-${OFFERS_KWH_MAX}. If omitted: estimated from annual_spend_eur / monthly_spend_eur when given, else ${DEFAULT_ANNUAL_KWH} kWh (typical Italian household), and the result is only indicative.`,
+              `Annual electricity consumption in kWh. Needed for a good estimate: it is enough to look at the latest bill, where it is usually in the consumption section ('consumi': 'consumo annuo' / 'consumo degli ultimi 12 mesi'); otherwise ask 'how many kWh do you use in a year?'. ${OFFERS_KWH_MIN}-${OFFERS_KWH_MAX}. If omitted: estimated from annual_spend_eur / monthly_spend_eur when given, else ${DEFAULT_ANNUAL_KWH} kWh (typical Italian household), and the result is only indicative.`,
             ),
           consumption_by_band: strict({
             f1: z.number().min(0).describe("kWh (or share) in F1."),
@@ -680,7 +680,7 @@ export const mcpHandler = createMcpHandler(
           })
             .optional()
             .describe(
-              "Most precise input: the F1/F2/F3 split in kWh, from the consumption detail of the bill ('fasce orarie' F1, F2, F3). With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. If omitted: the standard split 33/31/36%.",
+              "Most precise input, and what a good estimate needs: the F1/F2/F3 kWh, usually in the consumption section ('consumi') of the latest bill under 'fasce orarie' F1, F2, F3. With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. If omitted: the standard split 33/31/36%.",
             ),
           annual_spend_eur: z
             .number()
@@ -688,7 +688,7 @@ export const mcpHandler = createMcpHandler(
             .max(OFFERS_SPEND_ANNUAL_MAX_EUR)
             .optional()
             .describe(
-              "Use only when the kWh are unknown: what the user spends on electricity in a year, in EUR incl. VAT (sum of the last 12 months of bills, or the yearly figure in the bill summary). It must EXCLUDE the canone RAI (TV licence, a fixed yearly fee shown as a separate line on the bill): subtract it yourself first. It is converted to kWh with our own cost model, so the result is only rough. If omitted: not used. Ignored when annual_consumption_kwh or consumption_by_band is given.",
+              "Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi'): what the user spends on electricity in a year, in EUR incl. VAT (sum of the last 12 months of bills, or the yearly figure in the bill summary). It must EXCLUDE the canone RAI (TV licence, a fixed yearly fee shown as a separate line on the bill): subtract it yourself first. It is converted to kWh with our own cost model, so the result is only rough. If omitted: not used. Ignored when annual_consumption_kwh or consumption_by_band is given.",
             ),
           monthly_spend_eur: z
             .number()
@@ -696,7 +696,7 @@ export const mcpHandler = createMcpHandler(
             .max(OFFERS_SPEND_MONTHLY_MAX_EUR)
             .optional()
             .describe(
-              "Use only when the kWh are unknown and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.",
+              "Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi') and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.",
             ),
           contracted_power_kw: z
             .number()

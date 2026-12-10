@@ -10,6 +10,7 @@ import {
   annualSpendOf,
   buildAlertSuggestion,
   consumptionSourceOf,
+  estimateWarning,
   invertSpendToKwh,
   medianIndex,
   nextBestQuestion,
@@ -193,6 +194,12 @@ export const bestOffersOutput = z.object({
     .enum(["bands", "annual_kwh", "spend_estimate", "default_typical"])
     .nullable()
     .describe("Where the consumption used for the estimate came from."),
+  estimate_warning: z
+    .string()
+    .nullable()
+    .describe(
+      "Warning to relay to the user when the consumption does not come from the bill (spend estimate or typical-household default): the ranking is approximate, and the annual kWh on the latest bill would make it reliable. Null when kWh were given.",
+    ),
   defaults_used: z
     .array(z.object({ field: z.string(), value: z.union([z.string(), z.number(), z.boolean()]), note: z.string() }))
     .describe("Every input that was missing and replaced by a default, with the value applied."),
@@ -319,8 +326,9 @@ function filtersOf(input: BestOffersInput) {
   } as const;
 }
 
+/** A cap was given (even if invalid): the error output then does not claim national-only. */
 function hasCapInput(input?: Partial<BestOffersInput>) {
-  return (input?.cap ?? "").replace(/\D/g, "").length > 0;
+  return (input?.cap ?? "").trim() !== "";
 }
 
 export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>): BestOffersOutput {
@@ -335,6 +343,7 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     coverage: hasCapInput(input) ? "regional_and_national" : "national_only",
     precision: null,
     consumption_source: null,
+    estimate_warning: null,
     defaults_used: [],
     spend_estimate: null,
     current_market: input?.current_market ?? null,
@@ -517,6 +526,8 @@ export async function readBestElectricityOffers(
   if (!nationalOnly && !/^\d{5}$/.test(cap)) {
     return { output: emptyBestOffers("cap must be a 5-digit Italian postal code (CAP). Nothing was estimated.", input), invalid: true };
   }
+  // " 30030 " style input: use the digits.
+  const capInput = nationalOnly ? undefined : cap;
   const bands = input.consumption_by_band;
   const bandSum = bands ? bands.f1 + bands.f2 + bands.f3 : null;
   if (bands && !(bandSum! > 0)) {
@@ -532,12 +543,19 @@ export async function readBestElectricityOffers(
   const resident = input.resident !== false;
   const currentCode = input.current_offer_code?.trim() || null;
   const defaultsUsed: DefaultUsed[] = [];
+  const notUsed: string[] = [];
   let spendEstimate: BestOffersOutput["spend_estimate"] = null;
   let annualKwh: number;
 
   if (source === "bands" || source === "annual_kwh") {
     // With both, the bands are used as shares of annual_consumption_kwh.
     annualKwh = input.annual_consumption_kwh ?? bandSum!;
+    // The kWh came from the bill: a spend given as well is not used to estimate them.
+    if (input.annual_spend_eur != null || input.monthly_spend_eur != null) {
+      notUsed.push(
+        `${input.annual_spend_eur != null ? "annual_spend_eur" : "monthly_spend_eur"} non usato per stimare il consumo: i kWh sono stati indicati direttamente.`,
+      );
+    }
     if (annualKwh < OFFERS_KWH_MIN || annualKwh > OFFERS_KWH_MAX) {
       return {
         output: emptyBestOffers(
@@ -552,7 +570,7 @@ export async function readBestElectricityOffers(
     if (!(spend > 0)) {
       return { output: emptyBestOffers("The spend must be greater than zero. Nothing was estimated.", input), invalid: true };
     }
-    const inverted = await kwhFromSpend({ ...input, cap: nationalOnly ? undefined : cap }, powerKw, resident, spend, currentCode);
+    const inverted = await kwhFromSpend({ ...input, cap: capInput }, powerKw, resident, spend, currentCode);
     if (inverted.capNotFound) {
       return {
         output: emptyBestOffers(`CAP ${cap} was not found in the Portale Offerte geography. Nothing was estimated.`, input),
@@ -621,7 +639,7 @@ export async function readBestElectricityOffers(
     defaultsUsed.push({ field, value: field === "green_only" ? false : "any", note: "No preference filter applied." });
   }
 
-  const normalized = { ...input, cap: nationalOnly ? undefined : cap };
+  const normalized = { ...input, cap: capInput };
 
   const [main, placet, current] = await Promise.all([
     searchOfferte(queryFor(normalized, annualKwh, powerKw)),
@@ -735,6 +753,7 @@ export async function readBestElectricityOffers(
   const assumptions = [
     `Spesa annua stimata dei primi 12 mesi, IVA inclusa, per ${Math.round(annualKwh)} kWh/anno e ${String(powerKw).replace(".", ",")} kW, cliente domestico ${resident ? "residente" : "non residente"}. Esclusi canone RAI e bonus sociale.`,
     consumptionAssumption(source, spendEstimate),
+    ...notUsed,
     nationalOnly
       ? "Nessun CAP indicato: confrontate solo le offerte valide in tutta Italia (nazionali). Le offerte locali richiedono il CAP."
       : "Offerte nazionali e locali valide per il CAP indicato.",
@@ -781,6 +800,7 @@ export async function readBestElectricityOffers(
     coverage: nationalOnly ? "national_only" : "regional_and_national",
     precision: precisionOf(source),
     consumption_source: source,
+    estimate_warning: estimateWarning(source, annualKwh),
     defaults_used: defaultsUsed,
     spend_estimate: spendEstimate,
     current_market: input.current_market ?? null,
@@ -894,6 +914,7 @@ export function bestOffersText(output: BestOffersOutput) {
     return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}`;
   });
   return [
+    ...(output.estimate_warning ? [`WARNING: ${output.estimate_warning}`] : []),
     `${header}, ${output.profile?.annual_kwh} kWh/yr, ${output.profile?.contracted_power_kw} kW, ${output.profile?.resident ? "resident" : "non-resident"}. ${output.total_matched} offers matched; offers as_of ${output.as_of.offers ?? "n/a"}.`,
     lines.length ? lines.join(" ") : "No offer matches these filters.",
     output.reference

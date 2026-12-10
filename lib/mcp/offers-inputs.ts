@@ -219,3 +219,22 @@ export function buildAlertSuggestion(input: AlertSuggestionInput): AlertSuggesti
       "Ask the user before subscribing and before using their email or a webhook. Fill missing_fields first; never invent values. Never pass names or addresses.",
   };
 }
+
+/** Thousands separator as 2,700. */
+function kwhText(kwh: number) {
+  return Math.round(kwh).toLocaleString("en-US");
+}
+
+/**
+ * Warning when the consumption does not come from the bill (spend estimate or typical default).
+ * Null when the kWh were given (bands or annual kWh).
+ */
+export function estimateWarning(source: ConsumptionSource, usedKwh: number): string | null {
+  if (source === "default_typical") {
+    return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, check the annual consumption (kWh) on your latest electricity bill, ideally split by F1/F2/F3.`;
+  }
+  if (source === "spend_estimate") {
+    return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your spend, which is approximate and may not fit your case. For a reliable comparison, check the annual consumption (kWh) on your latest electricity bill, ideally split by F1/F2/F3.`;
+  }
+  return null;
+}
