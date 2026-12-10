@@ -37,6 +37,8 @@ export type OfferteSearchQuery = {
   verde?: boolean;
   /** Only this Portale Offerte offer code. */
   codOfferta?: string;
+  /** No CAP: only offers valid everywhere (coverage "nazionale"). `cap` is then "" and ignored. */
+  soloNazionali?: boolean;
   offset?: number;
   limit?: number;
 };
