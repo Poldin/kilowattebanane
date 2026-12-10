@@ -245,8 +245,35 @@ const CONSUMPTION_TOOL =
   ". " +
   filterCatalog();
 
-const OFFERS_TOOL =
-  `Find the cheapest Italian household electricity offers for one postal code (CAP), ranked by estimated annual bill. Uses the official Portale Offerte open data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today and sold in that CAP. Each offer has annual_eur, the estimated total bill for the first 12 months in EUR incl. 10% VAT (energy, dispatching, network, system charges, excise with the resident exemption up to 3 kW, minus first-year unconditional discounts), plus a breakdown = cost structure in EUR/year that adds up to annual_eur: Energy (energy price x kWh + seller fixed fee + seller power fee if any + dispatching) + Grid & meter (transport and meter management) + System charges (oneri di sistema) + Excise duty (accise) + VAT 10%, minus Discounts/bonuses = Total, EUR/year incl. VAT. energy_price gives the seller's energy price per band in EUR/kWh as published, excluding 10% network losses (F1/F2/F3, F1/F23 or single; for PUN-indexed offers PUN x coefficient + spread). When you present offers, always show this cost structure with the partials (rounded EUR) and the total incl. VAT, not only the annual total, keep these labels (say whose fee it is: the seller's), and state whether the price is fixed or PUN-indexed. Also each offer has seller, Portale offer_code, links, and savings_eur vs the best PLACET offer for the same profile and vs current_offer_code when given. Variable offers are priced on an estimated future PUN (pun_assumption, EUR/kWh, forward average of the next 4 quarters); that is an assumption, not a forecast. Resident households never get offers reserved to non-residents or second homes, and vice versa. Inputs are CAP, consumption and household facts only: never pass names, emails, addresses or conversation text. Does NOT sign up, switch supplier, or contact sellers. Does NOT cover gas or business customers. Does NOT include canone RAI or social bonus. Not financial advice: repeat assumptions[] and the disclaimer. Consumption between ${OFFERS_KWH_MIN} and ${OFFERS_KWH_MAX} kWh/year (a typical home uses ~2,700). Not wholesale c€/kWh: for hourly prices use get_day_ahead_prices.`;
+const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers for one CAP, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
+
+**NOT for:** today's market price (use get_day_ahead_prices: wholesale c€/kWh is not the bill). Gas, business customers, canone RAI, social bonus. Signing up, switching supplier or contacting sellers.
+
+**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and vs current_offer_code), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus assumptions[] and a disclaimer.
+
+**When to use:**
+- "Am I paying too much for electricity?"
+- "Which electricity offer should I pick?"
+- "How much would I spend with a fixed / variable / green offer?"
+- The user shares a bill and wants to compare it.
+
+**Workflow:** get CAP and annual kWh from the user (or the bill) → find_best_electricity_offers → show the cost breakdown, not just the total → if nothing convinces them, offer subscribe_offer_alerts.
+
+**Important:** variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
+
+const FEEDBACK_HINT =
+  "If this tool fails unexpectedly, its result is confusing, or you see a possible improvement, report it with send_feedback.";
+
+/** Appends FEEDBACK_HINT to every tool description except send_feedback itself. */
+function appendFeedbackHint(server: { registerTool: (...args: never[]) => unknown }) {
+  const register = server.registerTool.bind(server) as (name: string, config: { description?: string }, ...rest: unknown[]) => unknown;
+  server.registerTool = ((name: string, config: { description?: string }, ...rest: unknown[]) =>
+    register(
+      name,
+      name === "send_feedback" ? config : { ...config, description: `${config.description ?? ""}\n\n${FEEDBACK_HINT}` },
+      ...rest,
+    )) as never;
+}
 
 const REQUEST_TOOL =
   "Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Uses the same code email and subscriber_signup_otp rules as the website. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing changes until verify_daily_price_email accepts the code the person reads out. Do not invent a code. Do not call this unless that person asked to use that exact address. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is actually emailed when delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits, when hit, are an error and are the same either way: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
@@ -367,6 +394,7 @@ function failureStatus(status: number): "invalid" | "rate_limited" | "unavailabl
  */
 export const mcpHandler = createMcpHandler(
   (server) => {
+    appendFeedbackHint(server as never);
     server.registerTool(
       "get_day_ahead_prices",
       {
@@ -764,8 +792,7 @@ export const mcpHandler = createMcpHandler(
     registerFeedbackTool(server);
   },
   {
-    serverInfo: { name: "kilowattebanane", version: "1.0.0" },
-    instructions:
-      "kilowatt e banane. Read tools return Italian day-ahead wholesale electricity prices in c€/kWh by bidding zone and homepage tariff (fasce, bioraria, monoraria, dinamica). They are not bill prices, gas, PUN, or PSV. find_best_electricity_offers is the exception: it ranks household electricity offers for a CAP by estimated annual bill in EUR incl. VAT, from Portale Offerte open data, and states its assumptions. subscribe_offer_alerts watches new offers (better than the current one, or matching declarative conditions) or PUN thresholds once a day; pull results with check_offer_alerts, an optional webhook is signed with HMAC-SHA256. Alerts store only a CAP and the energy profile; an email address is optional and, if given, must be confirmed with a code via verify_offer_alert_email before any alert email is sent. Signup tools send a code and subscribe only after verify_daily_price_email. The signup response does not say whether an address is already subscribed. Never invent a code or a missing price. If you notice wrong data, a calculation that looks off, a confusing output or a missing capability, report it with send_feedback (no personal data).",
+    serverInfo: { name: "kilowattebanane", version: "1.1.0" },
+    instructions: "Kilowatt e Banane: we help Italian households and companies understand their electricity and pay less for it — compare offers, hourly prices, grid mix, better-offer alerts.",
   },
 );
