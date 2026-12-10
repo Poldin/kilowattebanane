@@ -41,8 +41,11 @@ import {
   OFFERS_KWH_MAX,
   OFFERS_KWH_MIN,
   OFFERS_LIMIT_MAX,
+  OFFERS_SPEND_ANNUAL_MAX_EUR,
+  OFFERS_SPEND_MONTHLY_MAX_EUR,
   readBestElectricityOffers,
 } from "@/lib/mcp/offers";
+import { DEFAULT_ANNUAL_KWH } from "@/lib/mcp/offers-inputs";
 import { SIM_APPLIANCES } from "@/lib/load-shift";
 import { registerOfferAlertTools } from "@/lib/mcp/alerts";
 import { registerFeedbackTool } from "@/lib/mcp/feedback";
@@ -302,21 +305,21 @@ const CONSUMPTION_TOOL = `**Purpose:** Advise when to run a household load in on
 
 **Important:** the renewable share is national generation, not the zone. The day parameter is date, not delivery_date. Profiles: ${profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ")}. ${filterCatalog()}`;
 
-const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers for one CAP, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
+const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Works with very little or a lot of information: every input is optional and missing ones get a documented default, so call it with whatever you have. Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
 
-**NOT for:** today's market price (use get_day_ahead_prices: wholesale c€/kWh is not the bill). Gas, business customers, canone RAI, social bonus. Signing up, switching supplier or contacting sellers.
+**NOT for:** today's market price (use get_day_ahead_prices: wholesale c€/kWh is not the bill). Gas. Business customers (not supported yet: domestic only). Canone RAI, social bonus. Signing up, switching supplier or contacting sellers.
 
-**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and vs current_offer_code), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus assumptions[] and a disclaimer.
+**Returns:** for each offer: seller, offer_code, links, annual_eur, savings_eur (vs best PLACET and, if current_offer_code is given, vs the current offer), energy_price per band, and breakdown = Energy (energy price + seller fixed fee + dispatching) + Grid & meter + System charges + Excise + VAT − Discounts = Total. Plus precision (high | good | rough | indicative), consumption_source, defaults_used[] (every default applied, with its value), coverage (national_only when no CAP was given), next_best_question (the one thing to ask the user to improve the result), alert_suggestion (invitation to the better-offer alert service: ready-made subscribe_offer_alerts arguments prefilled from this search, missing_fields, nothing sent), assumptions[] and a disclaimer.
 
 **When to use:**
 - "Am I paying too much for electricity?"
 - "Which electricity offer should I pick?"
 - "How much would I spend with a fixed / variable / green offer?"
-- The user shares a bill and wants to compare it.
+- The user shares a bill and wants to compare it, or only says what they spend per month.
 
-**Workflow:** get CAP and annual kWh from the user (or the bill) → find_best_electricity_offers → show the cost breakdown, not just the total → if nothing convinces them, offer subscribe_offer_alerts.
+**Workflow:** call find_best_electricity_offers right away with whatever you have (even nothing) → show the cost breakdown, not just the total, and say how precise it is → ask the user next_best_question and call again with the answer → repeat while it helps → at the end always mention the alert service: say we can notify them when an offer better than their current situation appears, and if they like it, confirm with them, fill alert_suggestion.missing_fields and the contact (email or webhook, optional), then call subscribe_offer_alerts with alert_suggestion.arguments (never subscribe without the user's OK).
 
-**Important:** variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
+**Important:** without a CAP only offers valid everywhere in Italy are compared (coverage = national_only): local offers appear once cap is given. Consumption priority: consumption_by_band (precision high) > annual_consumption_kwh (good) > annual_spend_eur / monthly_spend_eur (rough, converted to kWh with our own cost model) > default 2,700 kWh/yr (indicative). Direct debit (domiciliazione) and paperless billing are assumed accepted: some included discounts depend on them. Variable offers are priced on the forward PUN average of the next 4 quarters: an assumption, not a forecast. Always repeat assumptions[] and the disclaimer. Never pass names, emails or addresses: only CAP, consumption and household facts.`;
 
 const FEEDBACK_HINT =
   "If this tool fails unexpectedly, its result is confusing, or you see a possible improvement, report it with send_feedback.";
@@ -658,14 +661,17 @@ export const mcpHandler = createMcpHandler(
           cap: z
             .string()
             .regex(/^\d{5}$/, "Use the 5-digit Italian postal code (CAP), e.g. 35121.")
-            .describe("Required 5-digit Italian CAP of the supply address. Decides which local offers apply."),
+            .optional()
+            .describe(
+              "5-digit Italian postal code (CAP) of the supply address (the 'fornitura' address on the bill, not the billing address); if you do not have the bill, ask the user. Decides which local offers apply. Default if omitted: none, and only offers valid everywhere in Italy are compared (coverage = national_only).",
+            ),
           annual_consumption_kwh: z
             .number()
             .min(OFFERS_KWH_MIN)
             .max(OFFERS_KWH_MAX)
             .optional()
             .describe(
-              `Annual electricity consumption in kWh (from the bill). Required unless consumption_by_band is given. ${OFFERS_KWH_MIN}-${OFFERS_KWH_MAX}.`,
+              `Annual electricity consumption in kWh. On the bill look for 'consumo annuo' or 'consumo degli ultimi 12 mesi' in the summary box; otherwise ask 'how many kWh do you use in a year?'. ${OFFERS_KWH_MIN}-${OFFERS_KWH_MAX}. If omitted: estimated from annual_spend_eur / monthly_spend_eur when given, else ${DEFAULT_ANNUAL_KWH} kWh (typical Italian household), and the result is only indicative.`,
             ),
           consumption_by_band: strict({
             f1: z.number().min(0).describe("kWh (or share) in F1."),
@@ -674,46 +680,68 @@ export const mcpHandler = createMcpHandler(
           })
             .optional()
             .describe(
-              "Optional F1/F2/F3 split from the bill, in kWh. With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. Omit for the standard split 33/31/36%.",
+              "Most precise input: the F1/F2/F3 split in kWh, from the consumption detail of the bill ('fasce orarie' F1, F2, F3). With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. If omitted: the standard split 33/31/36%.",
+            ),
+          annual_spend_eur: z
+            .number()
+            .min(1)
+            .max(OFFERS_SPEND_ANNUAL_MAX_EUR)
+            .optional()
+            .describe(
+              "Use only when the kWh are unknown: what the user spends on electricity in a year, in EUR incl. VAT (sum of the last 12 months of bills, or the yearly figure in the bill summary). It must EXCLUDE the canone RAI (TV licence, a fixed yearly fee shown as a separate line on the bill): subtract it yourself first. It is converted to kWh with our own cost model, so the result is only rough. If omitted: not used. Ignored when annual_consumption_kwh or consumption_by_band is given.",
+            ),
+          monthly_spend_eur: z
+            .number()
+            .min(1)
+            .max(OFFERS_SPEND_MONTHLY_MAX_EUR)
+            .optional()
+            .describe(
+              "Use only when the kWh are unknown and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.",
             ),
           contracted_power_kw: z
             .number()
             .min(0.5)
             .max(6)
             .optional()
-            .describe("Committed power (potenza impegnata) in kW, 0.5-6 in 0.5 steps (rounded). Default 3."),
+            .describe("Contracted power (potenza impegnata / potenza disponibile) in kW, on the bill under the supply details; typically 3 for a home, ask the user if not known. 0.5-6 in 0.5 steps (rounded). If omitted: 3."),
           resident: z
             .boolean()
             .optional()
-            .describe("true if the supply is the home of residence (default), false for a second home. Changes charges, excise and eligible offers."),
+            .describe("true if the supply is the home where the user lives (abitazione di residenza), false for a second home (seconda casa); the bill says 'uso domestico residente' or 'non residente'. Changes charges, excise and eligible offers. If omitted: true."),
           price_type: z
             .enum(["fixed", "variable", "any"])
             .optional()
-            .describe("fixed = prezzo fisso, variable = indexed to PUN. Default any."),
+            .describe("Preference: fixed = prezzo fisso, variable = indexed to PUN. Ask only if the user has a preference. If omitted: any."),
           band_structure: z
             .enum(["monoraria", "bioraria", "fasce", "dinamica", "any"])
             .optional()
-            .describe("Offer price structure: monoraria (single price), bioraria (F1/F23), fasce (F1/F2/F3), dinamica (hourly). Default any."),
+            .describe("Preference: monoraria (single price), bioraria (F1/F23), fasce (F1/F2/F3), dinamica (hourly). Ask only if the user has a preference. If omitted: any."),
           market: z
             .enum(["free", "placet", "any"])
             .optional()
-            .describe("free = mercato libero offers, placet = standard ARERA PLACET offers. Default any."),
+            .describe("Preference: free = mercato libero offers, placet = standard ARERA PLACET offers. Ask only if the user has a preference. If omitted: any."),
           green_only: z
             .boolean()
             .optional()
-            .describe("Only offers with a priced green-energy component (detected from component names). Default false."),
+            .describe("true to keep only offers with a priced green-energy component (detected from component names); ask only if the user wants 100% renewable energy. If omitted: false."),
           current_offer_code: z
             .string()
             .regex(/^[A-Za-z0-9]{8,40}$/, "Use the Portale Offerte offer code as printed on the bill (letters and digits).")
             .optional()
-            .describe("Optional Portale Offerte code of the person's current offer (codice offerta on the bill) to compute savings against it."),
+            .describe("Portale Offerte code of the person's current offer: 'codice offerta' on the bill, in the contract details (8-40 letters and digits). Computes savings against it, and is used as the reference to turn a spend into kWh. Ask the user to read it from the bill. If omitted: no comparison with the current offer, only with the best PLACET."),
+          current_market: z
+            .enum(["libero", "tutele_graduali", "vulnerabilita", "unknown"])
+            .optional()
+            .describe(
+              "Informational only, never filters: the market of the user's current contract. The bill says 'mercato libero', 'servizio a tutele graduali' or 'servizio di vulnerabilità' (ex maggior tutela). Used to choose the next question: a regulated contract has no current_offer_code. If omitted: unknown.",
+            ),
           limit: z
             .number()
             .int()
             .min(1)
             .max(OFFERS_LIMIT_MAX)
             .optional()
-            .describe(`Number of offers returned, 1-${OFFERS_LIMIT_MAX}. Default 5.`),
+            .describe(`Number of offers returned, 1-${OFFERS_LIMIT_MAX}. If omitted: 5.`),
         }),
         outputSchema: bestOffersOutput,
         annotations: READ_ONLY,
