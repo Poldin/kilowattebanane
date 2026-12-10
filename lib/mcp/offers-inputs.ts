@@ -10,21 +10,24 @@ export const OFFERS_KWH_MAX = 20000;
 export const DEFAULT_ANNUAL_KWH = 2700;
 export const DEFAULT_POWER_KW = 3;
 
-export type ConsumptionSource = "bands" | "annual_kwh" | "spend_estimate" | "default_typical";
+export type ConsumptionSource = "bands" | "annual_kwh" | "household_profile" | "spend_estimate" | "default_typical";
 export type Precision = "high" | "good" | "rough" | "indicative";
 export type CurrentMarket = "libero" | "tutele_graduali" | "vulnerabilita" | "unknown";
 
 export type ConsumptionInputs = {
   bandSum: number | null;
   annualKwh: number | null;
+  /** A household_profile object was given. */
+  hasHouseholdProfile?: boolean;
   annualSpendEur: number | null;
   monthlySpendEur: number | null;
 };
 
-/** Priority: bands, then annual kWh, then spend, then the typical household. */
+/** Priority: bands, then annual kWh, then household profile, then spend, then the typical household. */
 export function consumptionSourceOf(input: ConsumptionInputs): ConsumptionSource {
   if (input.bandSum != null) return "bands";
   if (input.annualKwh != null) return "annual_kwh";
+  if (input.hasHouseholdProfile) return "household_profile";
   if (input.annualSpendEur != null || input.monthlySpendEur != null) return "spend_estimate";
   return "default_typical";
 }
@@ -35,6 +38,7 @@ export function precisionOf(source: ConsumptionSource): Precision {
       return "high";
     case "annual_kwh":
       return "good";
+    case "household_profile":
     case "spend_estimate":
       return "rough";
     default:
@@ -103,10 +107,14 @@ export type NextQuestionState = {
  * Order: precise consumption, CAP, contracted power, current offer code / market, then F1/F2/F3.
  */
 export function nextBestQuestion(state: NextQuestionState): string | null {
-  if (state.source === "default_typical" || state.source === "spend_estimate") {
-    return state.source === "default_typical"
-      ? "What is the annual electricity consumption in kWh? It is on the bill (consumo annuo, usually in the summary of the last 12 months); a bill total is much less precise. Pass it as annual_consumption_kwh."
-      : "What is the annual electricity consumption in kWh? The bill shows it (consumo annuo / last 12 months); it replaces the rough estimate from the spend. Pass it as annual_consumption_kwh.";
+  if (state.source === "default_typical") {
+    return "What is the annual electricity consumption in kWh? It is on the latest bill (consumo annuo, in the consumption section) or on the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE). Pass it as annual_consumption_kwh. If the user cannot get it, ask the household questions (how many people live there, how the home is used, cooking, hot water, air conditioners, electric heating, main appliances) and pass them as household_profile.";
+  }
+  if (state.source === "household_profile") {
+    return "What is the annual electricity consumption in kWh? The latest bill (consumo annuo) or the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE) shows it and replaces the estimate from the household profile. Pass it as annual_consumption_kwh.";
+  }
+  if (state.source === "spend_estimate") {
+    return "What is the annual electricity consumption in kWh? The bill shows it (consumo annuo / last 12 months); it replaces the rough estimate from the spend. Pass it as annual_consumption_kwh. If the user cannot get it, the household questions (household_profile) give a better estimate than the spend.";
   }
   if (!state.hasCap) {
     return "What is the CAP (5-digit postal code) of the supply address? Without it only offers valid everywhere in Italy are compared; local offers are missing. Pass it as cap.";
@@ -237,6 +245,9 @@ function kwhText(kwh: number) {
 export function estimateWarning(source: ConsumptionSource, usedKwh: number): string | null {
   if (source === "default_typical") {
     return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
+  }
+  if (source === "household_profile") {
+    return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your household profile using the Portale Offerte model, which is approximate and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
   }
   if (source === "spend_estimate") {
     return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your spend, which is approximate and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
