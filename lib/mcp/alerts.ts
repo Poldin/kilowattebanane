@@ -49,15 +49,31 @@ const FIELD_LIST = Object.entries(ALERT_FIELDS)
   .map(([name, def]) => `${name} (${def.kind}${"values" in def ? `: ${def.values.join("/")}` : ""})`)
   .join(", ");
 
-const SUBSCRIBE_TOOL = `Create an alert on Italian household electricity offers (Portale Offerte open data, checked once a day after the nightly import) or on the PUN. No personal data is needed: only a CAP and the energy profile. An email address is OPTIONAL (see Delivery). Never pass names, postal addresses or conversation text.
-Offer alerts (alert_type offers, default) need profile.cap plus current_offer and/or conditions:
+const SUBSCRIBE_TOOL = `**Purpose:** Create an alert on Italian household electricity offers (Portale Offerte open data, checked once a day after the nightly import) or on the PUN. Only a CAP and the energy profile are needed; an email address is OPTIONAL (see Delivery).
+
+**NOT for:** a one-off comparison (use find_best_electricity_offers). Switching supplier or contacting sellers. The daily wholesale price email (use request_daily_price_email). Results are estimates, not advice.
+
+**Returns:** alert_id; token (keep it: needed for list/check/unsubscribe/verify; pass an existing token to group up to ${MAX_ALERTS_PER_TOKEN} alerts); webhook_secret (only with webhook_url); criteria; expires_at. token and webhook_secret are shown only once. Alerts expire after ${ALERT_EXPIRY_DAYS} days (6 months) unless renewed with list_offer_alerts renew=true.
+
+**When to use:**
+- "Tell me when an offer cheaper than mine appears."
+- "Alert me when a green fixed-price offer shows up in my CAP."
+- "Warn me if the PUN goes below 100 €/MWh."
+- "Notify me when offers from a given seller change."
+
+**Workflow:** (find_best_electricity_offers to see the market) → confirm with the user what to monitor → subscribe_offer_alerts → keep the token → check_offer_alerts to pull matches. With an email: → the person reads the 6-digit code → verify_offer_alert_email. Renew with list_offer_alerts; delete with unsubscribe_offer_alerts.
+
+**Important:**
+- Confirm with the user before subscribing and before using their email or a webhook. Never pass names, postal addresses or conversation text.
+- Offer alerts (alert_type offers, default) need profile.cap plus current_offer and/or conditions.
 - current_offer: Portale offer_code from the bill (priced on the profile and frozen at subscribe) or annual_eur (yearly spend incl. VAT).
 - With current_offer, the DEFAULT "better" rule applies (override with better_than_current): at least 10% cheaper in the base scenario AND cheaper in all 9 scenarios = consumption x0.7/x1/x1.3 × PUN −20%/base/+20% (Pareto-dominant), on offers actually on sale. With annual_eur only the base scenario can be compared.
 - conditions: declarative filters, all ANDed; {"any_of":[...]} is an OR group. Each is {field, op, value}. Fields: ${FIELD_LIST}. Text ops (case/accent-insensitive): equals, not_equals, prefix, not_prefix, contains, not_contains, in, not_in. Number ops: lt, lte, gt, gte, between [min,max]. Max ${MAX_LEAVES} conditions. No regex. Example: offers whose name starts with "abb": {"field":"name","op":"prefix","value":"abb"}. annual_eur uses the profile's estimated bill; savings_eur/savings_pct need current_offer.
 - By default only offers that are new or changed after subscribing trigger; include_existing true also reports qualifying offers already on sale (top 10).
-PUN alerts (alert_type pun): pun.metric forward_12m (site forward PUN), day_ahead_day, day_ahead_month_to_date, day_ahead_last_month (zonal day-ahead averages; Italy = unweighted zone mean, a PUN proxy) with below_eur_mwh and/or above_eur_mwh. Each period notifies once.
-Delivery: always pull with check_offer_alerts. Optional email (the person's choice; never ask for it unless they want mail): we send a 6-digit code to that address; ask the person for it and call verify_offer_alert_email (code valid ${EMAIL_OTP_TTL_MS / 60000} min, ${EMAIL_OTP_MAX_ATTEMPTS} attempts). Only after that, each night with new matches we send ONE short Italian email per alert (offer, seller, estimated annual cost, savings, link, criteria, unsubscribe link). Privacy: the address is stored only for this alert, used only for these emails and the code, and erased when the alert is deleted or expires (or after 24 h if never confirmed). Before confirmation nothing but the code is sent. Optional webhook_url (https, public host, port 443): we POST JSON signed with HMAC-SHA256 — header X-KWB-Signature "t=<unix>,v1=<hex of HMAC(webhook_secret, t + '.' + raw body)>"; reject if t is older than 5 minutes. A ping is sent now and must get 2xx in 5 s or nothing is created. 3 retries with backoff; disabled after ${WEBHOOK_DISABLE_AFTER} failed nights. Each notification repeats the criteria and why it triggered.
-Returns alert_id, token (keep it: needed for list/check/unsubscribe; pass it to group up to ${MAX_ALERTS_PER_TOKEN} alerts) and webhook_secret, both shown only once. Alerts expire after ${ALERT_EXPIRY_DAYS} days (6 months) unless renewed with list_offer_alerts renew=true. Does NOT switch supplier or contact sellers. Not advice.`;
+- PUN alerts (alert_type pun): pun.metric forward_12m (site forward PUN), day_ahead_day, day_ahead_month_to_date, day_ahead_last_month (zonal day-ahead averages; Italy = unweighted zone mean, a PUN proxy), with below_eur_mwh and/or above_eur_mwh. Each period notifies once.
+- Delivery: always pull with check_offer_alerts. Optional email (the person's choice; never ask for it unless they want mail): we send a 6-digit code to that address; ask the person for it and call verify_offer_alert_email (code valid ${EMAIL_OTP_TTL_MS / 60000} min, ${EMAIL_OTP_MAX_ATTEMPTS} attempts). Only after that, each night with new matches we send ONE short Italian email per alert (offer, seller, estimated annual cost, savings, link, criteria, unsubscribe link). Before confirmation nothing but the code is sent.
+- Privacy: the email address is stored only for this alert, used only for these emails and the code, and erased when the alert is deleted or expires (or after 24 h if never confirmed).
+- Optional webhook_url (https, public host, port 443): we POST JSON signed with HMAC-SHA256, header X-KWB-Signature "t=<unix>,v1=<hex of HMAC(webhook_secret, t + '.' + raw body)>"; reject if t is older than 5 minutes. A ping is sent now and must get 2xx in 5 s or nothing is created. 3 retries with backoff; disabled after ${WEBHOOK_DISABLE_AFTER} failed nights. Each notification repeats the criteria and why it triggered.`;
 
 const subscribeInput = strict({
   alert_type: z.enum(["offers", "pun"]).optional().describe("offers (default) or pun."),
@@ -213,7 +229,21 @@ export function registerOfferAlertTools(server: McpServerLike) {
     "verify_offer_alert_email",
     {
       title: "Conferma l'email di un avviso",
-      description: `Activate email delivery for an alert created with an email: pass the token and the 6-digit code the person read in the email we sent. The code is valid ${EMAIL_OTP_TTL_MS / 60000} minutes, ${EMAIL_OTP_MAX_ATTEMPTS} attempts. Omit code to send a NEW code (at least 60 s apart, at most 5 per alert, 5 per address per hour). alert_id is needed only when several alerts of the token wait for confirmation. Never guess or invent a code: it must come from the person. Webhook and pull are unaffected. To stop emails, delete the alert with unsubscribe_offer_alerts.`,
+      description:
+        `**Purpose:** Activate email delivery for an alert created with an email: pass the token and the 6-digit code the person read in the email we sent. Omit code to send a NEW code.
+
+**NOT for:** creating alerts (use subscribe_offer_alerts). Receiving matches (use check_offer_alerts). Stopping emails (delete the alert with unsubscribe_offer_alerts). The daily price email has its own tool (verify_daily_price_email).
+
+**Returns:** state (verified, code_sent, already_verified), alert_id, email_masked, attempts_left.
+
+**When to use:**
+- "The code in the email is 123456."
+- "I did not get the code, send it again."
+- "Activate the emails for my alert."
+
+**Workflow:** subscribe_offer_alerts with email → the person reads the code in their inbox → verify_offer_alert_email (token + code); without code, it sends a new one.
+
+**Important:** never guess or invent a code: it must come from the person. The code is valid ${EMAIL_OTP_TTL_MS / 60000} minutes, ${EMAIL_OTP_MAX_ATTEMPTS} attempts. New codes: at least 60 s apart, at most 5 per alert, 5 per address per hour. alert_id is needed only when several alerts of the token wait for confirmation. Webhook and pull are unaffected.`,
       inputSchema: strict({
         token: tokenField,
         alert_id: z.string().uuid().optional().describe("Only needed if several alerts wait for confirmation."),
@@ -258,7 +288,21 @@ export function registerOfferAlertTools(server: McpServerLike) {
     "list_offer_alerts",
     {
       title: "Elenca i tuoi avvisi",
-      description: `List the alerts of a token: criteria, webhook status, email status (masked address, verified or pending), expiry, pending matches. renew=true extends every alert of the token to ${ALERT_EXPIRY_DAYS} days from now. Does NOT return matches (use check_offer_alerts) or secrets.`,
+      description:
+        `**Purpose:** List the alerts of a token, and optionally renew them.
+
+**NOT for:** matches (use check_offer_alerts). Secrets: it never returns the token's webhook_secret. Creating or deleting alerts (use subscribe_offer_alerts / unsubscribe_offer_alerts).
+
+**Returns:** for each alert: alert_id, alert_type, cap, criteria, webhook status (host, active or disabled, consecutive failures), email status (masked address, verified or pending), created_at, expires_at, expired, last_evaluated_on, pending_matches. Plus renewed (count).
+
+**When to use:**
+- "Which alerts do I have active?"
+- "Is my alert email confirmed?"
+- "Renew my alerts before they expire."
+
+**Workflow:** list_offer_alerts (token) → renew=true if they are about to expire → check_offer_alerts for matches, or unsubscribe_offer_alerts to delete.
+
+**Important:** renew=true extends every alert of the token to ${ALERT_EXPIRY_DAYS} days from now.`,
       inputSchema: strict({
         token: tokenField,
         renew: z.boolean().optional().describe(`Extend all alerts of this token by ${ALERT_EXPIRY_DAYS} days from now.`),
@@ -289,7 +333,20 @@ export function registerOfferAlertTools(server: McpServerLike) {
     {
       title: "Cancella avvisi",
       description:
-        "Delete alerts of a token, with their stored matches. alert_ids omitted = all alerts of the token. Deletion is immediate and final. Deleting an alert also erases its email address. Webhook notifications and alert emails carry an unsubscribe_url: opening it shows a confirmation page, and only pressing its button deletes that alert.",
+        `**Purpose:** Delete alerts of a token, with their stored matches.
+
+**NOT for:** listing alerts (use list_offer_alerts) or receiving matches (use check_offer_alerts).
+
+**Returns:** removed (ids of the deleted alerts), status, message.
+
+**When to use:**
+- "Stop all my alerts."
+- "Delete the alert on the PUN."
+- "I no longer want emails from this alert."
+
+**Workflow:** list_offer_alerts (to find alert_ids) → confirm with the user → unsubscribe_offer_alerts.
+
+**Important:** alert_ids omitted = all alerts of the token. Deletion is immediate and final. Deleting an alert also erases its email address. Webhook notifications and alert emails carry an unsubscribe_url: opening it shows a confirmation page, and only pressing its button deletes that alert.`,
       inputSchema: strict({
         token: tokenField,
         alert_ids: z.array(z.string().uuid()).min(1).max(MAX_ALERTS_PER_TOKEN).optional().describe("Alerts to delete; omit for all."),
@@ -319,7 +376,20 @@ export function registerOfferAlertTools(server: McpServerLike) {
     {
       title: "Controlla nuovi avvisi",
       description:
-        "Pull new matches for a token (or one alert_id): the way chat clients receive alerts, webhook or not. An alert not yet checked today is evaluated now on today's offers (only new or changed offers, same rules as the nightly run). Each match has the offer (code, name, seller, estimated annual_eur, savings vs current, scenarios when dominance applies, links) or the PUN value, plus triggered_by and the alert's criteria. acknowledge (default true) marks returned matches as seen so they are not returned or sent again; remaining says how many are still pending. Estimates, not advice.",
+        `**Purpose:** Pull new matches for a token (or one alert_id): the way chat clients receive alerts, webhook or not.
+
+**NOT for:** creating, listing or deleting alerts (use subscribe_offer_alerts, list_offer_alerts, unsubscribe_offer_alerts). A one-off offer search (use find_best_electricity_offers). Matches are estimates, not advice.
+
+**Returns:** matches[]: the offer (code, name, seller, estimated annual_eur, savings vs current, scenarios when dominance applies, links) or the PUN value, plus triggered_by and the alert's criteria. remaining = matches still pending; evaluated_now; acknowledged.
+
+**When to use:**
+- "Any new offers for my alert?"
+- "Did the PUN cross my threshold?"
+- "Check my alerts."
+
+**Workflow:** subscribe_offer_alerts → later: check_offer_alerts (token) → show each match with seller, annual cost, savings and link.
+
+**Important:** an alert not yet checked today is evaluated now on today's offers (only new or changed offers, same rules as the nightly run). acknowledge (default true) marks returned matches as seen so they are not returned or sent again.`,
       inputSchema: strict({
         token: tokenField,
         alert_id: z.string().uuid().optional().describe("Only this alert."),

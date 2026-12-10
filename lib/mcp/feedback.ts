@@ -26,10 +26,21 @@ export const FEEDBACK_DEDUPE_HOURS = 24;
 
 const TABLE = "kwb_feedback";
 
-const DESCRIPTION = `Help us improve kilowatt e banane (Aiutaci a migliorare). Use this tool to tell the team what you noticed that could be improved: wrong or outdated data, a calculation that looks off (energy, network, charges, taxes, forward PUN), a confusing or incomplete output, a missing capability or tool, or a bug. One report per issue, in your own words: what you expected, what you got, and the inputs used (CAP, consumption, offer code).
-Categories: dati_errati (wrong data), calcolo (calculation), tool_mancante (missing tool or feature), usabilita (hard to use or understand), bug, altro (other).
-Optional: related_tool (the tool concerned), offer_code (Portale Offerte code), cap, client_name (your app or agent name).
-Do NOT include personal data: no names, emails, phone numbers, addresses, POD codes, bills or conversation text. There is no reply and no ticket tracking; the report is read by the team. Identical reports within ${FEEDBACK_DEDUPE_HOURS} hours are stored once.`;
+const DESCRIPTION = `**Purpose:** Tell the team what could be improved on kilowatt e banane (Aiutaci a migliorare): wrong or outdated data, a calculation that looks off (energy, network, charges, taxes, forward PUN), a confusing or incomplete output, a missing capability or tool, or a bug.
+
+**NOT for:** getting an answer or support: there is no reply and no ticket tracking, the report is only read by the team. Personal data.
+
+**Returns:** ok, status (ok, duplicate, unavailable), feedback_id, message.
+
+**When to use:**
+- A result looks wrong, outdated or inconsistent.
+- An output is confusing or incomplete.
+- A tool or field you needed does not exist.
+- A tool failed unexpectedly.
+
+**Workflow:** notice the problem → send_feedback with category and message (optional: related_tool, offer_code, cap, client_name).
+
+**Important:** one report per issue, in your own words: what you expected, what you got, and the inputs used (CAP, consumption, offer code). Categories: dati_errati (wrong data), calcolo (calculation), tool_mancante (missing tool or feature), usabilita (hard to use or understand), bug, altro (other). Do NOT include personal data: no names, emails, phone numbers, addresses, POD codes, bills or conversation text. client_name is the name of your app or agent. Identical reports within ${FEEDBACK_DEDUPE_HOURS} hours are stored once.`;
 
 const input = strict({
   category: z

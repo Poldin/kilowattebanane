@@ -225,25 +225,82 @@ export const SIGNUP_TOOL_NAMES = new Set([
   "verify_daily_price_email",
 ]);
 
-const PRICE_TOOL =
-  "Read one Italian day-ahead wholesale electricity day for a bidding zone and a homepage bill tariff. Returns delivery_date (ISO, Europe/Rome), hourly prices and tariff bands in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh). Min and max are the extreme 15-minute slots; avg is the mean of the hourly averages. as_of is the Europe/Rome calendar date of the latest fetched_at for that delivery day, or null when that timestamp is missing. source names ENTSO-E document A44 and the Energy-Charts fallback; rows do not store which one wrote them. Does NOT return the bill, a retail offer, gas, PSV, or a PUN index. Does NOT estimate a missing or incomplete day (fewer than 92 quarter-hour slots): available is false and prices are null. Does NOT subscribe anyone. Use get_day_ahead_history for a run of days. Use request_daily_price_email only when the person asked to receive the daily email. If date is omitted, the day is chosen like the homepage: tomorrow after 22:00 Europe/Rome when that day is already stored, otherwise today, otherwise the latest stored day; date_selection says which. hour_index follows the site's grouping of 15-minute slots and can be 23 or 25 values on a daylight-saving day. On a Sunday or an Italian electricity holiday every hour is F3, so F1 and F2 are null instead of estimated. comparisons[].label is the homepage's Italian label (1 anno, 6 mesi, 3 mesi, 1 mese) and change_percent is that comparison rounded to the nearest integer. site_advice is the homepage's Italian sentence for that tariff. " +
-  filterCatalog();
+const PRICE_TOOL = `**Purpose:** Read one Italian day-ahead wholesale electricity day for a bidding zone and a homepage bill tariff: hourly prices and tariff bands in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh).
 
-const HISTORY_TOOL =
-  "Read recent daily day-ahead wholesale prices for one zone, in c€/kWh, with ISO dates. Each point is one stored delivery day: min, avg and max of that day's hourly averages, plus tariff_cent_per_kwh, the single daily figure the homepage uses for the tariff. fasce is the unweighted mean of the F1, F2 and F3 hourly averages; bioraria is the unweighted mean of F1 and F23; monoraria and dinamica are the mean of all hourly prices. Not a bill and not weighted by household consumption. window is the min, avg and max of the hourly prices inside the returned days. as_of is the Europe/Rome date of fetched_at on the newest returned delivery day, or null if that timestamp is missing. Does NOT return quarter-hour or hourly slots (use get_day_ahead_prices). Does NOT return gas, PSV, PUN, or retail offers. Does NOT fill gaps: a day the site does not store as 24 hourly values is absent, not interpolated. Default 30 calendar days, maximum 366, ending at until or at the latest stored day when until is omitted or later than the data. " +
-  filterCatalog();
+**NOT for:** the bill or a retail offer (use find_best_electricity_offers: wholesale c€/kWh is not the bill). Gas, PSV, or the PUN index (for a PUN threshold use subscribe_offer_alerts with alert_type pun). A run of days (use get_day_ahead_history). Subscribing anyone. A missing or incomplete day (fewer than 92 quarter-hour slots) is never estimated: available is false and prices are null.
 
-const MIX_DAY_TOOL =
-  "Read the Italian electricity generation mix for one day, the same series as the homepage chart. Returns the latest point (default badges: source shares and GW) and the day-so-far or full-day energy summary (renewable and fossil shares, GWh, cleanest hour, peak GW, average GW). as_of is the ISO timestamp of the latest included point. share is a fraction (0.36 means 36%); share_label matches the homepage rounding. Units: MW and GW for power, MWh with a GWh/TWh label for energy. Source is Energy-Charts, Italy-wide, not a bidding zone and not a bill. Does NOT estimate a missing day or a missing hour: if the date is absent, available is false. Does NOT return zonal prices: use get_day_ahead_prices. Does NOT return a multi-day total: use get_italy_generation_period. The parameter for the day is date (YYYY-MM-DD). delivery_date is rejected. Omit date for the latest stored day.";
+**Returns:** delivery_date (ISO, Europe/Rome), hourly prices and tariff bands in c€/kWh. Min and max are the extreme 15-minute slots; avg is the mean of the hourly averages. as_of = Europe/Rome calendar date of the latest fetched_at for that day (null if missing). source = ENTSO-E document A44 or the Energy-Charts fallback (rows do not store which one wrote them). comparisons[] (label = the homepage's Italian label: 1 anno, 6 mesi, 3 mesi, 1 mese; change_percent rounded to the nearest integer). site_advice = the homepage's Italian sentence for that tariff. date_selection.
 
-const MIX_PERIOD_TOOL =
-  `Read the Italian generation mix over a bounded period, the same energy-weighted totals as the homepage lookback mix. Default 30 calendar days ending on the latest stored day, maximum ${MIX_PERIOD_MAX_DAYS}. Or pass from and to together (ISO dates, inclusive, at most ${MIX_PERIOD_MAX_DAYS} days). Returns renewable and fossil shares, total energy, cleanest day, peak GW, average GW, and source shares. as_of is the latest included delivery date, not a clock time. share is a fraction; share_label matches the homepage. Source is Energy-Charts, Italy-wide. Days with no stored mix are omitted, not interpolated. Does NOT invent a missing day. Does NOT return one day's hourly curve: use get_italy_generation_mix.`;
+**When to use:**
+- "How much does electricity cost tomorrow?"
+- "When is power cheapest today in Lombardia?"
+- "What are the F1 / F2 / F3 prices right now?"
+- "Is today cheaper than last year?"
 
-const CONSUMPTION_TOOL =
-  "Advise when to run a household load in one Italian bidding zone, using the homepage's tariff tips and appliance windows. Prices are wholesale c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), and appliance costs are wholesale euros for the stated kWh, not the bill. Returns advice_best and advice_worst as the same Italian sentences as the price chart (🍌 cheapest stretch, 🐵 hours to avoid; for fasce/bioraria the cheap and peak bands; for monoraria a note that the bill does not change by hour). profiles lists every appliance the homepage can simulate, with kWh/day and the assumptions. Pass profile to also get that appliance's cheapest and dearest wholesale windows on the day, plus cleaner_if_similar_price: the earliest start at most 5% above the cheapest wholesale cost with the highest Italy-wide renewable share. Renewable share is national generation, not the zone. Costs are wholesale euros, not the bill. Clock labels are 15-minute steps from local midnight. Does NOT subscribe anyone. Does NOT estimate a missing price day or missing generation hour. Omit profile to list the appliances and still get the tariff advice. The day parameter is date, not delivery_date. " +
-  profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ") +
-  ". " +
-  filterCatalog();
+**Workflow:** zone or region (+ tariff) → get_day_ahead_prices → get_day_ahead_history for the trend, or get_consumption_windows for when to run an appliance.
+
+**Important:** if date is omitted, the day is chosen like the homepage: tomorrow after 22:00 Europe/Rome when already stored, otherwise today, otherwise the latest stored day; date_selection says which. hour_index follows the site's grouping of 15-minute slots: 23 or 25 values on a daylight-saving day. On a Sunday or an Italian electricity holiday every hour is F3, so F1 and F2 are null, not estimated. Use request_daily_price_email only if the person asked for the daily email. ${filterCatalog()}`;
+
+const HISTORY_TOOL = `**Purpose:** Read recent daily day-ahead wholesale prices for one zone, in c€/kWh with ISO dates: one point per stored delivery day.
+
+**NOT for:** quarter-hour or hourly slots (use get_day_ahead_prices). The bill or retail offers (use find_best_electricity_offers). Gas, PSV, or the PUN index (for a PUN threshold use subscribe_offer_alerts with alert_type pun). Gaps are never filled: a day the site does not store as 24 hourly values is absent, not interpolated.
+
+**Returns:** points[] with date, min / avg / max of that day's hourly averages, and tariff_cent_per_kwh (the single daily figure the homepage uses for the tariff). window = min, avg and max of the hourly prices inside the returned days. as_of = Europe/Rome date of fetched_at on the newest returned day (null if missing). Tariff figure: fasce = unweighted mean of the F1, F2 and F3 hourly averages; bioraria = unweighted mean of F1 and F23; monoraria and dinamica = mean of all hourly prices. Not weighted by household consumption.
+
+**When to use:**
+- "How have prices moved over the last month?"
+- "Was last week cheaper than this one?"
+- "What was the average wholesale price over the last 3 months in Sicilia?"
+
+**Workflow:** zone or region (+ tariff, optional until) → get_day_ahead_history → get_day_ahead_prices for the detail of one day.
+
+**Important:** wholesale c€/kWh is not the bill. Default 30 calendar days, maximum 366, ending at until, or at the latest stored day when until is omitted or later than the data. ${filterCatalog()}`;
+
+const MIX_DAY_TOOL = `**Purpose:** Read the Italian electricity generation mix for one day, the same series as the homepage chart. Source is Energy-Charts, Italy-wide (not a bidding zone).
+
+**NOT for:** zonal prices (use get_day_ahead_prices). A multi-day total (use get_italy_generation_period). The bill. A missing day or hour is never estimated: if the date is absent, available is false.
+
+**Returns:** the latest point (default badges: source shares and GW) and the day-so-far or full-day energy summary (renewable and fossil shares, GWh, cleanest hour, peak GW, average GW). as_of = ISO timestamp of the latest included point. share is a fraction (0.36 means 36%); share_label matches the homepage rounding. Units: MW and GW for power, MWh with a GWh/TWh label for energy.
+
+**When to use:**
+- "How green is Italian electricity right now?"
+- "What share of today's generation is solar?"
+- "When was the cleanest hour today?"
+
+**Workflow:** get_italy_generation_mix → get_italy_generation_period for a longer view, or get_consumption_windows to combine with prices.
+
+**Important:** the parameter for the day is date (YYYY-MM-DD); delivery_date is rejected. Omit date for the latest stored day.`;
+
+const MIX_PERIOD_TOOL = `**Purpose:** Read the Italian generation mix over a bounded period, the same energy-weighted totals as the homepage lookback mix. Source is Energy-Charts, Italy-wide.
+
+**NOT for:** one day's hourly curve (use get_italy_generation_mix). Zonal prices (use get_day_ahead_prices). Days with no stored mix are omitted, never interpolated or invented.
+
+**Returns:** renewable and fossil shares, total energy, cleanest day, peak GW, average GW, and source shares. as_of = latest included delivery date (not a clock time). share is a fraction; share_label matches the homepage.
+
+**When to use:**
+- "What was Italy's renewable share over the last month?"
+- "How much of last quarter's electricity was gas?"
+- "Which was the cleanest day this month?"
+
+**Workflow:** get_italy_generation_period (default or from + to) → get_italy_generation_mix for the curve of one day.
+
+**Important:** default 30 calendar days ending on the latest stored day; maximum ${MIX_PERIOD_MAX_DAYS}. Or pass from and to together (ISO dates, inclusive, at most ${MIX_PERIOD_MAX_DAYS} days).`;
+
+const CONSUMPTION_TOOL = `**Purpose:** Advise when to run a household load in one Italian bidding zone, using the homepage's tariff tips and appliance windows. Prices are wholesale c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh).
+
+**NOT for:** the bill: appliance costs are wholesale euros for the stated kWh, not the bill (use find_best_electricity_offers for offers). Subscribing anyone. A missing price day or generation hour is never estimated.
+
+**Returns:** advice_best and advice_worst, the same Italian sentences as the price chart (🍌 cheapest stretch, 🐵 hours to avoid; for fasce/bioraria the cheap and peak bands; for monoraria a note that the bill does not change by hour). profiles = every appliance the homepage can simulate, with kWh/day and assumptions. With profile: that appliance's cheapest and dearest wholesale windows on the day, plus cleaner_if_similar_price (the earliest start at most 5% above the cheapest wholesale cost with the highest Italy-wide renewable share). Clock labels are 15-minute steps from local midnight.
+
+**When to use:**
+- "When should I run the dishwasher tomorrow?"
+- "What is the best time to charge my EV?"
+- "Is it cheaper to do the laundry at night?"
+- "Which hours should I avoid?"
+
+**Workflow:** zone or region (+ tariff) → get_consumption_windows without profile (tariff advice and the list of appliances) → again with profile for that appliance's windows. Only if the person asks for the daily email: request_daily_price_email → verify_daily_price_email.
+
+**Important:** the renewable share is national generation, not the zone. The day parameter is date, not delivery_date. Profiles: ${profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ")}. ${filterCatalog()}`;
 
 const OFFERS_TOOL = `**Purpose:** Find the cheapest Italian household electricity offers for one CAP, ranked by estimated annual bill (EUR/yr incl. 10% VAT). Official Portale Offerte data (ARERA / Acquirente Unico), refreshed nightly: free-market and PLACET offers active today.
 
@@ -275,12 +332,34 @@ function appendFeedbackHint(server: { registerTool: (...args: never[]) => unknow
     )) as never;
 }
 
-const REQUEST_TOOL =
-  "Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill. Uses the same code email and subscriber_signup_otp rules as the website. Does NOT subscribe, update, or unsubscribe anyone. subscribed is always false. Nothing changes until verify_daily_price_email accepts the code the person reads out. Do not invent a code. Do not call this unless that person asked to use that exact address. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is actually emailed when delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits, when hit, are an error and are the same either way: at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. region is required. tariff defaults to fasce, the signup form default. code_sent means call verify_daily_price_email next; the code is not in this result. Does NOT answer a price question: use get_day_ahead_prices. " +
-  filterCatalog();
+const REQUEST_TOOL = `**Purpose:** Ask for the daily wholesale-price email, or for a change of region or tariff, for one address the person gave you. A 6-digit code is emailed to that address. The email reports day-ahead electricity prices in c€/kWh (euro cent per kilowatt-hour; 1 c€/kWh = 10 EUR/MWh), not the bill.
 
-const VERIFY_TOOL =
-  "Verify the 6-digit code the person reads from the signup email, then subscribe them or apply the region and tariff stored with that code. The subscription is for the daily wholesale day-ahead email in c€/kWh, not a bill, gas, PUN, or PSV feed. Call this only after request_daily_price_email, and only with the code they read out. A missing, wrong, expired, or already-used code returns the same invalid result and does not create or change a subscription. That error does NOT say whether the address is already subscribed or suppressed. Nothing is resubscribed or changed without a valid code. On success, status is confirmed (new or reactivated; a welcome email is sent, same as the website), updated (preferences changed), or already (code accepted and the preferences were already those). Does NOT issue a new code: use request_daily_price_email. Does NOT look up prices: use get_day_ahead_prices.";
+**NOT for:** answering a price question (use get_day_ahead_prices). Subscribing, updating or unsubscribing anyone: subscribed is always false, and nothing changes until verify_daily_price_email accepts the code. Alerts on offers or PUN thresholds (use subscribe_offer_alerts).
+
+**Returns:** status (code_sent, invalid, rate_limited, unavailable), subscribed (always false), the email, region, zone and tariff used, and a message. The code is not in the result.
+
+**When to use:**
+- "Send me the daily electricity price email."
+- "Email me tomorrow's prices every day."
+- "Change the region or tariff of my daily email."
+
+**Workflow:** confirm the address with the user → request_daily_price_email (region required; tariff defaults to fasce, the signup form default) → the person reads the code in their inbox → verify_daily_price_email. code_sent means call verify_daily_price_email next.
+
+**Important:** same code email and subscriber_signup_otp rules as the website. Call this only if that person asked to use that exact address. Never invent a code. The success response is always the same sentence: if the address can receive mail, a code was sent. It does NOT say whether the address is new, already subscribed, or suppressed for bounce or complaint, and you must not guess. A code is emailed whenever delivery is allowed, including when the person is already subscribed and is confirming or changing region or tariff. Limits (errors, the same either way): at most 5 codes per address per hour, at least 60 seconds between codes, code expires after 10 minutes, 5 wrong attempts invalidate it. ${filterCatalog()}`;
+
+const VERIFY_TOOL = `**Purpose:** Verify the 6-digit code the person reads from the signup email, then subscribe them or apply the region and tariff stored with that code. The subscription is for the daily wholesale day-ahead email in c€/kWh.
+
+**NOT for:** issuing a new code (use request_daily_price_email). Price lookups (use get_day_ahead_prices). Offer or PUN alerts (use subscribe_offer_alerts). The email is not a bill and not a gas or PSV feed.
+
+**Returns:** status confirmed (new or reactivated; a welcome email is sent, same as the website), updated (preferences changed) or already (code accepted and the preferences were already those), or invalid, rate_limited, unavailable. Plus subscribed, code_accepted, email, region, zone, tariff.
+
+**When to use:**
+- "The code in the email is 123456."
+- "I got the email, here is the code."
+
+**Workflow:** request_daily_price_email → the person reads the code → verify_daily_price_email.
+
+**Important:** call this only after request_daily_price_email, and only with the code the person read out; never invent one. A missing, wrong, expired or already-used code returns the same invalid result and does not create or change a subscription. That error does NOT say whether the address is already subscribed or suppressed. Nothing is resubscribed or changed without a valid code.`;
 
 function toolResult<T extends Record<string, unknown>>(text: string, output: T, isError = false) {
   return {
