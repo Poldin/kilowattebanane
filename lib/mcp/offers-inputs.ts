@@ -220,6 +220,11 @@ export function buildAlertSuggestion(input: AlertSuggestionInput): AlertSuggesti
   };
 }
 
+/** Official Portale Consumi (ARERA / Acquirente Unico): real consumption data, login with SPID or CIE. */
+export const PORTALE_CONSUMI_URL = "https://www.consumienergia.it";
+
+const BILL_OR_PORTALE = `check the annual consumption (kWh) on your latest electricity bill, ideally split by F1/F2/F3, or see it (annual, by F1/F2/F3, even hourly) on the official Portale Consumi at ${PORTALE_CONSUMI_URL}, logging in with SPID or CIE.`;
+
 /** Thousands separator as 2,700. */
 function kwhText(kwh: number) {
   return Math.round(kwh).toLocaleString("en-US");
@@ -231,10 +236,10 @@ function kwhText(kwh: number) {
  */
 export function estimateWarning(source: ConsumptionSource, usedKwh: number): string | null {
   if (source === "default_typical") {
-    return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, check the annual consumption (kWh) on your latest electricity bill, ideally split by F1/F2/F3.`;
+    return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
   }
   if (source === "spend_estimate") {
-    return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your spend, which is approximate and may not fit your case. For a reliable comparison, check the annual consumption (kWh) on your latest electricity bill, ideally split by F1/F2/F3.`;
+    return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your spend, which is approximate and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
   }
   return null;
 }
