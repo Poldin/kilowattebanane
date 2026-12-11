@@ -29,6 +29,7 @@ import {
   type OfferteSearchQuery,
   type OfferteSearchResult,
 } from "@/lib/offerte/search";
+import type { OfferteBillBreakdown } from "@/lib/offerte/public-types";
 
 /**
  * MCP wrapper around the site search (lib/offerte/search.ts): same selection, same bill engine,
@@ -380,8 +381,7 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
  * + dispatching) + grid & meter + system charges + excise + VAT - discounts/bonuses.
  * Taken from the bill engine, no extra query.
  */
-function breakdownOf(hit: OfferteSearchHit, annual: number) {
-  const b = hit.breakdown;
+export function breakdownOf(b: OfferteBillBreakdown | null | undefined, annual: number) {
   if (!b) return null;
   const discounts = round2(b.sconti);
   const fixedFee = round2(b.quotaFissa ?? 0);
@@ -777,7 +777,7 @@ export async function readBestElectricityOffers(
   for (const hit of main.hits) {
     if (hit.annualEur == null) continue;
     const annual = round2(hit.annualEur);
-    const breakdown = breakdownOf(hit, annual);
+    const breakdown = breakdownOf(hit.breakdown, annual);
     if (!breakdown) continue;
     const vsPlacet = reference ? round2(reference.annual_eur - annual) : null;
     const vsCurrent = currentOffer?.annual_eur != null ? round2(currentOffer.annual_eur - annual) : null;
@@ -951,8 +951,7 @@ function priceText(offer: OfferOutput) {
  * One compact line per offer: cost structure whose parts add up to annual_eur.
  * English like the rest of the tool text, with the Italian bill terms in brackets.
  */
-function breakdownText(offer: OfferOutput) {
-  const b = offer.breakdown;
+export function costStructureText(b: ReturnType<typeof breakdownOf> & object) {
   const d = b.energy_detail;
   const energyParts = [
     d.commodity_eur !== 0 ? `energy price ${eur2(d.commodity_eur)}` : "",
@@ -966,9 +965,12 @@ function breakdownText(offer: OfferOutput) {
     ` + System charges (oneri di sistema) ${eur2(b.system_charges_eur)}` +
     ` + Excise duty (accise) ${eur2(b.excise_eur)} + VAT 10% ${eur2(b.vat_eur)}` +
     `${b.discounts_eur !== 0 ? ` - Discounts/bonuses ${eur2(b.discounts_eur)}` : ""}` +
-    ` = Total ${eur2(b.total_eur)}/year incl. VAT.` +
-    priceText(offer)
+    ` = Total ${eur2(b.total_eur)}/year incl. VAT.`
   );
+}
+
+function breakdownText(offer: OfferOutput) {
+  return costStructureText(offer.breakdown) + priceText(offer);
 }
 
 export function bestOffersText(output: BestOffersOutput) {
