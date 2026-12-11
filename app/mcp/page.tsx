@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -29,6 +30,7 @@ export default function McpPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Assistenti AI</h1>
+          <AiConnectBanner linkToMcp={false} className="mt-6" />
           <div className="mt-6 space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
             <p>
               Un assistente può leggere gli stessi prezzi day-ahead della home, trovare le offerte
