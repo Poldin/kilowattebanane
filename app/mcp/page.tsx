@@ -45,6 +45,23 @@ export default function McpPage() {
               </a>
             </p>
             <p>
+              Disponibile anche su{" "}
+              <a
+                className="inline-flex items-center gap-2 align-middle text-foreground underline"
+                href="https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane"
+              >
+                Glama
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane/badges/score.svg"
+                  alt="Punteggio Glama del server MCP Kilowatt e Banane"
+                  height={20}
+                  className="inline-block h-5 w-auto"
+                />
+              </a>
+              .
+            </p>
+            <p>
               I prezzi sono l&apos;ingrosso elettrico in c€/kWh (1 c€/kWh = 10 €/MWh), per zona
               e per il tipo di contratto della home: fasce, bioraria, monoraria o dinamica. Non
               sono la bolletta, il gas o il PSV, e non sono il PUN (la media nazionale ponderata sui consumi): sono i prezzi zonali su cui si basa. Se un giorno non c&apos;è, l&apos;assistente
