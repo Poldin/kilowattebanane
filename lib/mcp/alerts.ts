@@ -19,7 +19,7 @@ import {
 } from "@/lib/alerts/store";
 import { EMAIL_OTP_MAX_ATTEMPTS, EMAIL_OTP_TTL_MS } from "@/lib/alerts/email";
 import { WEBHOOK_DISABLE_AFTER } from "@/lib/alerts/webhook";
-import { OFFERS_KWH_MAX, OFFERS_KWH_MIN } from "@/lib/mcp/offers";
+import { costStructureText, OFFERS_KWH_MAX, OFFERS_KWH_MIN } from "@/lib/mcp/offers";
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -380,7 +380,7 @@ export function registerOfferAlertTools(server: McpServerLike) {
 
 **NOT for:** creating, listing or deleting alerts (use subscribe_offer_alerts, list_offer_alerts, unsubscribe_offer_alerts). A one-off offer search (use find_best_electricity_offers). Matches are estimates, not advice.
 
-**Returns:** matches[]: the offer (code, name, seller, estimated annual_eur, savings vs current, scenarios when dominance applies, links) or the PUN value, plus triggered_by and the alert's criteria. remaining = matches still pending; evaluated_now; acknowledged.
+**Returns:** matches[]: the offer (code, name, seller, estimated annual_eur, breakdown (same cost structure as find_best_electricity_offers: Energy + Grid & meter + System charges + Excise + VAT − Discounts = Total; absent on matches found before this field existed), savings vs current, scenarios when dominance applies, links) or the PUN value, plus triggered_by and the alert's criteria. remaining = matches still pending; evaluated_now; acknowledged.
 
 **When to use:**
 - "Any new offers for my alert?"
@@ -412,7 +412,8 @@ export function registerOfferAlertTools(server: McpServerLike) {
         const lines = result.matches.map((m) => {
           if (m.kind === "pun") return `PUN ${m.metric} ${m.period}: ${m.value_eur_mwh} EUR/MWh.`;
           const save = m.savings_eur != null ? `, saves ${m.savings_eur} EUR/yr (${m.savings_pct}%)` : "";
-          return `${m.name} (${m.seller}, code ${m.offer_code})${m.annual_eur != null ? `: ${m.annual_eur} EUR/yr` : ""}${save}.`;
+          const structure = m.breakdown ? ` ${costStructureText(m.breakdown as Parameters<typeof costStructureText>[0])}` : "";
+          return `${m.name} (${m.seller}, code ${m.offer_code})${m.annual_eur != null ? `: ${m.annual_eur} EUR/yr` : ""}${save}.${structure}`;
         });
         const message = result.matches.length
           ? `${result.matches.length} new match(es)${result.remaining ? `, ${result.remaining} more pending` : ""}.`

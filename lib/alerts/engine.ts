@@ -1,4 +1,4 @@
-import { estimateOfferBill } from "@/lib/offerte/bill";
+import { estimateOfferBill, type BillEstimate } from "@/lib/offerte/bill";
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { OfferKernel } from "@/lib/offerte/kernel";
 import { regulatedStack } from "@/lib/offerte/regulated";
@@ -9,7 +9,7 @@ import {
   type ScannedOffer,
   type SearchDataset,
 } from "@/lib/offerte/search";
-import { PORTALE_OFFERTE_CONFRONTO_URL } from "@/lib/mcp/offers";
+import { breakdownOf, PORTALE_OFFERTE_CONFRONTO_URL } from "@/lib/mcp/offers";
 import { publicSiteUrl } from "@/lib/app-url";
 import {
   conditionPasses,
@@ -155,7 +155,16 @@ type Pricer = (
   punFactor: number,
 ) => number | null;
 
-export function makePricer(dataset: SearchDataset, profile: AlertProfile): Pricer {
+type BillPricer = (
+  kernel: OfferKernel,
+  sconti: unknown[] | undefined,
+  durataMesi: number | null,
+  consumptionFactor: number,
+  punFactor: number,
+) => BillEstimate | null;
+
+/** Same as makePricer but returns the whole bill estimate (annual total and cost breakdown). */
+export function makeBillPricer(dataset: SearchDataset, profile: AlertProfile): BillPricer {
   const regulated = regulatedStack(dataset.params, {
     cliente: "domestico",
     residente: profile.resident,
@@ -169,7 +178,7 @@ export function makePricer(dataset: SearchDataset, profile: AlertProfile): Price
   };
   return (kernel, sconti, durataMesi, cf, pf) => {
     if (!kernelPricesEnergy(kernel)) return null;
-    const bill = estimateOfferBill(kernel, {
+    return estimateOfferBill(kernel, {
       consumoKwh: profile.annual_kwh * cf,
       potenzaKw: profile.power_kw,
       shares: profile.shares ?? undefined,
@@ -180,8 +189,12 @@ export function makePricer(dataset: SearchDataset, profile: AlertProfile): Price
       sconti: sconti as never,
       durataMesi,
     });
-    return bill ? bill.annualEur : null;
   };
+}
+
+export function makePricer(dataset: SearchDataset, profile: AlertProfile): Pricer {
+  const billPricer = makeBillPricer(dataset, profile);
+  return (kernel, sconti, durataMesi, cf, pf) => billPricer(kernel, sconti, durataMesi, cf, pf)?.annualEur ?? null;
 }
 
 /** Human-readable echo of what an alert watches; repeated in every notification. */
@@ -274,7 +287,8 @@ export async function evaluateOfferAlert(
   const hitConds = spec.conditions.filter((c) => conditionStage(c) === "hit");
   const billConds = spec.conditions.filter((c) => conditionStage(c) !== "hit");
   const needsBill = spec.savings != null || billConds.length > 0;
-  const price = makePricer(dataset, spec.profile);
+  const billPricer = makeBillPricer(dataset, spec.profile);
+  const price: Pricer = (kernel, sconti, durataMesi, cf, pf) => billPricer(kernel, sconti, durataMesi, cf, pf)?.annualEur ?? null;
 
   // Current offer, priced lazily per scenario and cached.
   const currentCache = new Map<string, number | null>();
@@ -296,15 +310,18 @@ export async function evaluateOfferAlert(
     stats.afterCheapFilters++;
     const triggered: string[] = hitConds.map(describeCondition);
     let bill: BillFacts | null = null;
+    let costBreakdown: ReturnType<typeof breakdownOf> = null;
     let scenarios: Array<{ consumption_kwh: number; pun_factor: number; offer_eur: number; current_eur: number }> | null = null;
 
     if (needsBill) {
       const sconti = hit.source === "ml" ? (hit.scontiRaw as unknown[]) : undefined;
-      const annual = price(hit.kernel, sconti, hit.durataMesi, 1, 1);
+      const baseBill = billPricer(hit.kernel, sconti, hit.durataMesi, 1, 1);
+      const annual = baseBill?.annualEur ?? null;
       stats.priced++;
       if (annual == null) continue;
       const cur = currentAt(1, 1);
       const savingsEur = cur != null ? cur - annual : null;
+      costBreakdown = breakdownOf(baseBill?.breakdown, round2(annual));
       bill = {
         annual_eur: round2(annual),
         savings_eur: savingsEur == null ? null : round2(savingsEur),
@@ -351,7 +368,7 @@ export async function evaluateOfferAlert(
       offer_code: hit.codOfferta,
       savings_pct: bill?.savings_pct ?? null,
       sort: bill?.savings_pct != null ? -bill.savings_pct : (bill?.annual_eur ?? 0),
-      payload: offerPayload(hit, facts, bill, spec, scenarios, triggered, dataset),
+      payload: offerPayload(hit, facts, bill, costBreakdown, spec, scenarios, triggered, dataset),
     });
   }
 
@@ -367,6 +384,7 @@ function offerPayload(
   hit: ScannedOffer,
   facts: ReturnType<typeof offerFacts>,
   bill: BillFacts | null,
+  costBreakdown: ReturnType<typeof breakdownOf>,
   spec: OfferAlertSpec,
   scenarios: unknown[] | null,
   triggered: string[],
@@ -402,6 +420,7 @@ function offerPayload(
       spread_eur_kwh: facts.spread_eur_kwh,
     },
     annual_eur: bill?.annual_eur ?? null,
+    breakdown: costBreakdown,
     current_annual_eur:
       bill?.savings_eur != null && bill.annual_eur != null ? round2(bill.annual_eur + bill.savings_eur) : null,
     savings_eur: bill?.savings_eur ?? null,
