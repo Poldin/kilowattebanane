@@ -680,7 +680,7 @@ export const mcpHandler = createMcpHandler(
           })
             .optional()
             .describe(
-              "Most precise input, and what a good estimate needs: the F1/F2/F3 kWh, usually in the consumption section ('consumi') of the latest bill under 'fasce orarie' F1, F2, F3, or on the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE). With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. If omitted: the standard split 33/31/36%.",
+              `Most precise input, and what a good estimate needs: the F1/F2/F3 kWh, usually in the consumption section ('consumi') of the latest bill under 'fasce orarie' F1, F2, F3, or on the official Portale Consumi (${PORTALE_CONSUMI_URL}, login with SPID or CIE). With annual_consumption_kwh the values are used as shares; without it their sum is the annual kWh. If omitted: the standard split 33/31/36%.`,
             ),
           annual_spend_eur: z
             .number()
@@ -688,7 +688,7 @@ export const mcpHandler = createMcpHandler(
             .max(OFFERS_SPEND_ANNUAL_MAX_EUR)
             .optional()
             .describe(
-              "Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi', and so does the Portale Consumi, ${PORTALE_CONSUMI_URL}): what the user spends on electricity in a year, in EUR incl. VAT (sum of the last 12 months of bills, or the yearly figure in the bill summary). It must EXCLUDE the canone RAI (TV licence, a fixed yearly fee shown as a separate line on the bill): subtract it yourself first. It is converted to kWh with our own cost model, so the result is only rough. If omitted: not used. Ignored when annual_consumption_kwh or consumption_by_band is given.",
+              `Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi', and so does the Portale Consumi, ${PORTALE_CONSUMI_URL}): what the user spends on electricity in a year, in EUR incl. VAT (sum of the last 12 months of bills, or the yearly figure in the bill summary). It must EXCLUDE the canone RAI (TV licence, a fixed yearly fee shown as a separate line on the bill): subtract it yourself first. It is converted to kWh with our own cost model, so the result is only rough. If omitted: not used. Ignored when annual_consumption_kwh or consumption_by_band is given.`,
             ),
           monthly_spend_eur: z
             .number()
@@ -696,7 +696,7 @@ export const mcpHandler = createMcpHandler(
             .max(OFFERS_SPEND_MONTHLY_MAX_EUR)
             .optional()
             .describe(
-              "Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi', and so does the Portale Consumi, ${PORTALE_CONSUMI_URL}) and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.",
+              `Fallback only when the kWh cannot be found (the latest bill shows the kWh in its consumption section, 'consumi', and so does the Portale Consumi, ${PORTALE_CONSUMI_URL}) and the user knows just their typical monthly bill, in EUR incl. VAT. Same rules as annual_spend_eur: exclude the canone RAI (subtract it yourself), and for a two-month bill divide by 2. Multiplied by 12, so a single seasonal bill is a weak basis. If omitted: not used. Ignored when annual_spend_eur, annual_consumption_kwh or consumption_by_band is given.`,
             ),
           household_profile: strict({
             people: z
