@@ -133,6 +133,8 @@ function resultCount(structured: unknown): number | null {
     if (Array.isArray(record[key])) return (record[key] as unknown[]).length;
   }
   if (record.available === false) return 0;
+  // send_feedback: 1 report stored, 0 when it was an identical duplicate.
+  if (typeof record.feedback_id === "string") return record.status === "duplicate" ? 0 : 1;
   return null;
 }
 
