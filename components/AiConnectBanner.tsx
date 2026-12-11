@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
-import { ArrowRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowRight, Check, Copy } from "lucide-react";
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
+import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 
 const STACK = 3;
 
@@ -52,28 +53,101 @@ function Mark({ mark }: { mark: AiMark }) {
   );
 }
 
+async function copyText(text: string) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to the legacy path
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export function AiConnectBanner({ className }: { className?: string }) {
   const picked = useSyncExternalStore(subscribe, pickOnClient, pickOnServer);
   const slots = picked ?? Array.from({ length: STACK }, () => null);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  const onCopy = useCallback(async () => {
+    const ok = await copyText(MCP_CONNECT_PROMPT);
+    if (!ok) return;
+    navigator.vibrate?.(30);
+    setCopied(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 2000);
+  }, []);
 
   return (
-    <Link
-      href="/mcp"
-      className={`inline-flex w-fit max-w-full items-center gap-2.5 rounded-full bg-[#165B44] py-1.5 pl-1.5 pr-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#165B44] sm:text-base dark:bg-[#1F7A58] dark:focus-visible:outline-[#8FD4B4]${className ? ` ${className}` : ""}`}
+    <div
+      className={`flex w-full flex-col gap-2 rounded-2xl bg-[#165B44] p-2 text-white sm:w-fit sm:min-w-[22rem] sm:max-w-md dark:bg-[#1F7A58]${className ? ` ${className}` : ""}`}
     >
-      <span className="flex items-center">
-        {slots.map((mark, index) => (
-          <span
-            key={mark?.name ?? `slot-${index}`}
-            className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#165B44] first:ml-0 dark:ring-[#1F7A58]"
-            style={{ zIndex: STACK - index }}
-          >
-            {mark ? <Mark mark={mark} /> : null}
-          </span>
-        ))}
-      </span>
-      Collega la tua AI
-      <ArrowRight aria-hidden className="cer-arrow-nudge h-4 w-4 shrink-0" strokeWidth={2} />
-    </Link>
+      <Link
+        href="/mcp"
+        className="flex items-center gap-2.5 rounded-xl py-0.5 pl-0.5 pr-2 text-sm font-semibold transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-base"
+      >
+        <span className="flex items-center">
+          {slots.map((mark, index) => (
+            <span
+              key={mark?.name ?? `slot-${index}`}
+              className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#165B44] first:ml-0 dark:ring-[#1F7A58]"
+              style={{ zIndex: STACK - index }}
+            >
+              {mark ? <Mark mark={mark} /> : null}
+            </span>
+          ))}
+        </span>
+        Collega la tua AI
+        <ArrowRight aria-hidden className="cer-arrow-nudge ml-auto h-4 w-4 shrink-0" strokeWidth={2} />
+      </Link>
+
+      <button
+        type="button"
+        onClick={onCopy}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98] motion-reduce:transition-none ${
+          copied
+            ? "bg-[#D6F3E4] text-[#0E3D2D]"
+            : "bg-white text-[#165B44] hover:bg-neutral-100"
+        }`}
+      >
+        <span
+          key={copied ? "done" : "idle"}
+          aria-hidden
+          className={`flex shrink-0 ${copied ? "kwb-copy-pop" : ""}`}
+        >
+          {copied ? (
+            <Check className="h-4 w-4" strokeWidth={2.5} />
+          ) : (
+            <Copy className="h-4 w-4" strokeWidth={2} />
+          )}
+        </span>
+        <span aria-live="polite" className="text-left">
+          {copied ? "Copiato!" : "Copia le istruzioni e incollale al tuo agente AI"}
+        </span>
+      </button>
+
+      <p className="sr-only">{MCP_CONNECT_PROMPT}</p>
+    </div>
   );
 }

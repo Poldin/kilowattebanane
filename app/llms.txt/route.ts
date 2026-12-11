@@ -22,6 +22,7 @@ Nota: non è il prezzo in bolletta. Serve a sapere quando consumare se il contra
 - [Home](${base}/): grafico interattivo e iscrizione alla mail quotidiana
 - [Assistenti AI](${base}/mcp): come collegare il server MCP
 - MCP Streamable HTTP: ${mcp}
+- Scheda del server MCP (JSON): ${directSiteUrl()}/.well-known/mcp.json
 - [Confronta offerte](${base}/offer-compare): stima di spesa annua luce per CAP, su open data Portale Offerte e futures CME Italian Power Baseload (GME)
 - [Studia il mercato](${base}/learn): capitoli corti sul mercato elettrico
 - [Campagne in corso](${base}/campagne): finanziamento di impianti fotovoltaici, con classifica di visibilità per chi mette di più
