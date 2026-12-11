@@ -12,7 +12,7 @@ import {
 export const DAY_AHEAD_UNIT = "c€/kWh" as const;
 
 export const DAY_AHEAD_UNIT_NOTE =
-  "Wholesale day-ahead electricity in euro cent per kilowatt-hour (c€/kWh). Stored as EUR/MWh; 1 c€/kWh = 10 EUR/MWh. Not the retail bill, not gas, not PUN and not PSV.";
+  "Wholesale day-ahead electricity in euro cent per kilowatt-hour (c€/kWh). Stored as EUR/MWh; 1 c€/kWh = 10 EUR/MWh. Zonal wholesale prices (the market the PUN Index GME is built on, but not the PUN itself, which is a consumption-weighted national average). Not the retail bill, not gas and not PSV.";
 
 export const DAY_AHEAD_SOURCE =
   "ENTSO-E Transparency Platform document A44, Energy-Charts ingest fallback";

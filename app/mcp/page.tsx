@@ -44,7 +44,7 @@ export default function McpPage() {
             <p>
               I prezzi sono l&apos;ingrosso elettrico in c€/kWh (1 c€/kWh = 10 €/MWh), per zona
               e per il tipo di contratto della home: fasce, bioraria, monoraria o dinamica. Non
-              sono la bolletta, il gas, il PUN o il PSV. Se un giorno non c&apos;è, l&apos;assistente
+              sono la bolletta, il gas o il PSV, e non sono il PUN (la media nazionale ponderata sui consumi): sono i prezzi zonali su cui si basa. Se un giorno non c&apos;è, l&apos;assistente
               non deve inventarlo.
             </p>
             <p>
