@@ -60,10 +60,10 @@ function padCode(value: string | null | undefined) {
 export function fasciaBucket(raw: string | null | undefined) {
   const code = padCode(raw).toUpperCase();
   if (!code || code === "00" || code === "04" || code === "F0" || code === "MF0") return "f0";
-  if (code === "01" || code === "F1" || code === "91") return "f1";
+  if (code === "01" || code === "F1") return "f1";
   if (code === "02" || code === "F2") return "f2";
   if (code === "03" || code === "F3") return "f3";
-  if (code === "92" || code === "93" || code === "F23" || code === "BF23") return "f23";
+  if (code === "91" || code === "92" || code === "93" || code === "F23" || code === "BF23") return "f23";
   return "f0";
 }
 
