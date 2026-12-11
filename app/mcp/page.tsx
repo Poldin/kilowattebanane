@@ -9,7 +9,7 @@ const endpoint = `${directSiteUrl()}/api/mcp`;
 export const metadata: Metadata = {
   title: "Assistenti AI",
   description:
-    "Collega Claude, ChatGPT o un altro client MCP ai prezzi day-ahead di kilowatt e banane.",
+    "Collega Claude, ChatGPT o un altro client MCP a kilowatt e banane: prezzi day-ahead, offerte luce più convenienti per CAP e avvisi quando esce un'offerta migliore.",
   alternates: { canonical: `${publicSiteUrl()}/mcp` },
 };
 
@@ -32,7 +32,8 @@ export default function McpPage() {
           <div className="mt-6 space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
             <p>
               Un assistente può leggere gli stessi prezzi day-ahead della home, trovare le offerte
-              luce più convenienti per un CAP e iscrivere una persona alla mail quotidiana. Il protocollo è MCP su HTTP, revisione 2026-07-28.
+              luce più convenienti per un CAP, impostare un avviso quando ne esce una migliore e iscrivere
+              una persona alla mail quotidiana. Il protocollo è MCP su HTTP, revisione 2026-07-28.
               Lo stesso indirizzo risponde anche ai client stateless del 2025.
             </p>
             <p>Endpoint, senza chiave per la lettura:</p>
