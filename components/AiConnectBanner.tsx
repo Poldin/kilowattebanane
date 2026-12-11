@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ArrowRight, Check, Copy } from "lucide-react";
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
 import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
@@ -47,7 +53,12 @@ function Mark({ mark }: { mark: AiMark }) {
     );
   }
   return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" role="img" aria-label={mark.name}>
+    <svg
+      viewBox="0 0 24 24"
+      className="h-[18px] w-[18px]"
+      role="img"
+      aria-label={mark.name}
+    >
       <path fill={mark.hex} d={mark.path} />
     </svg>
   );
@@ -78,7 +89,14 @@ async function copyText(text: string) {
   }
 }
 
-export function AiConnectBanner({ className }: { className?: string }) {
+export function AiConnectBanner({
+  className,
+  linkToMcp = true,
+}: {
+  className?: string;
+  /** Set false on /mcp itself: row 1 is then a plain, non-interactive heading row. */
+  linkToMcp?: boolean;
+}) {
   const picked = useSyncExternalStore(subscribe, pickOnClient, pickOnServer);
   const slots = picked ?? Array.from({ length: STACK }, () => null);
   const [copied, setCopied] = useState(false);
@@ -99,28 +117,44 @@ export function AiConnectBanner({ className }: { className?: string }) {
     timer.current = setTimeout(() => setCopied(false), 2000);
   }, []);
 
+  const row1 = (
+    <>
+      <span className="flex items-center">
+        {slots.map((mark, index) => (
+          <span
+            key={mark?.name ?? `slot-${index}`}
+            className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#165B44] first:ml-0 dark:ring-[#1F7A58]"
+            style={{ zIndex: STACK - index }}
+          >
+            {mark ? <Mark mark={mark} /> : null}
+          </span>
+        ))}
+      </span>
+      Collega la tua AI
+    </>
+  );
+
   return (
     <div
       className={`flex w-full flex-col gap-2 rounded-2xl bg-[#165B44] p-2 text-white sm:w-fit sm:min-w-[22rem] sm:max-w-md dark:bg-[#1F7A58]${className ? ` ${className}` : ""}`}
     >
-      <Link
-        href="/mcp"
-        className="flex items-center gap-2.5 rounded-xl py-0.5 pl-0.5 pr-2 text-sm font-semibold transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-base"
-      >
-        <span className="flex items-center">
-          {slots.map((mark, index) => (
-            <span
-              key={mark?.name ?? `slot-${index}`}
-              className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#165B44] first:ml-0 dark:ring-[#1F7A58]"
-              style={{ zIndex: STACK - index }}
-            >
-              {mark ? <Mark mark={mark} /> : null}
-            </span>
-          ))}
-        </span>
-        Collega la tua AI
-        <ArrowRight aria-hidden className="cer-arrow-nudge ml-auto h-4 w-4 shrink-0" strokeWidth={2} />
-      </Link>
+      {linkToMcp ? (
+        <Link
+          href="/mcp"
+          className="flex items-center gap-2.5 rounded-xl py-0.5 pl-0.5 pr-2 text-sm font-semibold transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-base"
+        >
+          {row1}
+          <ArrowRight
+            aria-hidden
+            className="cer-arrow-nudge ml-auto h-4 w-4 shrink-0"
+            strokeWidth={2}
+          />
+        </Link>
+      ) : (
+        <div className="flex items-center gap-2.5 py-0.5 pl-0.5 pr-2 text-sm font-semibold sm:text-base">
+          {row1}
+        </div>
+      )}
 
       <button
         type="button"
@@ -143,7 +177,9 @@ export function AiConnectBanner({ className }: { className?: string }) {
           )}
         </span>
         <span aria-live="polite" className="text-left">
-          {copied ? "Copiato!" : "Copia le istruzioni e incollale al tuo agente AI"}
+          {copied
+            ? "Copiato!"
+            : "Copia le istruzioni e incollale al tuo agente AI"}
         </span>
       </button>
 
