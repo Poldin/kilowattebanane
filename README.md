@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kilowatt e Banane (KWB)
 
-## Getting Started
+> Strumenti gratuiti per capire e risparmiare sulla bolletta della luce in Italia, anche tramite assistenti AI.
 
-First, run the development server:
+**Kilowatt e Banane** is a free Italian electricity toolkit at [www.kilowattebanane.it](https://www.kilowattebanane.it): day-ahead wholesale prices by bidding zone, the Italian generation mix, household electricity offer comparison, and a daily price email. It also runs a **remote MCP server**, so AI agents (Claude, ChatGPT and other MCP clients) can use the same data and tools directly.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- Website: https://www.kilowattebanane.it
+- MCP docs: https://www.kilowattebanane.it/mcp
+- MCP endpoint: https://www.kilowattebanane.it/api/mcp
+- `llms.txt`: https://www.kilowattebanane.it/llms.txt
+
+## MCP server
+
+| | |
+| --- | --- |
+| Endpoint | `https://www.kilowattebanane.it/api/mcp` |
+| Transport | Streamable HTTP |
+| Authentication | None, no API key |
+| Official MCP Registry | `it.kilowattebanane/kilowattebanane` |
+| Server card | https://www.kilowattebanane.it/.well-known/mcp/server-card.json |
+| Glama | [Kilowatt e Banane on Glama](https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane) |
+
+[![Glama MCP server score](https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane/badges/score.svg)](https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane)
+
+A `GET` on the endpoint returns `405`; MCP clients talk to it with `POST`.
+
+### Configuration
+
+Generic configuration for clients that accept this format (it is not universal):
+
+```json
+{
+  "mcpServers": {
+    "kilowattebanane": {
+      "type": "http",
+      "url": "https://www.kilowattebanane.it/api/mcp"
+    }
+  }
+}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Claude Code:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+claude mcp add --transport http kilowattebanane https://www.kilowattebanane.it/api/mcp
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+In Claude, you can also add a custom connector with the endpoint URL and choose access without login. In ChatGPT, add a custom MCP server with the same URL and leave authentication empty. See the [MCP docs page](https://www.kilowattebanane.it/mcp) and the official guides for [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) and [ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
-## Learn More
+### Tools
 
-To learn more about Next.js, take a look at the following resources:
+| Tool | What it does |
+| --- | --- |
+| `get_day_ahead_prices` | Hourly day-ahead wholesale prices and tariff bands (c€/kWh) for one day, by Italian bidding zone or region and bill tariff (fasce, bioraria, monoraria, dinamica). |
+| `get_day_ahead_history` | Recent daily day-ahead wholesale prices for one zone (default 30 days, up to 366). |
+| `get_italy_generation_mix` | Italian electricity generation mix for one day: source shares, renewable/fossil shares, cleanest hour. |
+| `get_italy_generation_period` | Italian generation mix aggregated over a period (default 30 days, up to 366). |
+| `get_consumption_windows` | When to run household appliances in a bidding zone, using the homepage's tariff advice and appliance windows. |
+| `find_best_electricity_offers` | Cheapest Italian household electricity offers (free market and PLACET), ranked by estimated annual bill including VAT, with cost breakdown and savings. |
+| `subscribe_offer_alerts` | Create an alert for better household electricity offers or for a PUN threshold; optional email or signed webhook delivery. |
+| `verify_offer_alert_email` | Confirm an alert's email delivery with the 6-digit code sent to the address. |
+| `list_offer_alerts` | List the alerts linked to a token, and optionally renew them. |
+| `check_offer_alerts` | Pull new matches for a token's alerts. |
+| `unsubscribe_offer_alerts` | Delete alerts linked to a token. |
+| `request_daily_price_email` | Send a 6-digit code to an email address for the daily wholesale price email (does not subscribe). |
+| `verify_daily_price_email` | Subscribe the address to the daily price email only after the person provides the code. |
+| `send_feedback` | Let an agent report wrong data, calculation issues, confusing output, missing features or bugs to the team. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Wholesale prices are in c€/kWh (1 c€/kWh = 10 EUR/MWh) and are not the retail bill. Offer comparisons and alerts are estimates for households, not advice. Missing days are never estimated.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Data sources
 
-## Deploy on Vercel
+- Day-ahead prices: ENTSO-E Transparency Platform (document A44), with Energy-Charts as fallback.
+- Generation mix: Energy-Charts (Italy-wide).
+- Household electricity offers and alerts: Portale Offerte open data (ARERA / Acquirente Unico), refreshed nightly.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Website
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Home](https://www.kilowattebanane.it/): interactive day-ahead price chart and signup for the daily price email.
+- [Compare offers](https://www.kilowattebanane.it/offer-compare): estimated annual electricity cost by postcode (CAP).
+- [Learn](https://www.kilowattebanane.it/learn): short chapters about the Italian electricity market.
+- [Energy communities](https://www.kilowattebanane.it/comunita-energetiche): renewable energy communities (CER).
+- [AI assistants](https://www.kilowattebanane.it/mcp): how to connect the MCP server.
+
+## Development
+
+Built with [Next.js](https://nextjs.org) (App Router), React and TypeScript, deployed on Vercel.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open http://localhost:3000. The MCP endpoint is available locally at http://localhost:3000/api/mcp.
+
+```bash
+npm run build   # production build
+npm run lint    # ESLint
+npx tsc --noEmit
+```
+
+Configuration is provided through environment variables (no values are committed to the repository).
