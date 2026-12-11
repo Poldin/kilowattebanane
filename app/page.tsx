@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { OfferteModule } from "@/components/offerte/OfferteModule";
 import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { CerSignupProvider } from "@/components/cer/CerSignupProvider";
@@ -12,6 +13,12 @@ import type { ZoneAvgSeries } from "@/lib/zone-home-types";
 import { loadItalyMix, loadItalyMixDays } from "@/lib/generation/load";
 import type { MixDayPoint } from "@/lib/generation/types";
 import {
+  LLMS_TXT_URL,
+  MCP_DOCS_URL,
+  MCP_ENDPOINT_URL,
+  MCP_SITE_URL,
+} from "@/lib/mcp/connect-prompt";
+import {
   DEFAULT_REGION,
   dateFromParam,
   regionFromParam,
@@ -19,6 +26,38 @@ import {
 } from "@/lib/market-zones";
 
 export const revalidate = 7200;
+
+export const metadata: Metadata = {
+  alternates: {
+    types: { "text/plain": [{ url: "/llms.txt", title: "llms.txt" }] },
+  },
+};
+
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${MCP_SITE_URL}/#website`,
+      url: `${MCP_SITE_URL}/`,
+      name: "Kilowatt e Banane",
+      inLanguage: "it-IT",
+      description:
+        "Informazioni e strumenti per risparmiare sulla bolletta. Gratis.",
+    },
+    {
+      "@type": "WebAPI",
+      "@id": `${MCP_SITE_URL}/#mcp`,
+      name: "Kilowatt e Banane MCP",
+      description:
+        "Server MCP (Streamable HTTP, nessuna chiave) con i prezzi dell'energia all'ingrosso in Italia, le offerte luce più convenienti per un CAP e gli avvisi quando ne esce una migliore.",
+      url: MCP_ENDPOINT_URL,
+      documentation: MCP_DOCS_URL,
+      isPartOf: { "@id": `${MCP_SITE_URL}/#website` },
+      subjectOf: { "@type": "DigitalDocument", name: "llms.txt", url: LLMS_TXT_URL },
+    },
+  ],
+};
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const params = await searchParams;
@@ -45,6 +84,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <SignupProvider>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD).replace(/</g, "\\u003c") }}
+      />
       <CerSignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
         <Header />
