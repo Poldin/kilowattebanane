@@ -42,6 +42,10 @@ function n(value: number | string | null | undefined) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function positive(value: number | null) {
+  return value != null && value > 0 ? value : null;
+}
+
 function perKwh(prezzo: number) {
   return prezzo > 2 ? prezzo / 1000 : prezzo;
 }
@@ -139,12 +143,16 @@ export function placetKernel(row: PlacetKernelInput): OfferKernel {
   const variabile = (row.tipo_offerta ?? "").includes("variabile");
   const fixed = n(variabile ? row.p_fix_v : row.p_fix_f) ?? 0;
   const alpha = n(row.alpha);
-  const mono = n(row.p_vol_mono);
-  const f1 = n(row.p_vol_f1);
-  const f2 = n(row.p_vol_f2);
-  const f3 = n(row.p_vol_f3);
-  const bf1 = n(row.p_vol_bf1);
-  const bf23 = n(row.p_vol_bf23);
+  // PLACET sheets sometimes publish 0 in the bands they do not use (e.g. F1/F23 = 0 next to real F1/F2/F3).
+  // A 0 is "not priced": it must fall through to the next band, never make the kWh free.
+  const mono = positive(n(row.p_vol_mono));
+  const f1 = positive(n(row.p_vol_f1));
+  const f2 = positive(n(row.p_vol_f2));
+  const f3 = positive(n(row.p_vol_f3));
+  const bf1 = positive(n(row.p_vol_bf1));
+  const bf23 = positive(n(row.p_vol_bf23));
+  // Two-band (F1 / F23) reading of a three-band price list: F23 is the F2/F3 price.
+  const f23FromBands = f2 != null && f3 != null ? (f2 + f3) / 2 : (f2 ?? f3);
 
   return {
     source: "placet",
@@ -167,7 +175,7 @@ export function placetKernel(row: PlacetKernelInput): OfferKernel {
     energyFissoF1: variabile ? null : (bf1 ?? f1),
     energyFissoF2: variabile ? null : f2,
     energyFissoF3: variabile ? null : f3,
-    energyFissoF23: variabile ? null : bf23,
+    energyFissoF23: variabile ? null : (bf23 ?? f23FromBands),
     punCoeff: variabile ? 1 : 0,
     applyLambdaOnForward: true,
     scontoEurYear: 0,
@@ -196,6 +204,9 @@ export function mlKernel(row: MlKernelInput): OfferKernel {
   let eurKwYear = 0;
   const energy = emptyBands();
   const green = emptyBands();
+  // Fixed offers: every EUR/kWh corrispettivo is a separate component. Rows with the same name in the same
+  // band are repeats of one component (averaged); components with different names add up.
+  const fixedParts = new Map<string, { bucket: keyof ReturnType<typeof emptyBands>; values: number[] }>();
 
   for (const component of row.components) {
     const prezzo = n(component.prezzo);
@@ -216,6 +227,18 @@ export function mlKernel(row: MlKernelInput): OfferKernel {
     if (unit !== "03") continue;
     const bucket = fasciaBucket(component.fascia);
     const value = perKwh(prezzo);
+    if (!variabile) {
+      // The Portale files the fixed energy price under macroarea 04, 06 or, for many sellers, 02
+      // (alone, or next to small 02/04/06 adders such as sbilanciamento, capacity or green).
+      const macro = padCode(component.macroarea);
+      if (macro === "02" || macro === "04" || macro === "06" || isGreenName(component.nome)) {
+        const key = [bucket, macro, (component.nome ?? "").trim().toLowerCase()].join("|");
+        const part = fixedParts.get(key) ?? { bucket, values: [] };
+        part.values.push(value);
+        fixedParts.set(key, part);
+      }
+      continue;
+    }
     if (isGreenName(component.nome) || component.macroarea === "06") {
       green[bucket].push(value);
       continue;
@@ -230,6 +253,16 @@ export function mlKernel(row: MlKernelInput): OfferKernel {
   const greens = bandMeans(green);
   const add = (a: number | null, b: number | null) =>
     a == null && b == null ? null : (a ?? 0) + (b ?? 0);
+  const fixedEnergy: Record<keyof ReturnType<typeof emptyBands>, number | null> = {
+    f0: null,
+    f1: null,
+    f2: null,
+    f3: null,
+    f23: null,
+  };
+  for (const part of fixedParts.values()) {
+    fixedEnergy[part.bucket] = add(fixedEnergy[part.bucket], mean(part.values));
+  }
 
   let disp = 0;
   for (const rowDisp of row.dispacciamento) {
@@ -258,11 +291,11 @@ export function mlKernel(row: MlKernelInput): OfferKernel {
     spreadF2: variabile ? spreads.f2 : null,
     spreadF3: variabile ? spreads.f3 : null,
     spreadF23: variabile ? spreads.f23 : null,
-    energyFissoF0: variabile ? add(greens.f0, null) : add(spreads.f0, greens.f0),
-    energyFissoF1: variabile ? add(greens.f1, null) : add(spreads.f1, greens.f1),
-    energyFissoF2: variabile ? add(greens.f2, null) : add(spreads.f2, greens.f2),
-    energyFissoF3: variabile ? add(greens.f3, null) : add(spreads.f3, greens.f3),
-    energyFissoF23: variabile ? add(greens.f23, null) : add(spreads.f23, greens.f23),
+    energyFissoF0: variabile ? greens.f0 : fixedEnergy.f0,
+    energyFissoF1: variabile ? greens.f1 : fixedEnergy.f1,
+    energyFissoF2: variabile ? greens.f2 : fixedEnergy.f2,
+    energyFissoF3: variabile ? greens.f3 : fixedEnergy.f3,
+    energyFissoF23: variabile ? greens.f23 : fixedEnergy.f23,
     punCoeff: variabile && punIndexed ? coeff : 0,
     applyLambdaOnForward: variabile && punIndexed,
     scontoEurYear: sconti.eurYear,
