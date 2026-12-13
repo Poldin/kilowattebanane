@@ -139,6 +139,17 @@ const UNITA_SCONTO: Record<string, string> = {
   "06": "%",
 };
 
+/** ARERA code tables, for outputs that show the raw code with its label (get_offer_details). */
+export const PORTAL_CODE_LABELS: Record<string, Record<string, string>> = {
+  attivazione: ATTIVAZIONE,
+  pagamento: PAGAMENTO,
+  tipologia_contratto: TIPOLOGIA_CONTRATTO,
+  residente: RESIDENTE,
+  onnicomprensiva: ONNICOMPRENSIVA,
+  indice_prezzo: INDICE_PREZZO,
+  unita_sconto: UNITA_SCONTO,
+};
+
 export type MlDettaglioRow = {
   descrizione: string | null;
   garanzie: string | null;

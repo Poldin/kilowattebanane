@@ -138,6 +138,12 @@ export default function McpPage() {
               all&apos;offerta attuale. Fonte: Portale Offerte.
             </li>
             <li>
+              <span className="font-mono text-sm text-foreground">get_offer_details</span>
+              {" — "}scheda completa di un&apos;offerta dal codice: tutti i dati ufficiali del Portale
+              Offerte (descrizione, condizioni, penali, componenti di prezzo, sconti con testo originale)
+              separati dai nostri calcoli, ciascuno con la sua provenienza.
+            </li>
+            <li>
               <span className="font-mono text-sm text-foreground">subscribe_offer_alerts</span>
               {" — "}avviso quando esce un&apos;offerta migliore della tua (default: −10% e più
               economica in tutti i 9 scenari di consumo e PUN), un&apos;offerta che rispetta le tue

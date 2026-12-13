@@ -1051,6 +1051,8 @@ function formatScontiMap(rows: MlScontoRow[], profile: { consumoKwh: number; pot
       condizioni: valutato?.condizioni,
       requires: valutato?.requires,
       stayMonths: valutato?.stayMonths ?? null,
+      nota: valutato?.nota ?? null,
+      condizioneTesto: row.descrizione_condizione?.replace(/\s+/g, " ").trim() || null,
     });
     byOffer.set(row.offer_id, list);
   }

@@ -1,4 +1,5 @@
 import { supplierFlags } from "@/lib/suppliers/lookup";
+import { offerteReadClient } from "@/lib/offerte/db";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
@@ -140,35 +141,48 @@ const energyPriceSchema = z.object({
 });
 
 const offerSchema = z.object({
-  rank: z.number().int(),
-  market: z.enum(["free", "placet"]),
-  offer_code: z.string(),
-  name: z.string(),
-  seller: z.string(),
-  price_type: z.enum(["fixed", "variable"]),
-  band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica"]).nullable(),
-  duration_months: z.number().nullable(),
-  valid_from: z.string(),
-  valid_to: z.string(),
-  annual_eur: money,
-  monthly_eur: money,
-  breakdown: breakdownSchema,
-  energy_price: energyPriceSchema,
-  green_energy: z.boolean(),
-  resident_eligibility: z.enum(["residente", "non residente", "entrambe"]).nullable(),
+  rank: z.number().int().describe("calcolato: position by annual_eur, 1 = cheapest for this profile."),
+  market: z.enum(["free", "placet"]).describe("portale: free = mercato libero; placet = PLACET offer (standard ARERA conditions)."),
+  offer_code: z.string().describe("portale: Portale Offerte offer code. Pass it to get_offer_details to study the full offer."),
+  name: z.string().describe("portale: offer name."),
+  seller: z.string().describe("portale: seller (site domain for free-market offers, company name for PLACET)."),
+  price_type: z.enum(["fixed", "variable"]).describe("portale: fixed = prezzo fisso; variable = indexed (PUN)."),
+  band_structure: z
+    .enum(["monoraria", "bioraria", "fasce", "dinamica"])
+    .nullable()
+    .describe("calcolato from portale price components: single price, F1/F23, F1/F2/F3 or hourly."),
+  duration_months: z.number().nullable().describe("portale: months the economic conditions hold (durata); PLACET = 12; null = not stated."),
+  valid_from: z.string().describe("portale: first day the offer can be signed (ISO)."),
+  valid_to: z.string().describe("portale: last day the offer can be signed (ISO)."),
+  annual_eur: money.describe("calcolato: estimated bill for the first 12 months, EUR incl. VAT (= breakdown.total_eur)."),
+  monthly_eur: money.describe("calcolato: annual_eur / 12."),
+  breakdown: breakdownSchema.describe("calcolato: cost structure in EUR/yr whose parts add up to annual_eur."),
+  energy_price: energyPriceSchema.describe("portale prices, plus calcolato average."),
+  green_energy: z.boolean().describe("calcolato: true if the offer has a priced green-energy component or a green name."),
+  resident_eligibility: z
+    .enum(["residente", "non residente", "entrambe"])
+    .nullable()
+    .describe("portale (domestico_residente) with a name-based fallback: who can sign it."),
+  highlights: z
+    .array(z.string())
+    .describe("normalizzato: up to 3 short Italian salient points taken from the official texts (descrizione, garanzie, condizioni), written once per new or changed text. Empty = not generated yet or nothing salient. For everything official, call get_offer_details."),
+  withdrawal_fee: z
+    .string()
+    .nullable()
+    .describe("portale: official text of the early-withdrawal fee condition (oneri di recesso anticipato), if the offer has one; null = none published."),
   discounts_counted: z.array(
     z.object({
-      name: z.string(),
-      value: z.string().nullable(),
-      first_year_eur: z.number().nullable(),
-      conditions: z.array(z.string()),
-      estimate: z.boolean(),
+      name: z.string().describe("portale: discount name."),
+      value: z.string().nullable().describe("portale: value as published, with unit."),
+      first_year_eur: z.number().nullable().describe("calcolato: EUR excl. VAT the discount is worth in the first 12 months at this profile."),
+      conditions: z.array(z.string()).describe("normalizzato: legacy condition tags."),
+      estimate: z.boolean().describe("true = not normalized yet: amount read by text rules (stimato)."),
       requires: z
         .array(z.string())
         .describe(
           "Conditions the customer must meet for this discount: direct_debit, paperless_bill, stay_months, regular_payment, clawback_on_exit, other; new_customers_only = eligibility.",
         ),
-      stay_months: z.number().nullable(),
+      stay_months: z.number().nullable().describe("normalizzato: months the customer must stay for the discount, if any."),
       conditional: z.boolean().describe("true = the discount depends on a condition the customer must meet."),
       condition_text: z
         .string()
@@ -176,8 +190,20 @@ const offerSchema = z.object({
         .describe("Plain-Italian sentence to relay to the user verbatim, e.g. '30 € solo con addebito diretto (SDD/domiciliazione)'."),
     }),
   ),
-  discounts_excluded: z.array(z.object({ name: z.string(), value: z.string().nullable(), reason: z.string() })),
-  discounts_estimate: z.boolean(),
+  discounts_excluded: z
+    .array(
+      z.object({
+        name: z.string().describe("portale: discount name."),
+        value: z.string().nullable().describe("portale: value as published (may be a %)."),
+        reason: z.string().describe("normalizzato: why it is not in annual_eur (e.g. percentage, dual fuel, members, after the first year)."),
+        condition_text: z
+          .string()
+          .nullable()
+          .describe("Short Italian text with value and condition (our note or the official condition text). Mention it to the user as an extra conditional benefit, not as savings."),
+      }),
+    )
+    .describe("normalizzato: discounts NOT counted in annual_eur, each with its condition."),
+  discounts_estimate: z.boolean().describe("true = at least one counted discount is not normalized yet (stimato)."),
   conditional_discounts_eur: z
     .number()
     .describe("First-year EUR (incl. VAT) of counted discounts that depend on a condition the customer must meet."),
@@ -188,20 +214,22 @@ const offerSchema = z.object({
     .string()
     .nullable()
     .describe("Short Italian sentence listing the conditional discounts and the price without them; null if none."),
-  savings_vs_best_placet_eur: money.nullable(),
-  savings_vs_best_placet_pct: z.number().nullable(),
-  savings_vs_current_eur: money.nullable(),
-  savings_vs_current_pct: z.number().nullable(),
+  savings_vs_best_placet_eur: money.nullable().describe("calcolato: best PLACET annual_eur minus this annual_eur, EUR/yr (positive = cheaper)."),
+  savings_vs_best_placet_pct: z.number().nullable().describe("calcolato: savings_vs_best_placet_eur as % of the best PLACET."),
+  savings_vs_current_eur: money.nullable().describe("calcolato: current offer annual_eur minus this, EUR/yr; null without current_offer_code."),
+  savings_vs_current_pct: z.number().nullable().describe("calcolato: savings_vs_current_eur as % of the current offer."),
   supplier_flag: z
     .object({ piva: z.string(), notes: z.array(z.string()), details_tool: z.literal("lookup_supplier") })
     .nullable()
     .describe("Only when relevant: the seller is not in the latest MASE list, or was sanctioned by AGCM/ARERA in the last 24 months. Call lookup_supplier with piva for details."),
-  links: z.object({
-    seller_offer_url: z.string().nullable(),
-    seller_site_url: z.string().nullable(),
-    portale_offerte_compare_url: z.string(),
-    kwb_compare_url: z.string(),
-  }),
+  links: z
+    .object({
+      seller_offer_url: z.string().nullable().describe("portale: seller's page for this offer."),
+      seller_site_url: z.string().nullable().describe("portale: seller's website."),
+      portale_offerte_compare_url: z.string().describe("Official comparison site."),
+      kwb_compare_url: z.string().describe("Our comparison page for this CAP."),
+    })
+    .describe("Links."),
 });
 
 export const bestOffersOutput = z.object({
@@ -357,6 +385,27 @@ async function attachSupplierFlags(offers: OfferOutput[], pivas: Map<OfferOutput
   }
 }
 
+/** Adds highlights (kwb_offer_highlights via kwb_offer_highlights_v); never fails the offer search. */
+async function attachHighlights(offers: OfferOutput[]) {
+  const codes = offers.filter((offer) => offer.market === "free").map((offer) => offer.offer_code);
+  if (codes.length === 0) return;
+  try {
+    const { data, error } = await offerteReadClient()
+      .from("kwb_offer_highlights_v")
+      .select("cod_offerta, highlights")
+      .in("cod_offerta", codes)
+      .not("highlights", "is", null);
+    if (error) throw new Error(error.message);
+    const byCode = new Map<string, string[]>();
+    for (const row of (data ?? []) as { cod_offerta: string; highlights: string[] | null }[]) {
+      if (row.highlights?.length) byCode.set(row.cod_offerta, row.highlights);
+    }
+    for (const offer of offers) offer.highlights = byCode.get(offer.offer_code) ?? [];
+  } catch (error) {
+    console.error("mcp highlights", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 function round2(value: number) {
   return Math.round(value * 100) / 100;
 }
@@ -465,12 +514,30 @@ export function discountsOf(sconti: OfferteSconto[], annualEur?: number) {
       name: sconto.nome,
       value: sconto.valore,
       reason: sconto.motivo ?? "non conteggiato",
+      condition_text: excludedConditionText(sconto.valore, sconto.nota ?? null, sconto.condizioneTesto ?? null, sconto.descrizione),
     })),
     discounts_estimate: counted.some((sconto) => sconto.stima !== false),
     conditional_discounts_eur: conditionalGross,
     annual_eur_without_conditional_discounts: round2((annualEur ?? 0) + conditionalGross),
     discount_conditions_summary: summary,
   };
+}
+
+/**
+ * Short Italian sentence for a discount NOT counted in the price (percentage, dual fuel, members, other services,
+ * after the first year...): value + the condition, from our normalization note or the official condition text.
+ */
+export function excludedConditionText(
+  valore: string | null,
+  nota: string | null,
+  condizione: string | null,
+  descrizione: string | null,
+) {
+  const source = nota || condizione || descrizione;
+  if (!source && !valore) return null;
+  const clean = (source ?? "").replace(/\s+/g, " ").trim();
+  const short = clean.length > 160 ? clean.slice(0, 157).replace(/\s+\S*$/, "") + "…" : clean;
+  return [valore ? "Valore " + valore : null, short || null].filter(Boolean).join(": ");
 }
 
 function eurIt(value: number) {
@@ -523,7 +590,7 @@ export function breakdownOf(b: OfferteBillBreakdown | null | undefined, annual: 
 
 const BAND_LABEL: Record<string, string> = { f0: "F0", f1: "F1", f2: "F2", f3: "F3", f23: "F23" };
 
-function energyPriceOf(hit: OfferteSearchHit, commodityEur: number, annualKwh: number) {
+export function energyPriceOf(hit: OfferteSearchHit, commodityEur: number, annualKwh: number) {
   const prezzi = hit.prezzi;
   const bands: Record<string, { fixed_eur_kwh: number | null; spread_eur_kwh: number | null }> = {};
   for (const [band, price] of Object.entries(prezzi?.bande ?? {})) {
@@ -900,6 +967,8 @@ export async function readBestElectricityOffers(
       energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
       green_energy: hit.verde === true,
       resident_eligibility: hit.residenza ?? null,
+      highlights: [],
+      withdrawal_fee: hit.dettaglio.onereRecesso ?? null,
       ...discountsOf(hit.dettaglio.sconti ?? [], annual),
       savings_vs_best_placet_eur: vsPlacet,
       savings_vs_best_placet_pct: reference && vsPlacet != null ? pct(vsPlacet, reference.annual_eur) : null,
@@ -917,7 +986,7 @@ export async function readBestElectricityOffers(
     if (hit.piva) offerPivas.set(offers[offers.length - 1], hit.piva);
   }
 
-  await attachSupplierFlags(offers, offerPivas);
+  await Promise.all([attachSupplierFlags(offers, offerPivas), attachHighlights(offers)]);
 
   const pun = main.punEurKwh;
   const assumptions = [
@@ -1093,7 +1162,8 @@ export function bestOffersText(output: BestOffersOutput) {
           ? `, ${offer.savings_vs_best_placet_eur.toFixed(0)} €/yr less than best PLACET`
           : "";
     const flag = offer.supplier_flag ? ` Supplier note: ${offer.supplier_flag.notes.join("; ")} (details: lookup_supplier piva ${offer.supplier_flag.piva}).` : "";
-    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}${flag}`;
+    const extra = `${offer.highlights.length ? ` Highlights: ${offer.highlights.join(" · ")}.` : ""}${offer.withdrawal_fee ? ` Exit fee: ${offer.withdrawal_fee.slice(0, 160)}${offer.withdrawal_fee.length > 160 ? "…" : ""}` : ""}`;
+    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}${extra}${flag}`;
   });
   return [
     ...(output.estimate_warning ? [`WARNING: ${output.estimate_warning}`] : []),
