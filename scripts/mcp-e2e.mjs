@@ -87,7 +87,7 @@ async function main() {
   const names = tools.map((tool) => tool.name);
   assert(
     names.join(",") ===
-      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,subscribe_offer_alerts,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,request_daily_price_email,verify_daily_price_email,send_feedback",
+      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,get_offer_details,subscribe_offer_alerts,verify_offer_alert_email,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,lookup_supplier,request_daily_price_email,verify_daily_price_email,send_feedback",
     `tool order ${names.join(",")}`,
   );
   const isWrite = (tool) => /^(request_|verify_|send_feedback$)|_offer_alerts$/.test(tool.name);
@@ -102,7 +102,7 @@ async function main() {
       assert(tool.description?.includes("Energy-Charts"), `${tool.name} description`);
     } else if (tool.name === "find_best_electricity_offers" || tool.name === "subscribe_offer_alerts") {
       assert(tool.description?.includes("Portale Offerte"), `${tool.name} description`);
-    } else if (tool.name.endsWith("_offer_alerts") || tool.name === "send_feedback") {
+    } else if (tool.name.endsWith("_offer_alerts") || tool.name === "send_feedback" || tool.name === "get_offer_details" || tool.name === "lookup_supplier") {
       assert(tool.description?.length > 80, `${tool.name} description`);
     } else if (!tool.name.startsWith("verify")) {
       assert(tool.description?.includes("c€/kWh"), `${tool.name} description`);
@@ -441,8 +441,11 @@ async function offersChecks() {
   const noCap = await callOffers({ cap: "00000", annual_consumption_kwh: 2700 });
   assert(noCap.isError === true && noCap.structuredContent?.available === false, "unknown CAP should be isError");
 
-  const noKwh = await callOffers({ cap: "35121" });
-  assert(noKwh.isError === true, "missing consumption should be isError");
+  const noKwh = (await callOffers({ cap: "35121" })).structuredContent;
+  assert(noKwh?.available === true, "missing consumption should use the default");
+  assert(noKwh.consumption_source === "default_typical" && noKwh.profile.annual_kwh === 2700, "missing consumption default 2700 kWh");
+  assert(typeof noKwh.estimate_warning === "string" && noKwh.estimate_warning.length > 0, "default consumption should carry estimate_warning");
+  console.log("no kWh: default 2,700 kWh (default_typical)");
 
   const unknownArg = await callOffers({ ...args, email: "someone@example.com" });
   assert(unknownArg.isError === true, "unknown argument should be rejected");
@@ -452,7 +455,9 @@ async function offersChecks() {
   assert(warm.status === 401, `warm-up without credentials should be 401, got ${warm.status}`);
   console.log("warm-up route protected");
 
-  await alertsChecks(body);
+  // Alert checks create real alert rows (no email unless asked): opt-in only.
+  if (process.env.MCP_E2E_ALERTS === "1") await alertsChecks(body);
+  else console.log("alerts checks skipped (set MCP_E2E_ALERTS=1 to create and delete test alerts)");
   if (process.env.MCP_E2E_FEEDBACK === "1") await feedbackChecks();
 }
 
