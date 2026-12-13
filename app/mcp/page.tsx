@@ -141,7 +141,7 @@ export default function McpPage() {
               <span className="font-mono text-sm text-foreground">get_offer_details</span>
               {" — "}scheda completa di un&apos;offerta dal codice: tutti i dati ufficiali del Portale
               Offerte (descrizione, condizioni, penali, componenti di prezzo, sconti con testo originale)
-              separati dai nostri calcoli, ciascuno con la sua provenienza.
+              separati dai nostri calcoli. Ogni campo porta un tag di provenienza impostato dal server (testo_ufficiale, interpretazione_kwb, calcolo_kwb, stimato), così l&apos;assistente distingue il testo del venditore dalla nostra lettura.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">subscribe_offer_alerts</span>
