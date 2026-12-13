@@ -1,6 +1,7 @@
 import { supplierFlags } from "@/lib/suppliers/lookup";
 import { offerteReadClient } from "@/lib/offerte/db";
 import { SEARCH_FIELD_SOURCES } from "@/lib/mcp/provenance";
+import { offerExpiry } from "@/lib/mcp/offer-expiry";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
@@ -144,6 +145,18 @@ const offerSchema = z.object({
   duration_months: z.number().nullable().describe("portale: months the economic conditions hold (durata); PLACET = 12; null = not stated."),
   valid_from: z.string().describe("portale: first day the offer can be signed (ISO)."),
   valid_to: z.string().describe("portale: last day the offer can be signed (ISO)."),
+  subscribable_until: z
+    .string()
+    .nullable()
+    .describe("portale: last day the offer can be signed (valid_to, Europe/Rome date); null = the Portale Offerte publishes no end. It only limits when one can subscribe: whoever already signed keeps the contract conditions."),
+  days_left: z
+    .number()
+    .int()
+    .nullable()
+    .describe("calcolato: days from today (Europe/Rome) to subscribable_until; 0 = last day is today. Null when no end is published."),
+  expiring_soon: z
+    .boolean()
+    .describe("calcolato: true when days_left is 0-7. Many sellers republish the same offer every month, so this does not mean the offer will disappear."),
   annual_eur: money.describe("calcolato: estimated bill for the first 12 months, EUR incl. VAT (= breakdown.total_eur)."),
   monthly_eur: money.describe("calcolato: annual_eur / 12."),
   breakdown: breakdownSchema.describe("calcolato: cost structure in EUR/yr whose parts add up to annual_eur."),
@@ -730,6 +743,7 @@ export async function readBestElectricityOffers(
       duration_months: hit.durataMesi,
       valid_from: hit.validFrom,
       valid_to: hit.validTo,
+      ...offerExpiry(hit.validTo),
       annual_eur: annual,
       monthly_eur: round2(annual / 12),
       breakdown,

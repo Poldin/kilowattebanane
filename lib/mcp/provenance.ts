@@ -23,7 +23,8 @@ const S = "stimato" as const;
 /** One tag per group/field of find_best_electricity_offers; per item only where items differ. */
 export const SEARCH_FIELD_SOURCES = {
   "offers[]": {
-    "market, offer_code, name, seller, price_type, duration_months, valid_from, valid_to, withdrawal_fee, links": T,
+    "market, offer_code, name, seller, price_type, duration_months, valid_from, valid_to, subscribable_until, withdrawal_fee, links": T,
+    "days_left, expiring_soon": C,
     "rank, band_structure, green_energy, resident_eligibility": I,
     "annual_eur, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
     "energy_price.bands, energy_price.index, energy_price.index_coefficient": T,
@@ -50,6 +51,8 @@ export const SEARCH_FIELD_SOURCES = {
 export const DETAILS_FIELD_SOURCES = {
   official: T,
   "official.dispatching[]": { "code, label, nome, valore": T, explanation: I },
+  "subscription_window.subscribable_until": T,
+  "subscription_window.days_left, subscription_window.expiring_soon": C,
   "official.offer.first_seen_on, official.offer.last_seen_on": "calcolo_kwb (dates our nightly import first/last saw the offer)",
   "kwb.cost": { "*": C, "profile, defaults_used": S, "discounts_counted[], discounts_excluded[], discount_conditions_summary": I },
   "kwb.discounts_normalized[]": { "name, original_value": T, "counted, first_year_eur": C, "reason, condition_text, requires, stay_months, conditional, norm": I, "estimate=true": S, condition_text_source: "per item" },

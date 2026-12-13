@@ -362,6 +362,25 @@ async function offersChecks() {
   }
   assert(body.offers.every((o) => !("savings_vs_best_placet_eur" in o) && !("savings_vs_current_eur" in o)), "savings fields must not exist");
   assert(!("reference" in body) && !("current_offer" in body) && !("spend_estimate" in body), "reference/current_offer/spend_estimate must not exist");
+  const romeToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+  const dayDiff = (a, b) => Math.round((Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000);
+  const checkExpiry = (x, validTo, label) => {
+    const end = String(validTo ?? "").slice(0, 10);
+    if (!end || end >= "9999-12-31") {
+      assert(x.subscribable_until === null && x.days_left === null && x.expiring_soon === false, `${label}: no published end should give nulls`);
+      return;
+    }
+    assert(x.subscribable_until === end, `${label}: subscribable_until ${x.subscribable_until} != valid_to ${end}`);
+    assert(x.days_left === dayDiff(end, romeToday), `${label}: days_left ${x.days_left}`);
+    assert(x.expiring_soon === (x.days_left >= 0 && x.days_left <= 7), `${label}: expiring_soon ${x.expiring_soon}`);
+  };
+  for (const offer of body.offers) checkExpiry(offer, offer.valid_to, `offer ${offer.offer_code}`);
+  assert(body.field_sources?.["offers[]"]?.subscribable_until === "testo_ufficiale", "subscribable_until provenance");
+  const details = (await callTool("get_offer_details", { offer_code: body.offers[0].offer_code })).structuredContent;
+  assert(details?.available === true && details.subscription_window, "get_offer_details subscription_window missing");
+  checkExpiry(details.subscription_window, details.official.offer.valid_to, "get_offer_details");
+  assert(details.field_sources?.["subscription_window.subscribable_until"] === "testo_ufficiale", "details subscribable_until provenance");
+  console.log(`expiry fields ok; expiring_soon in top ${body.offers.length}: ${body.offers.filter((o) => o.expiring_soon).length}`);
   assert(body.pun_assumption?.eur_per_kwh > 0, "pun assumption missing");
   assert(Array.isArray(body.assumptions) && body.assumptions.length >= 5, "assumptions missing");
   assert(body.as_of?.offers, "as_of.offers missing");
