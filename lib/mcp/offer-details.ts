@@ -8,9 +8,10 @@ import { searchOfferte } from "@/lib/offerte/search";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { DEFAULT_FASCIA_SHARES } from "@/lib/offerte/fasce";
 import { DEFAULT_ANNUAL_KWH, DEFAULT_POWER_KW, OFFERS_KWH_MAX, OFFERS_KWH_MIN } from "@/lib/mcp/offers-inputs";
-import { breakdownOf, discountsOf, energyPriceOf, excludedConditionText } from "@/lib/mcp/offers";
+import { breakdownOf, discountsOf, energyPriceOf, excludedConditionSource, excludedConditionText } from "@/lib/mcp/offers";
 import { lookupSupplier, supplierFlags } from "@/lib/suppliers/lookup";
 import { supplierOutput } from "@/lib/mcp/suppliers";
+import { DETAILS_FIELD_SOURCES, PROVENANCE_RULE } from "@/lib/mcp/provenance";
 
 /**
  * get_offer_details: everything official about ONE offer (Portale Offerte open data, as published, codes decoded
@@ -92,10 +93,6 @@ function num(value: unknown) {
   return Number.isFinite(n) ? n : null;
 }
 
-const codedSchema = z
-  .object({ code: z.string().nullable().describe("Raw ARERA code as published."), label: z.string().nullable().describe("Readable label from the ARERA spec; null if the code is not in our table.") })
-  .describe("Coded portal field: raw code + decoded label (portale).");
-
 const official = z
   .object({
     source: z.string().describe("Always the Portale Offerte (ARERA / Acquirente Unico) open data."),
@@ -175,6 +172,7 @@ export const offerDetailsOutput = z.object({
   official: official.nullable(),
   kwb: kwb.nullable(),
   notes: z.array(z.string()),
+  field_sources: z.record(z.string(), z.unknown()).describe("Provenance tag per field/group, set by the server (see the tool description). official = testo_ufficiale."),
 });
 
 export type OfferDetailsOutput = z.infer<typeof offerDetailsOutput>;
@@ -194,10 +192,9 @@ export const offerDetailsInput = z.strictObject({
 export type OfferDetailsInput = z.infer<typeof offerDetailsInput>;
 
 function empty(code: string, error: string): OfferDetailsOutput {
-  return { available: false, error, offer_code: code, official: null, kwb: null, notes: [] };
+  return { available: false, error, offer_code: code, official: null, kwb: null, notes: [], field_sources: DETAILS_FIELD_SOURCES };
 }
 
-const ML_ID_COLS = "id, cod_offerta, is_current, is_listed, valid_from, valid_to, last_seen_on";
 
 async function coverageOf(client: ReturnType<typeof offerteReadClient>, table: string, offerId: number, scope: string | null) {
   const out = { scope, regioni: [] as string[], province: [] as string[], comuni_count: 0, comuni_sample: [] as string[] };
@@ -454,6 +451,9 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
       condition_text: v.conteggiato
         ? scontoConditionText(v.nome, eur, v.requires, v.stayMonths, v.stima)
         : excludedConditionText(valore, v.nota, text(s.descrizione_condizione), text(s.descrizione)),
+      condition_text_source: v.conteggiato
+        ? (scontoConditionText(v.nome, eur, v.requires, v.stayMonths, v.stima) ? "interpretazione_kwb" : null)
+        : excludedConditionSource(v.nota, text(s.descrizione_condizione), text(s.descrizione)),
       requires: v.requires,
       stay_months: v.stayMonths,
       conditional: isConditionalRequires(v.requires),
@@ -509,6 +509,7 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
       official: officialBlock,
       kwb: { cost, cost_note: costNote, discounts_normalized: discountsNormalized, highlights, highlights_generated_at: highlightsAt, supplier },
       notes,
+      field_sources: DETAILS_FIELD_SOURCES,
     },
     invalid: false,
   };
@@ -533,7 +534,7 @@ const DESCRIPTION = `**Purpose:** Study ONE electricity offer in full: everythin
 
 **Workflow:** find_best_electricity_offers → pick offers → get_offer_details(offer_code, same cap / kWh / kW / resident) → explain to the user, quoting official texts where it matters.
 
-**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings.`;
+**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings. ${PROVENANCE_RULE}`;
 
 function toolResult<T extends Record<string, unknown>>(textOut: string, data: T, isError = false) {
   return { isError, content: [{ type: "text" as const, text: textOut + "\n\n" + JSON.stringify(data) }], structuredContent: data };

@@ -1,5 +1,6 @@
 import { supplierFlags } from "@/lib/suppliers/lookup";
 import { offerteReadClient } from "@/lib/offerte/db";
+import { SEARCH_FIELD_SOURCES } from "@/lib/mcp/provenance";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
@@ -200,6 +201,10 @@ const offerSchema = z.object({
           .string()
           .nullable()
           .describe("Short Italian text with value and condition (our note or the official condition text). Mention it to the user as an extra conditional benefit, not as savings."),
+        condition_text_source: z
+          .enum(["testo_ufficiale", "interpretazione_kwb"])
+          .nullable()
+          .describe("Provenance of condition_text: testo_ufficiale = official portal text; interpretazione_kwb = our note."),
       }),
     )
     .describe("normalizzato: discounts NOT counted in annual_eur, each with its condition."),
@@ -343,6 +348,9 @@ export const bestOffersOutput = z.object({
     })
     .nullable(),
   offers: z.array(offerSchema),
+  field_sources: z
+    .record(z.string(), z.unknown())
+    .describe("Provenance tag per field/group, set by the server (see the tool description for the tag meanings and the reporting rule). Per item only where items differ (discounts_excluded[].condition_text_source)."),
   reference: z
     .object({
       kind: z.literal("best_placet"),
@@ -467,6 +475,7 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     filters: filtersOf((input ?? {}) as BestOffersInput),
     pun_assumption: null,
     offers: [],
+    field_sources: SEARCH_FIELD_SOURCES,
     reference: null,
     current_offer: null,
     total_matched: 0,
@@ -515,6 +524,7 @@ export function discountsOf(sconti: OfferteSconto[], annualEur?: number) {
       value: sconto.valore,
       reason: sconto.motivo ?? "non conteggiato",
       condition_text: excludedConditionText(sconto.valore, sconto.nota ?? null, sconto.condizioneTesto ?? null, sconto.descrizione),
+      condition_text_source: excludedConditionSource(sconto.nota ?? null, sconto.condizioneTesto ?? null, sconto.descrizione),
     })),
     discounts_estimate: counted.some((sconto) => sconto.stima !== false),
     conditional_discounts_eur: conditionalGross,
@@ -527,6 +537,13 @@ export function discountsOf(sconti: OfferteSconto[], annualEur?: number) {
  * Short Italian sentence for a discount NOT counted in the price (percentage, dual fuel, members, other services,
  * after the first year...): value + the condition, from our normalization note or the official condition text.
  */
+/** Provenance of excludedConditionText: our note = interpretazione_kwb; official condition/description text = testo_ufficiale. */
+export function excludedConditionSource(nota: string | null, condizione: string | null, descrizione: string | null) {
+  if (nota) return "interpretazione_kwb" as const;
+  if (condizione || descrizione) return "testo_ufficiale" as const;
+  return null;
+}
+
 export function excludedConditionText(
   valore: string | null,
   nota: string | null,
@@ -1070,6 +1087,7 @@ export async function readBestElectricityOffers(
       as_of: main.forwardAsOf,
     },
     offers,
+    field_sources: SEARCH_FIELD_SOURCES,
     reference,
     current_offer: currentOffer,
     total_matched: main.totalMatched,
