@@ -64,6 +64,7 @@ In Claude, you can also add a custom connector with the endpoint URL and choose 
 | `unsubscribe_offer_alerts` | Delete alerts linked to a token. |
 | `request_daily_price_email` | Send a 6-digit code to an email address for the daily wholesale price email (does not subscribe). |
 | `verify_daily_price_email` | Subscribe the address to the daily price email only after the person provides the code. |
+| `lookup_supplier` | Check an electricity seller by P.IVA or name: MASE authorisation (decree), active offers, official events (MASE list changes, AGCM/ARERA sanctions) with links, Trustpilot and Google Maps links. |
 | `send_feedback` | Let an agent report wrong data, calculation issues, confusing output, missing features or bugs to the team. |
 
 Wholesale prices are in c€/kWh (1 c€/kWh = 10 EUR/MWh) and are not the retail bill. Offer comparisons and alerts are estimates for households, not advice. Missing days are never estimated.

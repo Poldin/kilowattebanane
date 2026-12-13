@@ -1,3 +1,4 @@
+import { supplierFlags } from "@/lib/suppliers/lookup";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
@@ -159,6 +160,10 @@ const offerSchema = z.object({
   savings_vs_best_placet_pct: z.number().nullable(),
   savings_vs_current_eur: money.nullable(),
   savings_vs_current_pct: z.number().nullable(),
+  supplier_flag: z
+    .object({ piva: z.string(), notes: z.array(z.string()), details_tool: z.literal("lookup_supplier") })
+    .nullable()
+    .describe("Only when relevant: the seller is not in the latest MASE list, or was sanctioned by AGCM/ARERA in the last 24 months. Call lookup_supplier with piva for details."),
   links: z.object({
     seller_offer_url: z.string().nullable(),
     seller_site_url: z.string().nullable(),
@@ -305,6 +310,20 @@ export const bestOffersOutput = z.object({
 
 export type BestOffersOutput = z.infer<typeof bestOffersOutput>;
 type OfferOutput = z.infer<typeof offerSchema>;
+
+/** Adds supplier_flag where relevant; never fails the offer search. */
+async function attachSupplierFlags(offers: OfferOutput[], pivas: Map<OfferOutput, string>) {
+  try {
+    const flags = await supplierFlags([...pivas.values()]);
+    for (const offer of offers) {
+      const piva = pivas.get(offer);
+      const flag = piva ? flags.get(piva) : undefined;
+      if (flag) offer.supplier_flag = { piva: flag.piva, notes: flag.notes, details_tool: "lookup_supplier" };
+    }
+  } catch (error) {
+    console.error("mcp supplier flags", error instanceof Error ? error.message : "unknown error");
+  }
+}
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
@@ -774,6 +793,7 @@ export async function readBestElectricityOffers(
     : null;
 
   const offers: OfferOutput[] = [];
+  const offerPivas = new Map<OfferOutput, string>();
   for (const hit of main.hits) {
     if (hit.annualEur == null) continue;
     const annual = round2(hit.annualEur);
@@ -804,6 +824,7 @@ export async function readBestElectricityOffers(
       savings_vs_current_eur: vsCurrent,
       savings_vs_current_pct:
         vsCurrent != null && currentOffer?.annual_eur != null ? pct(vsCurrent, currentOffer.annual_eur) : null,
+      supplier_flag: null,
       links: {
         seller_offer_url: httpsUrl(hit.urlOfferta),
         seller_site_url: httpsUrl(hit.urlVenditore),
@@ -811,7 +832,10 @@ export async function readBestElectricityOffers(
         kwb_compare_url: kwbCompareUrl(nationalOnly ? null : cap),
       },
     });
+    if (hit.piva) offerPivas.set(offers[offers.length - 1], hit.piva);
   }
+
+  await attachSupplierFlags(offers, offerPivas);
 
   const pun = main.punEurKwh;
   const assumptions = [
@@ -986,7 +1010,8 @@ export function bestOffersText(output: BestOffersOutput) {
         : offer.savings_vs_best_placet_eur != null
           ? `, ${offer.savings_vs_best_placet_eur.toFixed(0)} €/yr less than best PLACET`
           : "";
-    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}`;
+    const flag = offer.supplier_flag ? ` Supplier note: ${offer.supplier_flag.notes.join("; ")} (details: lookup_supplier piva ${offer.supplier_flag.piva}).` : "";
+    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}${flag}`;
   });
   return [
     ...(output.estimate_warning ? [`WARNING: ${output.estimate_warning}`] : []),
