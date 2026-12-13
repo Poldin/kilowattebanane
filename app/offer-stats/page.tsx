@@ -6,6 +6,7 @@ import { SignupProvider, SignupSlot } from "@/components/SignupForm";
 import { publicSiteUrl } from "@/lib/app-url";
 import { PORTALE_OFFERTE_URL } from "@/lib/offerte/public-types";
 import { loadOfferteClusterStats } from "@/lib/offerte/stats";
+import { loadForPrerender } from "@/lib/build-fallback";
 
 export const revalidate = 86400;
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default async function OfferStatsPage() {
-  const stats = await loadOfferteClusterStats();
+  const stats = await loadForPrerender("offer-stats", loadOfferteClusterStats);
 
   return (
     <SignupProvider>
@@ -39,7 +40,13 @@ export default async function OfferStatsPage() {
           <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
             Statistiche offerte
           </h1>
+          {stats ? (
           <OfferteStats stats={stats} />
+          ) : (
+            <p className="mt-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+              I dati sulle offerte non sono disponibili in questo momento. Riprova tra qualche minuto.
+            </p>
+          )}
 
           <SignupSlot className="mt-16 w-full scroll-mt-20 sm:mt-20" />
         </main>

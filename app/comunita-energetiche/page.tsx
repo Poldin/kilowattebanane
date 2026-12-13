@@ -14,6 +14,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { publicSiteUrl } from "@/lib/app-url";
 import { GSE_MAPPA_URL } from "@/lib/cer/public-types";
 import { loadCerStats } from "@/lib/cer/stats";
+import { loadForPrerender } from "@/lib/build-fallback";
 
 export const revalidate = 86400;
 
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ComunitaEnergetichePage() {
-  const stats = await loadCerStats();
+  const stats = await loadForPrerender("comunita-energetiche", loadCerStats);
 
   return (
     <SignupProvider>
@@ -39,8 +40,8 @@ export default async function ComunitaEnergetichePage() {
             <CerSchema />
             <PodBanner />
             <CerWhoCanJoin />
-            {stats.cer > 0 ? <CerShowcaseBanner count={stats.cer} /> : null}
-            {stats.regioni.length > 0 ? (
+            {stats && stats.cer > 0 ? <CerShowcaseBanner count={stats.cer} /> : null}
+            {stats && stats.regioni.length > 0 ? (
               <CerItalyMap regions={stats.regioni} total={stats.total} showTable={false} />
             ) : null}
             <CerExplainer />
