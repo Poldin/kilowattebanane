@@ -31,6 +31,7 @@ import {
   type OfferteSearchResult,
 } from "@/lib/offerte/search";
 import type { OfferteBillBreakdown, OfferteSconto } from "@/lib/offerte/public-types";
+import { isConditionalRequires, scontoConditionText } from "@/lib/offerte/sconto";
 
 /**
  * MCP wrapper around the site search (lib/offerte/search.ts): same selection, same bill engine,
@@ -162,10 +163,31 @@ const offerSchema = z.object({
       first_year_eur: z.number().nullable(),
       conditions: z.array(z.string()),
       estimate: z.boolean(),
+      requires: z
+        .array(z.string())
+        .describe(
+          "Conditions the customer must meet for this discount: direct_debit, paperless_bill, stay_months, regular_payment, clawback_on_exit, other; new_customers_only = eligibility.",
+        ),
+      stay_months: z.number().nullable(),
+      conditional: z.boolean().describe("true = the discount depends on a condition the customer must meet."),
+      condition_text: z
+        .string()
+        .nullable()
+        .describe("Plain-Italian sentence to relay to the user verbatim, e.g. '30 € solo con addebito diretto (SDD/domiciliazione)'."),
     }),
   ),
   discounts_excluded: z.array(z.object({ name: z.string(), value: z.string().nullable(), reason: z.string() })),
   discounts_estimate: z.boolean(),
+  conditional_discounts_eur: z
+    .number()
+    .describe("First-year EUR (incl. VAT) of counted discounts that depend on a condition the customer must meet."),
+  annual_eur_without_conditional_discounts: z
+    .number()
+    .describe("annual_eur if the customer meets none of those conditions."),
+  discount_conditions_summary: z
+    .string()
+    .nullable()
+    .describe("Short Italian sentence listing the conditional discounts and the price without them; null if none."),
   savings_vs_best_placet_eur: money.nullable(),
   savings_vs_best_placet_pct: z.number().nullable(),
   savings_vs_current_eur: money.nullable(),
@@ -409,24 +431,50 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
  * Discounts split into counted (with first-year EUR) and excluded (with reason). estimate = at least one counted
  * discount was read by the old text rules because it has not been normalized yet ("stima").
  */
-export function discountsOf(sconti: OfferteSconto[]) {
+export function discountsOf(sconti: OfferteSconto[], annualEur?: number) {
   const counted = sconti.filter((sconto) => sconto.conteggiato !== false);
   const excluded = sconti.filter((sconto) => sconto.conteggiato === false);
-  return {
-    discounts_counted: counted.map((sconto) => ({
+  const items = counted.map((sconto) => {
+    const requires = sconto.requires ?? [];
+    const eur = sconto.eurPrimoAnno != null ? round2(sconto.eurPrimoAnno) : null;
+    const estimate = sconto.stima !== false;
+    return {
       name: sconto.nome,
       value: sconto.valore,
-      first_year_eur: sconto.eurPrimoAnno != null ? round2(sconto.eurPrimoAnno) : null,
+      first_year_eur: eur,
       conditions: sconto.condizioni ?? [],
-      estimate: sconto.stima !== false,
-    })),
+      estimate,
+      requires,
+      stay_months: sconto.stayMonths ?? null,
+      conditional: isConditionalRequires(requires),
+      condition_text: scontoConditionText(sconto.nome, eur, requires, sconto.stayMonths ?? null, estimate),
+    };
+  });
+  // Discounts are net of VAT in the bill engine (10% VAT on domestic bills): gross them up for the summary.
+  const conditionalNet = items.filter((item) => item.conditional).reduce((sum, item) => sum + (item.first_year_eur ?? 0), 0);
+  const conditionalGross = round2(conditionalNet * 1.1);
+  const texts = items.filter((item) => item.conditional && item.condition_text).map((item) => item.condition_text as string);
+  const summary =
+    texts.length > 0 && annualEur != null
+      ? "Di questi sconti, " + eurIt(conditionalGross) + " IVA inclusa sono condizionati: " + texts.join("; ") +
+        ". Senza questi sconti il costo annuo sarebbe " + eurIt(round2(annualEur + conditionalGross)) + " invece di " + eurIt(annualEur) + "."
+      : null;
+  return {
+    discounts_counted: items,
     discounts_excluded: excluded.map((sconto) => ({
       name: sconto.nome,
       value: sconto.valore,
       reason: sconto.motivo ?? "non conteggiato",
     })),
     discounts_estimate: counted.some((sconto) => sconto.stima !== false),
+    conditional_discounts_eur: conditionalGross,
+    annual_eur_without_conditional_discounts: round2((annualEur ?? 0) + conditionalGross),
+    discount_conditions_summary: summary,
   };
+}
+
+function eurIt(value: number) {
+  return value.toFixed(2).replace(".", ",") + " €";
 }
 
 /**
@@ -852,7 +900,7 @@ export async function readBestElectricityOffers(
       energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
       green_energy: hit.verde === true,
       resident_eligibility: hit.residenza ?? null,
-      ...discountsOf(hit.dettaglio.sconti ?? []),
+      ...discountsOf(hit.dettaglio.sconti ?? [], annual),
       savings_vs_best_placet_eur: vsPlacet,
       savings_vs_best_placet_pct: reference && vsPlacet != null ? pct(vsPlacet, reference.annual_eur) : null,
       savings_vs_current_eur: vsCurrent,
@@ -889,7 +937,7 @@ export async function readBestElectricityOffers(
     resident && powerKw <= 3
       ? "Accise: esenzione per l'abitazione di residenza fino a 3 kW sui primi 150 kWh al mese, ridotta oltre 220 kWh/mese (art. 52 D.Lgs. 504/1995)."
       : "Accise piene su tutti i kWh (l'esenzione vale solo per residenti fino a 3 kW).",
-    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Esclusi referral (porta un amico), sconti percentuali, quelli che maturano dopo i 12 mesi e quelli ad altre condizioni (es. dual fuel, acquisto di prodotti, soci): ogni offerta li elenca in discounts_excluded con il motivo. Gli sconti sono letti da una tabella normalizzata; se discounts_estimate è true almeno uno sconto conteggiato non è ancora normalizzato e il suo importo è una stima.",
+    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Gli sconti condizionati (addebito diretto, bolletta via email, restare cliente N mesi, pagamento regolare) sono conteggiati, ma vanno dichiarati: vedi discounts_counted[].condition_text e discount_conditions_summary. Esclusi referral (porta un amico), sconti percentuali, quelli che maturano dopo i 12 mesi e quelli ad altre condizioni (es. dual fuel, acquisto di prodotti, soci): ogni offerta li elenca in discounts_excluded con il motivo. Gli sconti sono letti da una tabella normalizzata; se discounts_estimate è true almeno uno sconto conteggiato non è ancora normalizzato e il suo importo è una stima.",
     resident
       ? "Escluse le offerte riservate ai non residenti / seconde case."
       : "Escluse le offerte riservate ai residenti.",
