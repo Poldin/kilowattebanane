@@ -63,7 +63,26 @@ const LABELS: Record<string, Record<string, string>> = {
   },
   tipologia_prezzo_sconto: { "01": "Sconto fisso", "02": "Sconto potenza", "03": "Sconto vendita (energia)", "04": "Sconto su tutela" },
   iva_sconto: { "01": "Soggetto a IVA", "02": "Non soggetto a IVA" },
-  tipo_dispacciamento: { "99": "Corrispettivo del venditore (altro)" },
+  // TIPO_DISPACCIAMENTO: official names from the SII "Funzionamento e Specifiche del Processo di Trasmissione Offerte
+  // Mercato Retail" v5.0 (15/12/2025), annex, section Dispacciamento. Codes 03-08 (and the old name of 01) were removed
+  // from 01/01/2025 with the TIDE: their names come from the same spec v4.5 (06/12/2023), annex.
+  tipo_dispacciamento: {
+    "01": "Corrispettivo Dispacciamento",
+    "02": "PD",
+    "03": "MSD",
+    "04": "Modulazione Eolico",
+    "05": "Unità essenziali",
+    "06": "Funz. Terna",
+    "07": "Capacità Produttiva",
+    "08": "Interrompibilità",
+    "09": "Corrispettivo Capacità di Mercato STG",
+    "10": "Corrispettivo capacità di mercato MT",
+    "11": "Reintegrazione oneri salvaguardia",
+    "12": "Reintegrazione oneri tutele graduali",
+    "13": "DispBT",
+    "14": "CdispD",
+    "99": "Altro",
+  },
 };
 
 function pad(value: unknown) {
@@ -76,6 +95,25 @@ function coded(value: unknown, table: keyof typeof LABELS) {
   const code = pad(value);
   return { code, label: code ? (LABELS[table]?.[code] ?? null) : null };
 }
+
+// Plain-Italian reading (KWB) of what each dispatching charge pays for. Interpretation, not official text.
+const DISPATCHING_EXPLANATIONS: Record<string, string> = {
+  "01": "Paga il servizio di dispacciamento, cioè il lavoro per tenere in equilibrio produzione e consumi di elettricità sulla rete.",
+  "02": "Paga il corrispettivo di dispacciamento PD, lo stesso applicato ai clienti della maggior tutela, incluso il mercato della capacità.",
+  "03": "Paga una parte dei costi del servizio di dispacciamento: quelli del mercato dei servizi di dispacciamento (MSD).",
+  "04": "Paga una parte dei costi del dispacciamento legata alla modulazione della produzione eolica.",
+  "05": "Paga una parte dei costi del dispacciamento per le unità di produzione essenziali alla sicurezza della rete.",
+  "06": "Paga una parte dei costi del dispacciamento legata al funzionamento di Terna.",
+  "07": "Paga una parte dei costi del dispacciamento legata alla capacità produttiva.",
+  "08": "Paga una parte dei costi del dispacciamento per il servizio di interrompibilità.",
+  "09": "Paga il corrispettivo capacità di mercato previsto per i servizi a tutele graduali.",
+  "10": "Paga il corrispettivo capacità di mercato previsto per la maggior tutela.",
+  "11": "Paga la reintegrazione degli oneri legati al servizio di salvaguardia.",
+  "12": "Paga la reintegrazione degli oneri legati al servizio a tutele graduali.",
+  "13": "Paga la componente di dispacciamento DispBT, applicata dal venditore in bolletta.",
+  "14": "Paga il corrispettivo di dispacciamento CdispD, applicato nel servizio a tutele graduali per i clienti domestici.",
+  "99": "È un corrispettivo di dispacciamento deciso dal venditore: può essere il totale del dispacciamento o solo una parte.",
+};
 
 function codedList(value: unknown, table: keyof typeof LABELS) {
   const parts = Array.isArray(value) ? value : value == null ? [] : String(value).split(/[;,]/);
@@ -110,7 +148,7 @@ const official = z
     discounts: z
       .array(z.record(z.string(), z.unknown()))
       .describe("All discounts with ORIGINAL texts and raw codes (portale): nome, descrizione, valore + unita_misura, validita, condizione_applicazione, descrizione_condizione, tipologia_prezzo, iva_sconto."),
-    dispatching: z.array(z.record(z.string(), z.unknown())).describe("Dispatching components (portale): tipo, nome, valore (€/kWh when tipo 99 = seller's own charge)."),
+    dispatching: z.array(z.record(z.string(), z.unknown())).describe("Dispatching components (portale): code (TIPO_DISPACCIAMENTO), label (official ARERA/SII name of the code; null if unknown), explanation (short plain-Italian KWB reading of what the charge pays for), nome (name published by the seller), valore (€/kWh when code 99 = seller's own charge)."),
     price_indices: z.array(z.record(z.string(), z.unknown())).describe("Price index rows for variable offers (portale): idx_prezzo_energia, coefficiente, fascia_prezzo."),
     coverage: z
       .object({
@@ -359,7 +397,16 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
       descrizione: text(c.descrizione),
     })),
     discounts: scontiRaw.map(scontoOfficial),
-    dispatching: dispatching.map((d) => ({ tipo: coded(d.tipo, "tipo_dispacciamento"), nome: text(d.nome), valore: num(d.valore) })),
+    dispatching: dispatching.map((d) => {
+      const { code, label } = coded(d.tipo, "tipo_dispacciamento");
+      return {
+        code,
+        label,
+        explanation: code ? (DISPATCHING_EXPLANATIONS[code] ?? null) : null,
+        nome: text(d.nome),
+        valore: num(d.valore),
+      };
+    }),
     price_indices: indices.map((d) => ({ idx_prezzo_energia: coded(d.idx_prezzo_energia, "indice_prezzo"), coefficiente: num(d.coefficiente), fascia_prezzo: text(d.fascia_prezzo) })),
     coverage,
     placet:
