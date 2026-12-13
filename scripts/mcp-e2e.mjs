@@ -360,19 +360,17 @@ async function offersChecks() {
     assert(!/seconda\s*casa/i.test(offer.name), `second-home offer for a resident: ${offer.name}`);
     assert(/^https:\/\/www\.ilportaleofferte\.it\//.test(offer.links.portale_offerte_compare_url), "portale link");
   }
-  assert(body.reference?.kind === "best_placet", "reference best_placet missing");
-  assert(body.offers[0].savings_vs_best_placet_eur != null, "savings vs placet missing");
+  assert(body.offers.every((o) => !("savings_vs_best_placet_eur" in o) && !("savings_vs_current_eur" in o)), "savings fields must not exist");
+  assert(!("reference" in body) && !("current_offer" in body) && !("spend_estimate" in body), "reference/current_offer/spend_estimate must not exist");
   assert(body.pun_assumption?.eur_per_kwh > 0, "pun assumption missing");
   assert(Array.isArray(body.assumptions) && body.assumptions.length >= 5, "assumptions missing");
   assert(body.as_of?.offers, "as_of.offers missing");
-  assert(body.current_offer === null, "current_offer without a code");
   console.log(
     `offers 35121 first=${first.ms}ms n=${body.total_matched} pun=${body.pun_assumption.eur_per_kwh} (${body.pun_assumption.source})`,
   );
   for (const offer of body.offers) {
     console.log(`  ${offer.rank}. ${offer.annual_eur} € ${offer.market} ${offer.price_type} ${offer.name} | ${offer.seller} | ${offer.offer_code}`);
   }
-  console.log(`  reference PLACET ${body.reference.annual_eur} € ${body.reference.name}`);
 
   const again = await timed(() => callOffers(args));
   assert(again.value.isError !== true, "offers second call");
@@ -392,15 +390,10 @@ async function offersChecks() {
   assert(siteTop === mcpTop, `site top 3 ${siteTop} != mcp top 3 ${mcpTop}`);
   console.log("offers match site search top 3");
 
-  const current = body.offers[Math.min(2, body.offers.length - 1)];
-  const withCurrent = (await callOffers({ ...args, current_offer_code: current.offer_code })).structuredContent;
-  assert(withCurrent.current_offer?.found === true, `current offer not found ${current.offer_code}`);
-  assert(Math.abs(withCurrent.current_offer.annual_eur - current.annual_eur) <= 0.01, "current offer price differs");
-  assert(withCurrent.offers[0].savings_vs_current_eur >= 0, "best offer should not cost more than the current one");
-  console.log(`current offer savings ${withCurrent.offers[0].savings_vs_current_eur} €`);
-
-  const unknownCurrent = (await callOffers({ ...args, current_offer_code: "ZZZZZZZZZZ00000000" })).structuredContent;
-  assert(unknownCurrent.available === true && unknownCurrent.current_offer?.found === false, "unknown current code");
+  const removedInput = await callOffers({ ...args, current_offer_code: "ZZZZZZZZZZ00000000" });
+  assert(removedInput.isError === true, "current_offer_code must be rejected: input removed");
+  const removedSpend = await callOffers({ ...args, monthly_spend_eur: 90 });
+  assert(removedSpend.isError === true, "monthly_spend_eur must be rejected: input removed");
 
   const nonResident = (await callOffers({ ...args, resident: false, limit: 10 })).structuredContent;
   assert(nonResident.available === true, "non-resident unavailable");

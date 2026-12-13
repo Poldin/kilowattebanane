@@ -131,11 +131,10 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">find_best_electricity_offers</span>
-              {" — "}offerte luce più convenienti, anche con pochi dati (CAP, consumo o spesa, potenza e residenza sono opzionali, con default dichiarati), con spesa
+              {" — "}offerte luce più convenienti, anche con pochi dati (consumo per fascia o annuo, potenza, residenza e CAP sono opzionali, con default dichiarati), con spesa
               annua stimata IVA inclusa, struttura dei costi in €/anno (Energia = prezzo energia +
               quota fissa venditore + dispacciamento; Rete e contatore; Oneri di sistema; Accise; IVA
-              10%; Sconti/bonus) con totale IVA inclusa, e risparmio rispetto alla migliore PLACET o
-              all&apos;offerta attuale. Fonte: Portale Offerte.
+              10%; Sconti/bonus) con totale IVA inclusa. Fonte: Portale Offerte.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

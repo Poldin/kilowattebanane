@@ -11,26 +11,19 @@ import {
   DEFAULT_POWER_KW,
   OFFERS_KWH_MAX,
   OFFERS_KWH_MIN,
-  annualSpendOf,
   buildAlertSuggestion,
   consumptionSourceOf,
   estimateWarning,
-  invertSpendToKwh,
-  medianIndex,
   nextBestQuestion,
   precisionOf,
   type ConsumptionSource,
-  type CurrentMarket,
   type DefaultUsed,
 } from "@/lib/mcp/offers-inputs";
 import {
-  annualEurAtKwh,
-  scanOffers,
   searchOfferte,
   type CapPlace,
   type OfferteSearchHit,
   type OfferteSearchQuery,
-  type OfferteSearchResult,
 } from "@/lib/offerte/search";
 import type { OfferteBillBreakdown, OfferteSconto } from "@/lib/offerte/public-types";
 import { isConditionalRequires, scontoConditionText } from "@/lib/offerte/sconto";
@@ -46,8 +39,6 @@ export const PORTALE_OFFERTE_CONFRONTO_URL =
   "https://www.ilportaleofferte.it/portaleOfferte/it/confronto-tariffe-prezzi-luce-gas.page";
 export const OFFERS_LIMIT_MAX = 10;
 export { OFFERS_KWH_MIN, OFFERS_KWH_MAX };
-export const OFFERS_SPEND_ANNUAL_MAX_EUR = 100000;
-export const OFFERS_SPEND_MONTHLY_MAX_EUR = 10000;
 
 const OFFERS_DISCLAIMER =
   "Stima indicativa, non è consulenza e non è un'offerta vincolante. Verifica condizioni e disponibilità sul sito del venditore o sul Portale Offerte prima di sottoscrivere. / Indicative estimate, not advice; check the seller's terms before signing.";
@@ -60,17 +51,13 @@ export type BestOffersInput = {
   cap?: string;
   annual_consumption_kwh?: number;
   consumption_by_band?: { f1: number; f2: number; f3: number };
-  annual_spend_eur?: number;
-  monthly_spend_eur?: number;
   household_profile?: HouseholdProfile;
-  current_market?: CurrentMarket;
   contracted_power_kw?: number;
   resident?: boolean;
   price_type?: PriceTypeInput;
   band_structure?: BandInput;
   market?: MarketInput;
   green_only?: boolean;
-  current_offer_code?: string;
   limit?: number;
 };
 
@@ -219,10 +206,6 @@ const offerSchema = z.object({
     .string()
     .nullable()
     .describe("Short Italian sentence listing the conditional discounts and the price without them; null if none."),
-  savings_vs_best_placet_eur: money.nullable().describe("calcolato: best PLACET annual_eur minus this annual_eur, EUR/yr (positive = cheaper)."),
-  savings_vs_best_placet_pct: z.number().nullable().describe("calcolato: savings_vs_best_placet_eur as % of the best PLACET."),
-  savings_vs_current_eur: money.nullable().describe("calcolato: current offer annual_eur minus this, EUR/yr; null without current_offer_code."),
-  savings_vs_current_pct: z.number().nullable().describe("calcolato: savings_vs_current_eur as % of the current offer."),
   supplier_flag: z
     .object({ piva: z.string(), notes: z.array(z.string()), details_tool: z.literal("lookup_supplier") })
     .nullable()
@@ -261,17 +244,17 @@ export const bestOffersOutput = z.object({
     .enum(["high", "good", "rough", "indicative"])
     .nullable()
     .describe(
-      "How reliable the cost estimate is: high = F1/F2/F3 kWh from the bill, good = annual kWh, rough = estimated from the spend, indicative = typical household default.",
+      "How reliable the cost estimate is: high = F1/F2/F3 kWh from the bill, good = annual kWh, rough = estimated from household_profile, indicative = typical household default.",
     ),
   consumption_source: z
-    .enum(["bands", "annual_kwh", "household_profile", "spend_estimate", "default_typical"])
+    .enum(["bands", "annual_kwh", "household_profile", "default_typical"])
     .nullable()
     .describe("Where the consumption used for the estimate came from."),
   estimate_warning: z
     .string()
     .nullable()
     .describe(
-      "Warning to relay to the user when the consumption does not come from the bill (spend estimate or typical-household default): the ranking is approximate, and the annual kWh on the latest bill would make it reliable. Null when kWh were given.",
+      "Warning to relay to the user when the consumption does not come from the bill (household_profile estimate or typical-household default): the ranking is approximate, and the annual kWh on the latest bill would make it reliable. Null when kWh were given.",
     ),
   defaults_used: z
     .array(z.object({ field: z.string(), value: z.union([z.string(), z.number(), z.boolean()]), note: z.string() }))
@@ -287,20 +270,6 @@ export const bestOffersOutput = z.object({
     })
     .nullable()
     .describe("Present when consumption was estimated from household_profile: the kWh and the itemized breakdown to show the user."),
-  spend_estimate: z
-    .object({
-      annual_spend_eur: z.number(),
-      estimated_annual_kwh: z.number(),
-      reference: z.enum(["current_offer", "median_offer"]),
-      reference_offer_code: z.string(),
-      clamped: z.enum(["low", "high"]).nullable(),
-    })
-    .nullable()
-    .describe("Present when consumption was estimated from a spend: the kWh derived and the offer used to invert the bill."),
-  current_market: z
-    .enum(["libero", "tutele_graduali", "vulnerabilita", "unknown"])
-    .nullable()
-    .describe("Echo of the input; informational, never filters."),
   alert_suggestion: z
     .object({
       message: z.string(),
@@ -351,25 +320,6 @@ export const bestOffersOutput = z.object({
   field_sources: z
     .record(z.string(), z.unknown())
     .describe("Provenance tag per field/group, set by the server (see the tool description for the tag meanings and the reporting rule). Per item only where items differ (discounts_excluded[].condition_text_source)."),
-  reference: z
-    .object({
-      kind: z.literal("best_placet"),
-      offer_code: z.string(),
-      name: z.string(),
-      seller: z.string(),
-      annual_eur: money,
-    })
-    .nullable(),
-  current_offer: z
-    .object({
-      offer_code: z.string(),
-      found: z.boolean(),
-      name: z.string().nullable(),
-      seller: z.string().nullable(),
-      annual_eur: money.nullable(),
-      note: z.string().nullable(),
-    })
-    .nullable(),
   total_matched: z.number().int(),
   assumptions: z.array(z.string()),
   disclaimer: z.string(),
@@ -418,11 +368,6 @@ function round2(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function pct(part: number, whole: number) {
-  if (!(whole > 0)) return null;
-  return Math.round((part / whole) * 1000) / 10;
-}
-
 function httpsUrl(raw: string | null | undefined) {
   const value = (raw ?? "").trim();
   if (!value) return null;
@@ -468,16 +413,12 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     estimate_warning: null,
     defaults_used: [],
     household_estimate: null,
-    spend_estimate: null,
-    current_market: input?.current_market ?? null,
     alert_suggestion: null,
     next_best_question: null,
     filters: filtersOf((input ?? {}) as BestOffersInput),
     pun_assumption: null,
     offers: [],
     field_sources: SEARCH_FIELD_SOURCES,
-    reference: null,
-    current_offer: null,
     total_matched: 0,
     assumptions: [],
     disclaimer: OFFERS_DISCLAIMER,
@@ -671,51 +612,6 @@ function priceTypeOf(hit: OfferteSearchHit): "fixed" | "variable" {
   return hit.tipoOfferta.includes("variabile") ? "variable" : "fixed";
 }
 
-/**
- * Spend -> kWh with our own bill engine. The bill of one offer is (almost) linear in kWh, so we
- * invert it on a single reference offer: the user's own offer when current_offer_code is given
- * and found (exact prices, includes its fixed fees and discounts), otherwise the MEDIAN offer by
- * annual cost for the typical household (2,700 kWh/3 kW, same CAP or national-only, free market
- * + PLACET, fixed + variable, all band structures, filters ignored: what they pay today does not
- * depend on what they want next). The median is neither the cheapest deal nor the dearest, which
- * is what an average customer pays. The spend must exclude the canone RAI (the bill engine does).
- */
-async function kwhFromSpend(
-  input: BestOffersInput,
-  powerKw: number,
-  resident: boolean,
-  annualSpendEur: number,
-  currentCode: string | null,
-) {
-  const base = queryFor({ ...input, price_type: "any", band_structure: "any", market: "any", green_only: false, consumption_by_band: undefined }, DEFAULT_ANNUAL_KWH, powerKw, {
-    mercato: "tutti",
-    prezzo: "tutti",
-    fascia: "tutti",
-    verde: undefined,
-    residente: resident,
-  });
-  const pick = async (codOfferta?: string) => {
-    const scan = await scanOffers({ ...base, codOfferta });
-    const priced = scan.hits.filter((hit) => hit.annualEur != null);
-    return { scan, priced };
-  };
-  let reference: "current_offer" | "median_offer" = "current_offer";
-  let { scan, priced } = currentCode ? await pick(currentCode) : await pick();
-  if (!currentCode || priced.length === 0) {
-    reference = "median_offer";
-    if (currentCode) ({ scan, priced } = await pick());
-  }
-  const dataset = scan.dataset;
-  if (!dataset || priced.length === 0) return { capNotFound: !dataset, result: null };
-  const hit = reference === "current_offer" ? priced[0]! : priced[medianIndex(priced.map((item) => item.annualEur!))]!;
-  const inversion = invertSpendToKwh((kwh) => annualEurAtKwh(dataset, hit, base, kwh), annualSpendEur);
-  if (!inversion) return { capNotFound: false, result: null };
-  return {
-    capNotFound: false,
-    result: { ...inversion, reference, referenceOfferCode: hit.codOfferta },
-  };
-}
-
 export async function readBestElectricityOffers(
   input: BestOffersInput,
 ): Promise<{ output: BestOffersOutput; invalid: boolean }> {
@@ -735,30 +631,21 @@ export async function readBestElectricityOffers(
   const source: ConsumptionSource = consumptionSourceOf({
     bandSum,
     annualKwh: input.annual_consumption_kwh ?? null,
-    annualSpendEur: input.annual_spend_eur ?? null,
-    monthlySpendEur: input.monthly_spend_eur ?? null,
     hasHouseholdProfile: input.household_profile != null,
   });
   const powerKw = clampPotenzaKw(input.contracted_power_kw ?? DEFAULT_POWER_KW, "domestico");
   const resident = input.resident !== false;
-  const currentCode = input.current_offer_code?.trim() || null;
   const defaultsUsed: DefaultUsed[] = [];
   const notUsed: string[] = [];
-  let spendEstimate: BestOffersOutput["spend_estimate"] = null;
   let householdEstimate: BestOffersOutput["household_estimate"] = null;
   let annualKwh: number;
 
   if (source === "bands" || source === "annual_kwh") {
     // With both, the bands are used as shares of annual_consumption_kwh.
     annualKwh = input.annual_consumption_kwh ?? bandSum!;
-    // The kWh came from the bill: a spend given as well is not used to estimate them.
+    // The kWh were given directly: a household_profile given as well is not used to estimate them.
     if (input.household_profile != null) {
       notUsed.push("household_profile non usato per stimare il consumo: i kWh sono stati indicati direttamente.");
-    }
-    if (input.annual_spend_eur != null || input.monthly_spend_eur != null) {
-      notUsed.push(
-        `${input.annual_spend_eur != null ? "annual_spend_eur" : "monthly_spend_eur"} non usato per stimare il consumo: i kWh sono stati indicati direttamente.`,
-      );
     }
     if (annualKwh < OFFERS_KWH_MIN || annualKwh > OFFERS_KWH_MAX) {
       return {
@@ -809,40 +696,6 @@ export async function readBestElectricityOffers(
         defaultsUsed.push({ field: `household_profile.${field}`, value: true, note: `A ${label} is always assumed.` });
       }
     }
-    if (input.annual_spend_eur != null || input.monthly_spend_eur != null) {
-      notUsed.push(
-        `${input.annual_spend_eur != null ? "annual_spend_eur" : "monthly_spend_eur"} non usato per stimare il consumo: ha la precedenza household_profile.`,
-      );
-    }
-  } else if (source === "spend_estimate") {
-    const spend = annualSpendOf({ annualSpendEur: input.annual_spend_eur ?? null, monthlySpendEur: input.monthly_spend_eur ?? null })!;
-    if (!(spend > 0)) {
-      return { output: emptyBestOffers("The spend must be greater than zero. Nothing was estimated.", input), invalid: true };
-    }
-    const inverted = await kwhFromSpend({ ...input, cap: capInput }, powerKw, resident, spend, currentCode);
-    if (inverted.capNotFound) {
-      return {
-        output: emptyBestOffers(`CAP ${cap} was not found in the Portale Offerte geography. Nothing was estimated.`, input),
-        invalid: true,
-      };
-    }
-    if (!inverted.result) {
-      return {
-        output: emptyBestOffers(
-          "Could not turn the spend into kWh (no priced offer to use as reference). Pass annual_consumption_kwh instead. Nothing was estimated.",
-          input,
-        ),
-        invalid: true,
-      };
-    }
-    annualKwh = inverted.result.kwh;
-    spendEstimate = {
-      annual_spend_eur: round2(spend),
-      estimated_annual_kwh: annualKwh,
-      reference: inverted.result.reference,
-      reference_offer_code: inverted.result.referenceOfferCode,
-      clamped: inverted.result.clamped,
-    };
   } else {
     annualKwh = DEFAULT_ANNUAL_KWH;
     defaultsUsed.push({
@@ -890,31 +743,7 @@ export async function readBestElectricityOffers(
 
   const normalized = { ...input, cap: capInput };
 
-  const [main, placet, current] = await Promise.all([
-    searchOfferte(queryFor(normalized, annualKwh, powerKw)),
-    searchOfferte(
-      queryFor(normalized, annualKwh, powerKw, {
-        mercato: "placet",
-        prezzo: "tutti",
-        fascia: "tutti",
-        verde: undefined,
-        limit: 1,
-      }),
-    ),
-    currentCode
-      ? searchOfferte(
-          queryFor(normalized, annualKwh, powerKw, {
-            mercato: "tutti",
-            prezzo: "tutti",
-            fascia: "tutti",
-            verde: undefined,
-            residente: resident,
-            codOfferta: currentCode,
-            limit: 1,
-          }),
-        )
-      : Promise.resolve(null as OfferteSearchResult | null),
-  ]);
+  const main = await searchOfferte(queryFor(normalized, annualKwh, powerKw));
 
   if (!nationalOnly && main.places.length === 0) {
     return {
@@ -924,40 +753,6 @@ export async function readBestElectricityOffers(
   }
 
   const shares = normalizeFasciaShares(bands ?? DEFAULT_FASCIA_SHARES);
-  const referenceHit = placet.hits.find((hit) => hit.annualEur != null) ?? null;
-  const reference =
-    referenceHit && referenceHit.annualEur != null
-      ? {
-          kind: "best_placet" as const,
-          offer_code: referenceHit.codOfferta,
-          name: referenceHit.nome,
-          seller: referenceHit.venditore,
-          annual_eur: round2(referenceHit.annualEur),
-        }
-      : null;
-
-  const currentHit = current?.hits.find((hit) => hit.annualEur != null) ?? null;
-  const currentOffer = currentCode
-    ? currentHit && currentHit.annualEur != null
-      ? {
-          offer_code: currentCode,
-          found: true,
-          name: currentHit.nome,
-          seller: currentHit.venditore,
-          annual_eur: round2(currentHit.annualEur),
-          note: null,
-        }
-      : {
-          offer_code: currentCode,
-          found: false,
-          name: null,
-          seller: null,
-          annual_eur: null,
-          note:
-            "Codice non trovato tra le offerte attive oggi per questo CAP, consumo, potenza e residenza (offerta scaduta, non più in vendita o non valida qui). Risparmio rispetto all'offerta attuale non calcolato.",
-        }
-    : null;
-
   const offers: OfferOutput[] = [];
   const offerPivas = new Map<OfferOutput, string>();
   for (const hit of main.hits) {
@@ -965,8 +760,6 @@ export async function readBestElectricityOffers(
     const annual = round2(hit.annualEur);
     const breakdown = breakdownOf(hit.breakdown, annual);
     if (!breakdown) continue;
-    const vsPlacet = reference ? round2(reference.annual_eur - annual) : null;
-    const vsCurrent = currentOffer?.annual_eur != null ? round2(currentOffer.annual_eur - annual) : null;
     offers.push({
       rank: offers.length + 1,
       market: hit.source === "ml" ? "free" : "placet",
@@ -987,11 +780,6 @@ export async function readBestElectricityOffers(
       highlights: [],
       withdrawal_fee: hit.dettaglio.onereRecesso ?? null,
       ...discountsOf(hit.dettaglio.sconti ?? [], annual),
-      savings_vs_best_placet_eur: vsPlacet,
-      savings_vs_best_placet_pct: reference && vsPlacet != null ? pct(vsPlacet, reference.annual_eur) : null,
-      savings_vs_current_eur: vsCurrent,
-      savings_vs_current_pct:
-        vsCurrent != null && currentOffer?.annual_eur != null ? pct(vsCurrent, currentOffer.annual_eur) : null,
       supplier_flag: null,
       links: {
         seller_offer_url: httpsUrl(hit.urlOfferta),
@@ -1008,7 +796,7 @@ export async function readBestElectricityOffers(
   const pun = main.punEurKwh;
   const assumptions = [
     `Spesa annua stimata dei primi 12 mesi, IVA inclusa, per ${Math.round(annualKwh)} kWh/anno e ${String(powerKw).replace(".", ",")} kW, cliente domestico ${resident ? "residente" : "non residente"}. Esclusi canone RAI e bonus sociale.`,
-    consumptionAssumption(source, spendEstimate, householdEstimate),
+    consumptionAssumption(source, householdEstimate),
     ...notUsed,
     nationalOnly
       ? "Nessun CAP indicato: confrontate solo le offerte valide in tutta Italia (nazionali). Le offerte locali richiedono il CAP."
@@ -1027,9 +815,6 @@ export async function readBestElectricityOffers(
     resident
       ? "Escluse le offerte riservate ai non residenti / seconde case."
       : "Escluse le offerte riservate ai residenti.",
-    reference
-      ? "Il risparmio 'vs PLACET' è rispetto alla migliore offerta PLACET (condizioni standard ARERA) per lo stesso profilo, non rispetto alla bolletta attuale dell'utente."
-      : "Nessuna offerta PLACET disponibile come riferimento.",
     "Fonte: Portale Offerte (open data ARERA/Acquirente Unico), aggiornato ogni notte.",
   ];
 
@@ -1059,8 +844,6 @@ export async function readBestElectricityOffers(
     estimate_warning: estimateWarning(source, annualKwh),
     defaults_used: defaultsUsed,
     household_estimate: householdEstimate,
-    spend_estimate: spendEstimate,
-    current_market: input.current_market ?? null,
     alert_suggestion: buildAlertSuggestion({
       cap: nationalOnly ? null : cap,
       annualKwh,
@@ -1068,16 +851,12 @@ export async function readBestElectricityOffers(
       powerKw,
       resident,
       filters: filtersOf(input),
-      currentOfferCode: currentCode,
-      currentOfferFound: currentOffer ? currentOffer.found : null,
-      annualSpendEur: annualSpendOf({ annualSpendEur: input.annual_spend_eur ?? null, monthlySpendEur: input.monthly_spend_eur ?? null }),
     }),
     next_best_question: nextBestQuestion({
       source,
       hasCap: !nationalOnly,
       powerGiven: input.contracted_power_kw != null,
-      hasCurrentCode: currentCode != null,
-      currentMarket: input.current_market ?? null,
+      residentGiven: input.resident != null,
     }),
     filters: filtersOf(input),
     pun_assumption: {
@@ -1088,8 +867,6 @@ export async function readBestElectricityOffers(
     },
     offers,
     field_sources: SEARCH_FIELD_SOURCES,
-    reference,
-    current_offer: currentOffer,
     total_matched: main.totalMatched,
     assumptions,
     disclaimer: OFFERS_DISCLAIMER,
@@ -1102,7 +879,6 @@ const HOUSEHOLD_MODEL = "ARERA/Acquirente Unico Portale Offerte consumption esti
 
 function consumptionAssumption(
   source: ConsumptionSource,
-  spend: BestOffersOutput["spend_estimate"],
   household: BestOffersOutput["household_estimate"],
 ) {
   switch (source) {
@@ -1112,8 +888,6 @@ function consumptionAssumption(
       return "Consumo indicato per fascia F1/F2/F3 (precisione alta).";
     case "annual_kwh":
       return "Consumo annuo indicato dall'utente (precisione buona).";
-    case "spend_estimate":
-      return `Consumo STIMATO dalla spesa (${spend?.annual_spend_eur} €/anno senza canone RAI): circa ${spend?.estimated_annual_kwh} kWh/anno col nostro modello di costo, usando ${spend?.reference === "current_offer" ? `l'offerta attuale ${spend.reference_offer_code}` : `l'offerta mediana di oggi (${spend?.reference_offer_code})`} come riferimento${spend?.clamped ? `; spesa fuori scala, kWh limitati a ${spend.estimated_annual_kwh}` : ""}. Precisione approssimativa.`;
     default:
       return `Consumo non indicato: usato quello tipico di una famiglia italiana (${DEFAULT_ANNUAL_KWH} kWh/anno). Risultato indicativo.`;
   }
@@ -1173,28 +947,14 @@ export function bestOffersText(output: BestOffersOutput) {
     ? `Best electricity offers for CAP ${output.location.cap} (${where})`
     : "Best electricity offers valid everywhere in Italy (no CAP given: national offers only)";
   const lines = output.offers.map((offer) => {
-    const save =
-      offer.savings_vs_current_eur != null
-        ? `, ${offer.savings_vs_current_eur >= 0 ? "saves" : "costs"} ${Math.abs(offer.savings_vs_current_eur).toFixed(0)} €/yr vs current`
-        : offer.savings_vs_best_placet_eur != null
-          ? `, ${offer.savings_vs_best_placet_eur.toFixed(0)} €/yr less than best PLACET`
-          : "";
     const flag = offer.supplier_flag ? ` Supplier note: ${offer.supplier_flag.notes.join("; ")} (details: lookup_supplier piva ${offer.supplier_flag.piva}).` : "";
     const extra = `${offer.highlights.length ? ` Highlights: ${offer.highlights.join(" · ")}.` : ""}${offer.withdrawal_fee ? ` Exit fee: ${offer.withdrawal_fee.slice(0, 160)}${offer.withdrawal_fee.length > 160 ? "…" : ""}` : ""}`;
-    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT${save}. ${breakdownText(offer)}${extra}${flag}`;
+    return `${offer.rank}. ${offer.name} (${offer.seller}, ${offer.market === "free" ? "mercato libero" : "PLACET"}, ${offer.price_type}${offer.band_structure ? ` ${offer.band_structure}` : ""}, code ${offer.offer_code}): ${offer.annual_eur.toFixed(2)} €/yr incl. VAT. ${breakdownText(offer)}${extra}${flag}`;
   });
   return [
     ...(output.estimate_warning ? [`WARNING: ${output.estimate_warning}`] : []),
     `${header}, ${output.profile?.annual_kwh} kWh/yr, ${output.profile?.contracted_power_kw} kW, ${output.profile?.resident ? "resident" : "non-resident"}. ${output.total_matched} offers matched; offers as_of ${output.as_of.offers ?? "n/a"}.`,
     lines.length ? lines.join(" ") : "No offer matches these filters.",
-    output.reference
-      ? `Reference best PLACET: ${output.reference.name} (${output.reference.seller}) ${output.reference.annual_eur.toFixed(0)} €/yr.`
-      : "",
-    output.current_offer
-      ? output.current_offer.found
-        ? `Current offer ${output.current_offer.offer_code}: ${output.current_offer.annual_eur?.toFixed(0)} €/yr on the same assumptions.`
-        : `Current offer ${output.current_offer.offer_code} not found among today's active offers.`
-      : "",
     output.pun_assumption?.eur_per_kwh != null
       ? `Variable offers assume PUN ${output.pun_assumption.eur_per_kwh} €/kWh (${output.pun_assumption.source}, ${output.pun_assumption.as_of}).`
       : "",

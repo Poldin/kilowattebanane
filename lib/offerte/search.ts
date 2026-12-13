@@ -793,41 +793,6 @@ export async function scanOffers(
   return { cap, places, dataset, hits: filtered };
 }
 
-/**
- * Annual bill (EUR, incl. VAT, first 12 months) of one scanned offer at another consumption,
- * same bill engine and same assumptions as the scan (standard F1/F2/F3 split unless the query
- * carries shares). Used to invert a yearly spend into kWh. Null when the offer cannot be priced.
- */
-export function annualEurAtKwh(
-  dataset: SearchDataset,
-  hit: ScannedOffer,
-  query: OfferteSearchQuery,
-  consumoKwh: number,
-): number | null {
-  const profilo = parseConsumoProfilo(query.profilo);
-  const shares =
-    query.shareF1 != null || query.shareF2 != null || query.shareF3 != null
-      ? { f1: query.shareF1, f2: query.shareF2, f3: query.shareF3 }
-      : fasciaSharesFor(profilo);
-  const regulated = regulatedStack(dataset.params, {
-    cliente: query.cliente,
-    residente: query.residente !== false,
-    potenzaKw: query.potenzaKw,
-  });
-  const bill = estimateOfferBill(hit.kernel, {
-    consumoKwh,
-    potenzaKw: query.potenzaKw,
-    shares,
-    profilo,
-    regulated,
-    forward: dataset.forward,
-    shape: dataset.shape,
-    sconti: hit.source === "ml" ? hit.scontiRaw : undefined,
-    durataMesi: hit.durataMesi,
-  });
-  return bill?.annualEur ?? null;
-}
-
 /** The in-memory dataset (snapshot first), for callers that price offers themselves. */
 export function loadOfferteDataset(cliente: OfferteCliente) {
   return loadSearchDataset(cliente);
