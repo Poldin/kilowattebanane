@@ -229,13 +229,13 @@ const RESULT_MAX = 300;
 const CAP_TTL_MS = 6 * 60 * 60_000;
 const COVERAGE_TTL_MS = 30 * 60_000;
 /** Bump when the bill or the filters change, so the shared Data Cache never serves old numbers. */
-const SEARCH_CACHE_VERSION = "offerte-search-v5";
+const SEARCH_CACHE_VERSION = "offerte-search-v6";
 
 /**
  * A kernel that prices no energy cannot be ranked: it would look cheapest because the kWh are free.
  * Fixed offers need a positive energy price in some band; variable offers need a PUN link.
- * On 7 Dec 2026, 64 domestic free-market fixed offers had no energy price in po_offer_kernel
- * (e.g. energy component in macroarea 02, which mlKernel ignores for fixed offers).
+ * Before mlKernel read the fixed energy price from macroarea 02 as well (7 Dec 2026), 64 domestic
+ * free-market fixed offers had no energy price in po_offer_kernel and could not be ranked.
  */
 export function kernelPricesEnergy(kernel: OfferKernel) {
   if (kernel.variabile) return kernel.punCoeff > 0;

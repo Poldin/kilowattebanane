@@ -111,9 +111,11 @@ function isGreenEnergyComponent(component: MlComponentInput) {
   return /verde|rinnovab|cgo|prezzo_ev|\bfer\b|gdo/i.test(component.nome ?? "");
 }
 
-function isMlEnergyComponent(component: MlComponentInput, variabile: boolean) {
+function isMlEnergyComponent(component: MlComponentInput, variabile: boolean, priceInMacro02 = false) {
   if (component.unita_misura !== "03" || isGreenEnergyComponent(component)) return false;
   if (component.macroarea === "04") return true;
+  // Fixed offers whose only EUR/kWh price is filed under macroarea 02 (no 04 / 06 price at all).
+  if (!variabile && priceInMacro02 && component.macroarea === "02") return true;
   if (variabile) {
     if (component.macroarea === "06") return true;
     return component.macroarea === "02" && isSpreadComponent(component);
@@ -123,9 +125,15 @@ function isMlEnergyComponent(component: MlComponentInput, variabile: boolean) {
 
 function mlEnergyComponents(components: MlComponentInput[], variabile: boolean) {
   const energy: { fascia: string | null; prezzo: number }[] = [];
+  const priceInMacro02 =
+    !variabile &&
+    !components.some(
+      (component) =>
+        component.unita_misura === "03" && (component.macroarea === "04" || component.macroarea === "06"),
+    );
 
   for (const component of components) {
-    if (!isMlEnergyComponent(component, variabile)) continue;
+    if (!isMlEnergyComponent(component, variabile, priceInMacro02)) continue;
     const prezzo = n(component.prezzo);
     if (prezzo == null) continue;
     energy.push({ fascia: component.fascia, prezzo: perKwh(prezzo) });
