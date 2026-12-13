@@ -394,6 +394,28 @@ async function offersChecks() {
   assert(removedInput.isError === true, "current_offer_code must be rejected: input removed");
   const removedSpend = await callOffers({ ...args, monthly_spend_eur: 90 });
   assert(removedSpend.isError === true, "monthly_spend_eur must be rejected: input removed");
+  const removedHousehold = await callOffers({ ...args, household_profile: { people: 3 } });
+  assert(removedHousehold.isError === true, "household_profile must be rejected: input removed");
+  assert(!("household_estimate" in body), "household_estimate must not exist");
+  assert(body.profile.month_split === "standard" && body.profile.monthly_distribution_pct.length === 12, "default monthly profile");
+  assert(body.defaults_used.some((d) => d.field === "monthly_distribution_pct"), "default monthly profile not in defaults_used");
+
+  // monthly_distribution_pct: flat year, a winter-heavy year; invalid inputs are rejected.
+  const flat = Array.from({ length: 12 }, () => 100 / 12);
+  const flatRes = (await callOffers({ ...args, monthly_distribution_pct: flat })).structuredContent;
+  assert(flatRes.available === true && flatRes.profile.month_split === "custom", "custom monthly distribution");
+  assert(!flatRes.defaults_used.some((d) => d.field === "monthly_distribution_pct"), "custom monthly listed as default");
+  const winter = [18, 16, 12, 6, 3, 2, 2, 2, 3, 6, 14, 16];
+  const winterRes = (await callOffers({ ...args, monthly_distribution_pct: winter, limit: 10 })).structuredContent;
+  assert(winterRes.available === true, "winter monthly distribution");
+  for (const offer of [...flatRes.offers, ...winterRes.offers]) {
+    const b = offer.breakdown;
+    assert(Math.abs(b.energy_eur + b.network_eur + b.system_charges_eur + b.taxes_eur - b.discounts_eur - offer.annual_eur) <= 0.05, "breakdown with custom months");
+  }
+  for (const bad of [[8.33, 8.33], Array.from({ length: 12 }, () => 10), [...flat.slice(1), -1], Array.from({ length: 13 }, () => 100 / 13)]) {
+    const badRes = await callOffers({ ...args, monthly_distribution_pct: bad });
+    assert(badRes.isError === true, `monthly_distribution_pct ${JSON.stringify(bad)} should be rejected`);
+  }
 
   const nonResident = (await callOffers({ ...args, resident: false, limit: 10 })).structuredContent;
   assert(nonResident.available === true, "non-resident unavailable");

@@ -675,6 +675,7 @@ export async function scanOffers(
         forward,
         shape,
         durataMesi: PLACET_DURATA_MESI,
+        calendarMonthShares: query.monthShares,
       });
       return {
         offerKey: `placet:${row.id}`,
@@ -745,6 +746,7 @@ export async function scanOffers(
         shape,
         sconti: byScontoRaw.get(row.id) ?? [],
         durataMesi,
+        calendarMonthShares: query.monthShares,
       });
       return {
         offerKey: `ml:${row.id}`,

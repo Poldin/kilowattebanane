@@ -202,6 +202,8 @@ export function estimateOfferBill(
     shape: PunShape | null;
     sconti?: ScontoInput[];
     durataMesi?: number | null;
+    /** Share of the annual kWh by calendar month (January..December, sums to 1); default: standard seasonal profile. */
+    calendarMonthShares?: readonly number[];
   },
 ): BillEstimate | null {
   if (kernel.needsForward && options.forward.punEurKwh == null) return null;
@@ -214,7 +216,7 @@ export function estimateOfferBill(
   const monthStarts = options.forward.months ?? [];
   const starts = Array.from({ length: n }, (_, i) => monthStarts[i]?.start ?? "");
   const puns = Array.from({ length: n }, (_, i) => monthStarts[i]?.punEurKwh ?? pun0);
-  const monthShares = monthKwhShares({ profilo, starts, punEurKwh: puns });
+  const monthShares = monthKwhShares({ profilo, starts, punEurKwh: puns, calendarShares: options.calendarMonthShares });
   const kwhByMonth = monthShares.map((share) => options.consumoKwh * share);
   const vendorFixed = kernel.eurYearFixed;
   const dispFromVendor = kernel.dispacciamentoEurKwh > 0;

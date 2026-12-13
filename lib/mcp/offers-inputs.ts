@@ -4,27 +4,26 @@
  * No I/O here, so the logic is testable without the database.
  */
 
+import { STANDARD_MONTH_WEIGHT } from "@/lib/offerte/consumo-profile";
+
 export const OFFERS_KWH_MIN = 500;
 export const OFFERS_KWH_MAX = 20000;
 /** Typical Italian household (ARERA reference customer): 2,700 kWh/year, 3 kW, resident. */
 export const DEFAULT_ANNUAL_KWH = 2700;
 export const DEFAULT_POWER_KW = 3;
 
-export type ConsumptionSource = "bands" | "annual_kwh" | "household_profile" | "default_typical";
-export type Precision = "high" | "good" | "rough" | "indicative";
+export type ConsumptionSource = "bands" | "annual_kwh" | "default_typical";
+export type Precision = "high" | "good" | "indicative";
 
 export type ConsumptionInputs = {
   bandSum: number | null;
   annualKwh: number | null;
-  /** A household_profile object was given. */
-  hasHouseholdProfile?: boolean;
 };
 
-/** Priority: bands, then annual kWh, then household profile, then the typical household. */
+/** Priority: bands, then annual kWh, then the typical household. */
 export function consumptionSourceOf(input: ConsumptionInputs): ConsumptionSource {
   if (input.bandSum != null) return "bands";
   if (input.annualKwh != null) return "annual_kwh";
-  if (input.hasHouseholdProfile) return "household_profile";
   return "default_typical";
 }
 
@@ -34,8 +33,6 @@ export function precisionOf(source: ConsumptionSource): Precision {
       return "high";
     case "annual_kwh":
       return "good";
-    case "household_profile":
-      return "rough";
     default:
       return "indicative";
   }
@@ -54,10 +51,7 @@ export type NextQuestionState = {
  */
 export function nextBestQuestion(state: NextQuestionState): string | null {
   if (state.source === "default_typical") {
-    return "What is the annual electricity consumption in kWh, ideally split by F1/F2/F3? It is on the latest bill (consumo annuo, in the consumption section) or on the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE). Pass it as consumption_by_band or annual_consumption_kwh. If the user cannot get it, you may estimate it yourself and say it is an estimate, or ask the household questions (how many people live there, how the home is used, cooking, hot water, air conditioners, electric heating, main appliances) and pass them as household_profile.";
-  }
-  if (state.source === "household_profile") {
-    return "What is the annual electricity consumption in kWh, ideally split by F1/F2/F3? The latest bill (consumo annuo) or the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE) shows it and replaces the estimate from the household profile. Pass it as consumption_by_band or annual_consumption_kwh.";
+    return "What is the annual electricity consumption in kWh, ideally split by F1/F2/F3? It is on the latest bill (consumo annuo, in the consumption section) or on the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE). Pass it as consumption_by_band or annual_consumption_kwh. If the user cannot get it, you may pass your own estimate as annual_consumption_kwh, but tell the user it is an estimate.";
   }
   if (state.source === "annual_kwh") {
     return "Does the bill show kWh by band (F1, F2, F3 in the consumption detail)? Pass them as consumption_by_band for the most precise result.";
@@ -156,15 +150,41 @@ function kwhText(kwh: number) {
 }
 
 /**
- * Warning when the consumption does not come from the bill (household_profile estimate or typical default).
+ * Warning when the consumption does not come from the bill (typical default).
  * Null when the kWh were given (bands or annual kWh).
  */
-export function estimateWarning(source: ConsumptionSource, usedKwh: number): string | null {
+export function estimateWarning(source: ConsumptionSource): string | null {
   if (source === "default_typical") {
     return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
   }
-  if (source === "household_profile") {
-    return `Without the actual consumption, this ranking is based on about ${kwhText(usedKwh)} kWh/year estimated from your household profile using the Portale Offerte model, which is approximate and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
-  }
   return null;
+}
+
+/** Tolerance on the sum of monthly_distribution_pct, in percentage points. */
+const MONTHLY_PCT_TOLERANCE = 1;
+
+/**
+ * monthly_distribution_pct (12 values, January to December, % of the annual kWh) -> shares that sum
+ * to exactly 1, normalized when the sum is within 100 ±1. Anything else is an error message.
+ */
+export function monthSharesFromPct(values: number[]): { shares: number[] } | { error: string } {
+  if (values.length !== 12 || values.some((value) => typeof value !== "number" || !Number.isFinite(value) || value < 0)) {
+    return { error: "monthly_distribution_pct must be exactly 12 non-negative numbers (January to December), percentages of the annual consumption." };
+  }
+  const sum = values.reduce((total, value) => total + value, 0);
+  if (Math.abs(sum - 100) > MONTHLY_PCT_TOLERANCE) {
+    return {
+      error: `monthly_distribution_pct must sum to 100 (±${MONTHLY_PCT_TOLERANCE}); the 12 values sum to ${Math.round(sum * 100) / 100}. Pass the share of the annual kWh used in each month, in %, January to December.`,
+    };
+  }
+  return { shares: values.map((value) => value / sum) };
+}
+
+export function pctRound(share: number) {
+  return Math.round(share * 10000) / 100;
+}
+
+/** The default seasonal split over January..December in % (STANDARD_MONTH_WEIGHT / 12), two decimals. */
+export function defaultMonthlyPct() {
+  return STANDARD_MONTH_WEIGHT.map((weight) => pctRound(weight / 12));
 }
