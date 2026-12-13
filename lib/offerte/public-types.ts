@@ -102,6 +102,9 @@ export type OfferteSconto = {
   stima?: boolean;
   /** Normalized conditions (domiciliazione, bolletta_web, nuovi_clienti, ...). */
   condizioni?: string[];
+  /** Conditions the customer must meet: direct_debit, paperless_bill, stay_months, regular_payment, clawback_on_exit, new_customers_only. */
+  requires?: string[];
+  stayMonths?: number | null;
 };
 
 export type OfferteHitDettaglio = {

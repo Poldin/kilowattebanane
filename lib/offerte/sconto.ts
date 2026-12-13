@@ -39,7 +39,19 @@ export type ScontoNorm = {
   affidabilita?: "alta" | "media" | "bassa" | null;
   needs_review?: boolean | null;
   nota?: string | null;
+  /** Conditions the customer must meet for the discount to hold (kwb_offer_sconti_norm.requires). */
+  requires?: string[] | null;
+  stay_months?: number | null;
 };
+
+export type ScontoRequisito =
+  | "direct_debit"
+  | "paperless_bill"
+  | "stay_months"
+  | "regular_payment"
+  | "clawback_on_exit"
+  | "new_customers_only"
+  | "other";
 
 const MONTH_WORD: Record<string, number> = {
   primo: 1,
@@ -302,6 +314,9 @@ export type ScontoValutato = {
   stima: boolean;
   condizioni: string[];
   nota: string | null;
+  /** Conditions the customer must meet (machine-readable). */
+  requires: string[];
+  stayMonths: number | null;
 };
 
 /** Per-discount status for outputs (MCP, UI): counted with first-year value, or excluded with a reason. */
@@ -323,6 +338,8 @@ export function describeSconti(
         stima: false,
         condizioni: row.norm.condizioni ?? [],
         nota: row.norm.nota ?? null,
+        requires: counted ? normRequires(row.norm) : [],
+        stayMonths: counted ? (row.norm.stay_months ?? null) : null,
       };
     }
     const counted = eur > 0;
@@ -334,13 +351,73 @@ export function describeSconti(
       stima: true,
       condizioni: [],
       nota: null,
+      ...legacyRequires(row, counted),
     };
   });
 }
 
+/** Normalized requires; falls back to the older condizioni list for rows normalized before requires existed. */
+function normRequires(norm: ScontoNorm) {
+  if (norm.requires) return norm.requires;
+  const out: string[] = [];
+  for (const c of norm.condizioni ?? []) {
+    if (c === "domiciliazione") out.push("direct_debit");
+    else if (c === "bolletta_web") out.push("paperless_bill");
+    else if (c === "nuovi_clienti") out.push("new_customers_only");
+  }
+  return out;
+}
+
+/** Not normalized yet: infer conditions from the portal codes and text, and flag them as such. */
+function legacyRequires(row: ScontoInput, counted: boolean) {
+  if (!counted) return { requires: [] as string[], stayMonths: null };
+  const code = padCode(row.condizione_applicazione);
+  const text = (String(row.nome ?? "") + " " + String(row.descrizione ?? "") + " " + String(row.descrizione_condizione ?? "")).toLowerCase();
+  const out = new Set<string>();
+  if (code === "03" || /\bsdd\b|addebito|domicilia|\brid\b|pagamento automatico/.test(text)) out.add("direct_debit");
+  if (code === "01" || code === "02" || code === "03" || /bolletta (digitale|web|elettronica|online)|e-?mail|\bmail\b|formato elettronico|fattura elettronica/.test(text)) {
+    out.add("paperless_bill");
+  }
+  if (/fedelt|permanenza|regolare pagamento/.test(text)) out.add("stay_months");
+  return { requires: [...out], stayMonths: null };
+}
+
+function eurLabel(value: number) {
+  const rounded = Math.round(value * 100) / 100;
+  return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(".", ",")) + " €";
+}
+
+const ACTION_REQUIRES = new Set(["direct_debit", "paperless_bill", "stay_months", "regular_payment", "clawback_on_exit", "other"]);
+
+export function isConditionalRequires(requires: string[]) {
+  return requires.some((r) => ACTION_REQUIRES.has(r));
+}
+
+/** Plain-Italian sentence a model can relay verbatim, e.g. "30 € solo con addebito diretto (SDD) e bolletta via email". */
+export function scontoConditionText(
+  nome: string,
+  eur: number | null,
+  requires: string[],
+  stayMonths: number | null,
+  estimate: boolean,
+) {
+  const amount = eur != null && eur > 0 ? eurLabel(eur) : 'lo sconto "' + nome + '"';
+  const parts: string[] = [];
+  if (requires.includes("direct_debit")) parts.push("con addebito diretto (SDD/domiciliazione)");
+  if (requires.includes("paperless_bill")) parts.push("con bolletta via email/digitale");
+  if (requires.includes("stay_months")) parts.push(stayMonths ? "se resti cliente per almeno " + stayMonths + " mesi" : "se resti cliente per il periodo richiesto");
+  if (requires.includes("regular_payment")) parts.push("se paghi le bollette regolarmente");
+  if (requires.includes("clawback_on_exit")) parts.push("che può essere richiesto indietro se cambi fornitore prima del periodo previsto");
+  if (requires.includes("other")) parts.push("a una condizione indicata dal venditore");
+  const eligibility = requires.includes("new_customers_only") ? " (riservato ai nuovi clienti)" : "";
+  if (parts.length === 0) return eligibility ? amount + " riservati ai nuovi clienti" : null;
+  const stima = estimate ? " (importo stimato)" : "";
+  return amount + stima + " solo " + parts.join(" e ") + eligibility;
+}
+
 function legacyExclusionReason(row: ScontoInput) {
   const unit = padCode(row.unita_misura);
-  if (padCode(row.validita) === "03") return "vale solo dopo i primi 12 mesi";
+  if (padCode(row.validita) === "03") return "vantaggio che parte dopo il primo anno";
   if (unit === "06") return "sconto percentuale: non convertito in euro";
   const condizione = padCode(row.condizione_applicazione);
   if (condizione === "99") return "condizione 'altro' non verificabile";

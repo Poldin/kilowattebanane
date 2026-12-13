@@ -789,7 +789,8 @@ function topScontiFor(
   for (const row of sconti) {
     const offer = offerById.get(row.offer_id);
     if (!offer || offer.fascia !== fascia || offer.prezzo !== prezzo) continue;
-    if (padCode(row.validita) === "03") continue;
+    // Normalized discounts decide by their own months/liquido; the raw ARERA code only rules the legacy path.
+    if (!row.norm && padCode(row.validita) === "03") continue;
     const nome = row.nome?.replace(/\s+/g, " ").trim() || "Sconto";
     const text = `${nome} ${row.descrizione ?? ""} ${row.descrizione_condizione ?? ""}`;
     if (isReferralSconto(text) || isHighPowerOnlySconto(text)) continue;
