@@ -46,6 +46,7 @@ export const SEARCH_FIELD_SOURCES = {
 /** One tag per group/field of get_offer_details. */
 export const DETAILS_FIELD_SOURCES = {
   official: T,
+  "official.dispatching[]": { "code, label, nome, valore": T, explanation: I },
   "official.offer.first_seen_on, official.offer.last_seen_on": "calcolo_kwb (dates our nightly import first/last saw the offer)",
   "kwb.cost": { "*": C, "profile, defaults_used": S, "discounts_counted[], discounts_excluded[], discount_conditions_summary": I },
   "kwb.discounts_normalized[]": { "name, original_value": T, "counted, first_year_eur": C, "reason, condition_text, requires, stay_months, conditional, norm": I, "estimate=true": S, condition_text_source: "per item" },
