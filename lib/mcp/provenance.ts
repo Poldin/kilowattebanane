@@ -4,8 +4,8 @@ import { z } from "zod";
  * Machine-readable provenance tags, set by the code (never by the AI):
  * - testo_ufficiale: verbatim Portale Offerte text or value, quoted exactly.
  * - interpretazione_kwb: KWB reading of official texts (highlights, normalized conditions, exclusion reasons, supplier flags).
- * - calcolo_kwb: KWB computation on official data (costs, savings, discount totals).
- * - stimato: estimate or assumption (defaults, spend/household estimates, not-yet-normalized discounts).
+ * - calcolo_kwb: KWB computation on official data (costs, discount totals).
+ * - stimato: estimate or assumption (defaults, the default monthly profile, not-yet-normalized discounts).
  */
 export const PROVENANCE_TAGS = ["testo_ufficiale", "interpretazione_kwb", "calcolo_kwb", "stimato"] as const;
 export type ProvenanceTag = (typeof PROVENANCE_TAGS)[number];
@@ -13,7 +13,7 @@ export type ProvenanceTag = (typeof PROVENANCE_TAGS)[number];
 export const provenanceTag = z.enum(PROVENANCE_TAGS);
 
 export const PROVENANCE_INFO =
-  "field_sources (set by the server) maps each field or group of the response to one provenance label: testo_ufficiale = text or value as published on the Portale Offerte; interpretazione_kwb = KWB reading of official texts (e.g. highlights, normalized discount conditions, condition_text, exclusion reasons, supplier flags); calcolo_kwb = value computed by KWB from official data (e.g. costs, savings, discount totals); stimato = estimate or assumption (e.g. defaults, spend or household estimates, discounts not yet normalized). Where items can differ, the item carries its own label (e.g. discounts_excluded[].condition_text_source).";
+  "field_sources (set by the server) maps each field or group of the response to one provenance label: testo_ufficiale = text or value as published on the Portale Offerte; interpretazione_kwb = KWB reading of official texts (e.g. highlights, normalized discount conditions, condition_text, exclusion reasons, supplier flags); calcolo_kwb = value computed by KWB from official data (e.g. costs, discount totals); stimato = estimate or assumption (e.g. defaults, the default monthly consumption profile, discounts not yet normalized). Where items can differ, the item carries its own label (e.g. discounts_excluded[].condition_text_source).";
 
 const T = "testo_ufficiale" as const;
 const I = "interpretazione_kwb" as const;
@@ -25,7 +25,7 @@ export const SEARCH_FIELD_SOURCES = {
   "offers[]": {
     "market, offer_code, name, seller, price_type, duration_months, valid_from, valid_to, withdrawal_fee, links": T,
     "rank, band_structure, green_energy, resident_eligibility": I,
-    "annual_eur, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, savings_vs_*, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
+    "annual_eur, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
     "energy_price.bands, energy_price.index, energy_price.index_coefficient": T,
     highlights: I,
     "discounts_counted[]": {
@@ -38,9 +38,12 @@ export const SEARCH_FIELD_SOURCES = {
     "discount_conditions_summary, supplier_flag": I,
     "discounts_estimate=true": S,
   },
-  "profile, reference, current_offer": C,
-  "precision, consumption_source, estimate_warning, defaults_used, household_estimate, spend_estimate, pun_assumption, assumptions": S,
-  "location, coverage, filters, current_market, total_matched": T,
+  profile: {
+    "annual_kwh, f1_kwh, f2_kwh, f3_kwh, contracted_power_kw, resident, band_split, month_split": C,
+    monthly_distribution_pct: "per month_split: custom = indicato dall'utente (input), standard = stimato (profilo stagionale di default)",
+  },
+  "precision, consumption_source, estimate_warning, defaults_used, pun_assumption, assumptions": S,
+  "location, coverage, filters, total_matched": T,
 } as const;
 
 /** One tag per group/field of get_offer_details. */

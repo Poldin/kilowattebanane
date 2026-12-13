@@ -47,15 +47,20 @@ export function monthKwhShares(options: {
   profilo: OfferteConsumoProfilo;
   starts: string[];
   punEurKwh?: Array<number | null | undefined>;
+  /**
+   * Share of the annual kWh by CALENDAR month (index 0 = January ... 11 = December), summing to 1.
+   * Replaces the default seasonal weights; each bill month takes the share of its own calendar month.
+   */
+  calendarShares?: readonly number[];
 }) {
-  const { profilo, starts, punEurKwh = [] } = options;
+  const { profilo, starts, punEurKwh = [], calendarShares } = options;
   const n = starts.length;
   const out = Array.from({ length: n }, () => (n > 0 ? 1 / n : 0));
   for (let offset = 0; offset < n; offset += 12) {
     const len = Math.min(12, n - offset);
     const base = Array.from({ length: len }, (_, i) => {
       const month = calendarMonthIndex(starts[offset + i] ?? "");
-      return month == null ? 1 / 12 : STANDARD_MONTH_WEIGHT[month] / 12;
+      return month == null ? 1 / 12 : (calendarShares?.[month] ?? STANDARD_MONTH_WEIGHT[month] / 12);
     });
     const normBase = normalize(base);
     if (profilo !== "oculato") {

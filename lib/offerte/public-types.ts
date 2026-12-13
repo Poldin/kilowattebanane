@@ -33,6 +33,8 @@ export type OfferteSearchQuery = {
   shareF1?: number;
   shareF2?: number;
   shareF3?: number;
+  /** Share of the annual kWh by calendar month, January..December, summing to 1. Default: standard seasonal profile. */
+  monthShares?: number[];
   /** Only offers with a green-energy component (name heuristic, see kernel.hasGreenComponent). */
   verde?: boolean;
   /** Only this Portale Offerte offer code. */
