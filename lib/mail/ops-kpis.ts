@@ -12,6 +12,18 @@ import {
   loadFeedbackStats,
   type OpsFeedbackStats,
 } from "@/lib/mail/ops-feedback";
+import {
+  emptySupplierStats,
+  loadSupplierStats,
+  supplierTextLines,
+  type OpsSupplierStats,
+} from "@/lib/mail/ops-suppliers";
+import {
+  emptyMcpStats,
+  loadMcpStats,
+  mcpTextLines,
+  type OpsMcpStats,
+} from "@/lib/mail/ops-mcp";
 
 const OFFERTE_KINDS: ImportKind[] = ["parametri_e", "placet_e", "ml_e"];
 
@@ -115,6 +127,8 @@ export type OpsKpiReport = {
   };
   learn: OpsLearnStats;
   feedback: OpsFeedbackStats;
+  suppliers: OpsSupplierStats;
+  mcp: OpsMcpStats;
 };
 
 type ImportRunRow = {
@@ -332,6 +346,8 @@ export function formatOpsKpiText(report: OpsKpiReport) {
     `FORWARD      ${forwardSourceLine(report.forward.gme)} · ${forwardSourceLine(report.forward.cme)}`,
     `LEARN        ${formatLearnLine(report.learn)}`,
     ...feedbackTextLines(report.feedback),
+    ...supplierTextLines(report.suppliers),
+    ...mcpTextLines(report.mcp),
   ].join("\n");
 }
 
@@ -361,6 +377,8 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     cerYesterdayRes,
     cerPullRes,
     feedbackStats,
+    supplierStats,
+    mcpStats,
   ] = await Promise.all([
     supabase
       .from("subscribers")
@@ -438,6 +456,14 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     loadFeedbackStats(supabase, today).catch((error: unknown) => {
       console.error("ops feedback stats", error instanceof Error ? error.message : "unknown error");
       return emptyFeedbackStats();
+    }),
+    loadSupplierStats(supabase, today).catch((error: unknown) => {
+      console.error("ops supplier stats", error instanceof Error ? error.message : "unknown error");
+      return emptySupplierStats();
+    }),
+    loadMcpStats(supabase, today).catch((error: unknown) => {
+      console.error("ops mcp stats", error instanceof Error ? error.message : "unknown error");
+      return emptyMcpStats(today, "lettura fallita");
     }),
   ]);
 
@@ -600,6 +626,8 @@ export async function loadOpsKpiReport(): Promise<OpsKpiReport> {
     forward: { gme: gmeRes, cme: cmeRes },
     learn,
     feedback: feedbackStats,
+    suppliers: supplierStats,
+    mcp: mcpStats,
   };
 }
 

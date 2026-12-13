@@ -19,6 +19,12 @@ import {
   feedbackSummaryLine,
   feedbackTrendLine,
 } from "@/lib/mail/ops-feedback";
+import {
+  supplierNewsLines,
+  supplierNewsSummaryLine,
+  supplierOutsideLine,
+} from "@/lib/mail/ops-suppliers";
+import { mcpAlertsLine, mcpCallsLine, mcpSummaryLine, mcpToolsLine } from "@/lib/mail/ops-mcp";
 
 export function OpsKpiEmail({ report }: { report: OpsKpiReport }) {
   const sign = (value: number) => (value > 0 ? `+${value}` : String(value));
@@ -92,6 +98,36 @@ export function OpsKpiEmail({ report }: { report: OpsKpiReport }) {
               ))}
             </>
           ) : null}
+
+          <Text style={styles.row}>
+            <span style={styles.label}>FORNITORI</span>
+            {supplierNewsSummaryLine(report.suppliers)}
+          </Text>
+          {supplierNewsLines(report.suppliers).map((line, index) => (
+            <Text key={"supplier-" + index} style={styles.feedbackItem}>
+              <span style={styles.label}>{"\u00a0"}</span>
+              {line}
+            </Text>
+          ))}
+          {supplierOutsideLine(report.suppliers) ? (
+            <Text style={styles.feedbackItem}>
+              <span style={styles.label}>{"\u00a0"}</span>
+              {supplierOutsideLine(report.suppliers)}
+            </Text>
+          ) : null}
+
+          <Text style={styles.row}>
+            <span style={styles.label}>MCP</span>
+            {mcpSummaryLine(report.mcp)}
+          </Text>
+          {[mcpCallsLine(report.mcp), mcpToolsLine(report.mcp), mcpAlertsLine(report.mcp)]
+            .filter(Boolean)
+            .map((line, index) => (
+              <Text key={"mcp-" + index} style={styles.feedbackItem}>
+                <span style={styles.label}>{"\u00a0"}</span>
+                {line}
+              </Text>
+            ))}
 
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
