@@ -253,7 +253,9 @@ export const offerDetailsInput = z.strictObject({
   offer_code: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9]{8,40}$/, "Use the Portale Offerte offer code (offer_code from find_best_electricity_offers, or 'codice offerta' on the bill).")
+    // Real Portale Offerte codes also contain "_", "-" and "." (e.g. D_PLCINDEX_0918, 000606ESFFP01XXE-PLACETFCASA----,
+    // 026756ESVFL01XXFUTURA_3.0_EE_SML), besides letters and digits.
+    .regex(/^[A-Za-z0-9._-]{8,40}$/, "Use the Portale Offerte offer code (offer_code from find_best_electricity_offers, or 'codice offerta' on the bill).")
     .describe("Portale Offerte offer code: offers[].offer_code from find_best_electricity_offers, or the 'codice offerta' on a bill."),
   cap: z.string().regex(/^\d{5}$/).optional().describe("CAP of the supply, for the cost calc. Needed for local offers. If omitted: national calc (local offers are not priced)."),
   annual_consumption_kwh: z.number().min(OFFERS_KWH_MIN).max(OFFERS_KWH_MAX).optional().describe("kWh/yr for the cost calc. If omitted: " + DEFAULT_ANNUAL_KWH + " (stimato)."),
@@ -318,7 +320,9 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
     const { data, error } = await client
       .from(table)
       .select("*")
-      .ilike("cod_offerta", code)
+      // "_" is a single-character wildcard in ILIKE: escape it (and % and \) so codes like
+      // 023827ESVFL01XX23_BTA_RETURN____ do not match a different offer.
+      .ilike("cod_offerta", code.replace(/[\\%_]/g, (ch) => "\\" + ch))
       .order("is_current", { ascending: false })
       .order("last_seen_on", { ascending: false })
       .limit(1);
