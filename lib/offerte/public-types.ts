@@ -105,6 +105,10 @@ export type OfferteSconto = {
   /** Conditions the customer must meet: direct_debit, paperless_bill, stay_months, regular_payment, clawback_on_exit, new_customers_only. */
   requires?: string[];
   stayMonths?: number | null;
+  /** Our normalization note (kwb_offer_sconti_norm.nota). */
+  nota?: string | null;
+  /** Official condition text (descrizione_condizione). */
+  condizioneTesto?: string | null;
 };
 
 export type OfferteHitDettaglio = {
