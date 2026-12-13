@@ -1,5 +1,5 @@
 import { POTENZA_STANDARD_CASA_KW } from "@/lib/offerte/potenza";
-import type { ScontoInput } from "@/lib/offerte/sconto";
+import type { ScontoInput, ScontoNorm } from "@/lib/offerte/sconto";
 
 export type ScontoAxisShift = {
   monthlyEur: number;
@@ -39,6 +39,7 @@ export function scontoEnergyCut(shift: ScontoAxisShift, monthIndex: number) {
 }
 
 function scontoDelta(row: ScontoInput, potenzaKw: number) {
+  if (row.norm) return normDelta(row.norm, potenzaKw, row.nome?.replace(/\s+/g, " ").trim() || "sconto");
   const validita = padCode(row.validita);
   if (validita === "03") return null;
   const condizione = padCode(row.condizione_applicazione);
@@ -89,6 +90,35 @@ function scontoDelta(row: ScontoInput, potenzaKw: number) {
     };
   }
   return null;
+}
+
+/** Same axes from the normalized reading (kwb_offer_sconti_norm): no text parsing. */
+function normDelta(norm: ScontoNorm, potenzaKw: number, nota: string) {
+  if (!norm.liquido) return null;
+  const amount = asPositive(norm.importo ?? null);
+  if (amount == null) return null;
+  const all = (norm.mesi ?? []).filter((month) => month >= 1);
+  const year1 = all.filter((month) => month <= 12).length;
+  if (year1 === 0) return null;
+  switch (norm.unita) {
+    case "eur_una_tantum":
+      return { monthlyEur: (amount * year1) / all.length / 12, energyEurKwh: 0, nota };
+    case "eur_anno":
+      return { monthlyEur: (amount * year1) / 12 / 12, energyEurKwh: 0, nota };
+    case "eur_mese":
+      return { monthlyEur: (amount * year1) / 12, energyEurKwh: 0, nota };
+    case "eur_kw_anno":
+      return { monthlyEur: (amount * potenzaKw * year1) / 12 / 12, energyEurKwh: 0, nota };
+    case "eur_kwh": {
+      const share = (year1 / 12) * (norm.quota_consumi ?? 1);
+      if (norm.kwh_max_anno != null) {
+        return { monthlyEur: (amount * norm.kwh_max_anno * share) / 12, energyEurKwh: 0, nota };
+      }
+      return { monthlyEur: 0, energyEurKwh: amount * share, nota };
+    }
+    default:
+      return null;
+  }
 }
 
 const MONTH_WORD: Record<string, number> = {

@@ -92,6 +92,16 @@ export type OfferteSconto = {
   nome: string;
   descrizione: string | null;
   valore: string | null;
+  /** Counted in annualEur (first 12 months). Absent on older payloads. */
+  conteggiato?: boolean;
+  /** First-year value (EUR) at the searched profile when counted. */
+  eurPrimoAnno?: number | null;
+  /** Why it is not counted. */
+  motivo?: string | null;
+  /** true = not normalized yet, amount read by the text rules (estimate). */
+  stima?: boolean;
+  /** Normalized conditions (domiciliazione, bolletta_web, nuovi_clienti, ...). */
+  condizioni?: string[];
 };
 
 export type OfferteHitDettaglio = {

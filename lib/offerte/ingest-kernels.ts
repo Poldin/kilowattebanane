@@ -118,8 +118,8 @@ export async function rebuildOfferKernels() {
     ),
     loadByIds<DispRow>("po_ml_e_dispacciamento", "offer_id, valore, nome", mlIds),
     loadByIds<ScontoRow>(
-      "po_ml_e_sconti",
-      "offer_id, nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione, iva_sconto",
+      "kwb_sconti_v",
+      "offer_id, nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione, iva_sconto, norm",
       mlIds,
     ),
   ]);

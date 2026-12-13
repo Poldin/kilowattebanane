@@ -1,3 +1,4 @@
+import { year1ScontoEur, type ScontoNorm } from "@/lib/offerte/sconto";
 import { unstable_cache } from "next/cache";
 import { areraPrezzoOrarioKind, resolveOffertePlan } from "@/lib/offerte/codice";
 import { offerteReadClient, paginateSelect } from "@/lib/offerte/db";
@@ -110,6 +111,7 @@ type MlScontoStatRow = {
   unita_misura: string | null;
   condizione_applicazione: string | null;
   descrizione_condizione: string | null;
+  norm?: ScontoNorm | null;
 };
 
 type ClusterRow = {
@@ -472,9 +474,9 @@ async function loadLiveSconti(offerIds: number[]) {
     const slice = offerIds.slice(i, i + 200);
     const page = await paginateSelect<MlScontoStatRow>((from, to) =>
       client
-        .from("po_ml_e_sconti")
+        .from("kwb_sconti_v")
         .select(
-          "offer_id, nome, descrizione, tipologia_prezzo, validita, valore, unita_misura, condizione_applicazione, descrizione_condizione",
+          "offer_id, nome, descrizione, tipologia_prezzo, validita, valore, unita_misura, condizione_applicazione, descrizione_condizione, norm",
         )
         .in("offer_id", slice)
         .range(from, to),
@@ -852,6 +854,14 @@ function topScontiFor(
 }
 
 function annualizeSconto(row: MlScontoStatRow, text: string) {
+  if (row.norm) {
+    if (!row.norm.liquido) return null;
+    const valued = year1ScontoEur([row], {
+      consumoKwh: SCONTO_RANK_CONSUMO_KWH,
+      potenzaKw: POTENZA_STANDARD_CASA_KW,
+    });
+    return valued.eur > 0 ? { annualEur: valued.eur, nota: null as string | null } : null;
+  }
   const amount = asPositive(row.valore);
   if (amount == null) return null;
   const unit = padCode(row.unita_misura);

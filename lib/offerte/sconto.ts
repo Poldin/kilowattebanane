@@ -8,6 +8,37 @@ export type ScontoInput = {
   condizione_applicazione?: string | null;
   descrizione_condizione?: string | null;
   iva_sconto?: string | null;
+  /** Normalized reading from kwb_offer_sconti_norm (via the kwb_sconti_v view). Null/absent = not normalized yet. */
+  norm?: ScontoNorm | null;
+};
+
+export type ScontoNormUnita =
+  | "eur_una_tantum"
+  | "eur_anno"
+  | "eur_mese"
+  | "eur_kw_anno"
+  | "eur_kwh"
+  | "percentuale"
+  | "nessuno";
+
+/** One discount read once at import time (Bob/AI or manual) instead of regexes at ranking time. */
+export type ScontoNorm = {
+  importo?: number | null;
+  unita: ScontoNormUnita;
+  /** Supply months (1 = first) where it accrues. eur_una_tantum: spread over these months. eur_anno: importo/12 each month. */
+  mesi?: number[] | null;
+  oltre_primo_anno?: boolean | null;
+  kwh_max_anno?: number | null;
+  quota_consumi?: number | null;
+  fasce?: string | null;
+  fascia_oraria?: string | null;
+  percentuale_su?: string | null;
+  condizioni?: string[] | null;
+  liquido: boolean;
+  motivo_esclusione?: string | null;
+  affidabilita?: "alta" | "media" | "bassa" | null;
+  needs_review?: boolean | null;
+  nota?: string | null;
 };
 
 const MONTH_WORD: Record<string, number> = {
@@ -176,10 +207,17 @@ export function scontoByMonth(
   const flatKwh = consumo / 12;
   const kwhAt = (index: number) => options.kwhByMonth?.[index] ?? flatKwh;
 
+  let stima = false;
   for (const row of sconti) {
+    if (row.norm) {
+      if (row.iva_sconto) iva = /si|1|true/i.test(row.iva_sconto);
+      applyNorm(row.norm, { n, consumo, potenzaKw: options.potenzaKw, monthRate, lumps });
+      continue;
+    }
     if (!isLiquidSconto(row)) continue;
     const amount = asNumber(row.valore);
     if (amount == null || amount <= 0) continue;
+    stima = true;
     const text = `${row.nome ?? ""} ${row.descrizione ?? ""} ${row.descrizione_condizione ?? ""}`;
     const months = parseScontoMonths(text, row.validita, n).filter((month) => month >= 1 && month <= n);
     if (months.length === 0) continue;
@@ -215,7 +253,100 @@ export function scontoByMonth(
   }
 
   const eur = monthRate.map((rate, i) => rate * kwhAt(i) + lumps[i]!);
-  return { eur, iva };
+  return { eur, iva, stima };
+}
+
+function applyNorm(
+  norm: ScontoNorm,
+  ctx: { n: number; consumo: number; potenzaKw: number; monthRate: number[]; lumps: number[] },
+) {
+  if (!norm.liquido) return;
+  const amount = asNumber(norm.importo);
+  if (amount == null || amount <= 0) return;
+  const months = (norm.mesi ?? []).filter((month) => month >= 1 && month <= ctx.n);
+  if (months.length === 0) return;
+  if (norm.unita === "eur_una_tantum") {
+    const each = amount / months.length;
+    for (const month of months) ctx.lumps[month - 1] += each;
+    return;
+  }
+  if (norm.unita === "eur_anno") {
+    for (const month of months) ctx.lumps[month - 1] += amount / 12;
+    return;
+  }
+  if (norm.unita === "eur_mese") {
+    for (const month of months) ctx.lumps[month - 1] += amount;
+    return;
+  }
+  if (norm.unita === "eur_kw_anno") {
+    for (const month of months) ctx.lumps[month - 1] += (amount * ctx.potenzaKw) / 12;
+    return;
+  }
+  if (norm.unita !== "eur_kwh") return;
+  const cap = asNumber(norm.kwh_max_anno);
+  const kwhShare = cap != null && ctx.consumo > 0 ? Math.min(1, cap / ctx.consumo) : 1;
+  const quota = asNumber(norm.quota_consumi) ?? 1;
+  const effective = amount * kwhShare * quota;
+  for (const month of months) ctx.monthRate[month - 1] = Math.max(ctx.monthRate[month - 1]!, effective);
+}
+
+export type ScontoValutato = {
+  nome: string;
+  /** Counted in the ranking (first 12 months). */
+  conteggiato: boolean;
+  /** First-year value in EUR (before VAT handling) at the given profile; null when not counted. */
+  eurPrimoAnno: number | null;
+  /** Why it is not counted. */
+  motivo: string | null;
+  /** true = read by the old text rules (not normalized yet): the amount is an estimate. */
+  stima: boolean;
+  condizioni: string[];
+  nota: string | null;
+};
+
+/** Per-discount status for outputs (MCP, UI): counted with first-year value, or excluded with a reason. */
+export function describeSconti(
+  sconti: ScontoInput[],
+  options: { consumoKwh: number; potenzaKw: number },
+): ScontoValutato[] {
+  return sconti.map((row) => {
+    const nome = row.nome?.replace(/\s+/g, " ").trim() || "Sconto";
+    const one = scontoByMonth([row], { ...options, months: 12 });
+    const eur = Math.round(one.eur.reduce((sum, value) => sum + value, 0) * 100) / 100;
+    if (row.norm) {
+      const counted = row.norm.liquido && eur > 0;
+      return {
+        nome,
+        conteggiato: counted,
+        eurPrimoAnno: counted ? eur : null,
+        motivo: counted ? null : (row.norm.motivo_esclusione ?? "nessun effetto nei primi 12 mesi"),
+        stima: false,
+        condizioni: row.norm.condizioni ?? [],
+        nota: row.norm.nota ?? null,
+      };
+    }
+    const counted = eur > 0;
+    return {
+      nome,
+      conteggiato: counted,
+      eurPrimoAnno: counted ? eur : null,
+      motivo: counted ? null : legacyExclusionReason(row),
+      stima: true,
+      condizioni: [],
+      nota: null,
+    };
+  });
+}
+
+function legacyExclusionReason(row: ScontoInput) {
+  const unit = padCode(row.unita_misura);
+  if (padCode(row.validita) === "03") return "vale solo dopo i primi 12 mesi";
+  if (unit === "06") return "sconto percentuale: non convertito in euro";
+  const condizione = padCode(row.condizione_applicazione);
+  if (condizione === "99") return "condizione 'altro' non verificabile";
+  const text = `${row.nome ?? ""} ${row.descrizione ?? ""} ${row.descrizione_condizione ?? ""}`;
+  if (/porta un amico|referral|codice amico|segnalator|green club/i.test(text)) return "richiede di portare un amico (referral)";
+  return "non valutabile dai dati pubblicati";
 }
 
 export function year1ScontoEur(
@@ -224,5 +355,5 @@ export function year1ScontoEur(
 ) {
   const valued = scontoByMonth(sconti, { ...options, months: 12 });
   const eur = valued.eur.reduce((sum, value) => sum + value, 0);
-  return { eur, iva: valued.iva };
+  return { eur, iva: valued.iva, stima: valued.stima };
 }

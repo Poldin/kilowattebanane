@@ -36,6 +36,7 @@ import { loadParametriAsOf, loadParametriMap, regulatedStack } from "@/lib/offer
 import { offerResidenza, residenzaAllows } from "@/lib/offerte/residenza";
 import { OFFERTE_CACHE_TAG } from "@/lib/offerte/revalidate";
 import { loadLatestPunShape, type PunShape } from "@/lib/offerte/shape";
+import { describeSconti, type ScontoNorm } from "@/lib/offerte/sconto";
 import { readDatasetSnapshot, readGeoSnapshot } from "@/lib/offerte/search-snapshot";
 
 export type {
@@ -131,6 +132,7 @@ type MlScontoRow = {
   condizione_applicazione: string | null;
   descrizione_condizione: string | null;
   iva_sconto: string | null;
+  norm?: ScontoNorm | null;
 };
 
 type MlDispRow = { offer_id: number; valore: number | string | null; nome: string | null };
@@ -511,6 +513,7 @@ export async function searchOfferteUncached(
   const ranked = filtered.slice(offset, offset + limit);
   const scontiByOffer = formatScontiMap(
     ranked.flatMap((hit) => (hit.mlOfferId != null ? (byScontoRaw.get(hit.mlOfferId) ?? []) : [])),
+    { consumoKwh: query.consumoKwh, potenzaKw: query.potenzaKw },
   );
 
   return {
@@ -983,9 +986,9 @@ async function loadScontiRaw(offerIds: number[]) {
     const slice = offerIds.slice(i, i + 200);
     const page = await paginateSelect<MlScontoRow>((from, to) =>
       client
-        .from("po_ml_e_sconti")
+        .from("kwb_sconti_v")
         .select(
-          "offer_id, nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione, iva_sconto",
+          "offer_id, nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione, iva_sconto, norm",
         )
         .in("offer_id", slice)
         .range(from, to),
@@ -1030,16 +1033,22 @@ function groupByOffer<T extends { offer_id: number }>(rows: T[]) {
   return map;
 }
 
-function formatScontiMap(rows: MlScontoRow[]) {
+function formatScontiMap(rows: MlScontoRow[], profile: { consumoKwh: number; potenzaKw: number }) {
   const byOffer = new Map<number, OfferteSconto[]>();
   for (const row of rows) {
     const list = byOffer.get(row.offer_id) ?? [];
     const nome = row.nome?.replace(/\s+/g, " ").trim() || "Sconto";
     const descrizione = row.descrizione?.replace(/\s+/g, " ").trim() || null;
+    const [valutato] = describeSconti([row], profile);
     list.push({
       nome,
       descrizione: descrizione && descrizione !== nome ? descrizione : null,
       valore: formatScontoValore(row.valore, row.unita_misura),
+      conteggiato: valutato?.conteggiato,
+      eurPrimoAnno: valutato?.eurPrimoAnno ?? null,
+      motivo: valutato?.motivo ?? null,
+      stima: valutato?.stima,
+      condizioni: valutato?.condizioni,
     });
     byOffer.set(row.offer_id, list);
   }

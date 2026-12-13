@@ -161,6 +161,7 @@ export async function ingestMlE(
       ).length,
       delisted: typeof delisted === "number" ? delisted : 0,
       relisted,
+      scontiPending: await countScontiPending(client),
     };
     await finishImportRun(client, runId, { status: "ok", ...summary });
     return summary;
@@ -169,6 +170,16 @@ export async function ingestMlE(
     await finishImportRun(client, runId, { status: "failed", error: message });
     throw error;
   }
+}
+
+/**
+ * New or changed discounts are pending by construction: kwb_sconti_pending lists live sconti whose
+ * kwb_sconto_hash (text + structured fields) has no row in kwb_offer_sconti_norm. No AI here, just a count.
+ */
+async function countScontiPending(client: ReturnType<typeof offerteClient>) {
+  const { data, error } = await client.rpc("kwb_sconti_pending_count");
+  if (error) return null;
+  return typeof data === "number" ? data : null;
 }
 
 function attach(

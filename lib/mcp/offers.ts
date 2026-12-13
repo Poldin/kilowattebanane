@@ -30,7 +30,7 @@ import {
   type OfferteSearchQuery,
   type OfferteSearchResult,
 } from "@/lib/offerte/search";
-import type { OfferteBillBreakdown } from "@/lib/offerte/public-types";
+import type { OfferteBillBreakdown, OfferteSconto } from "@/lib/offerte/public-types";
 
 /**
  * MCP wrapper around the site search (lib/offerte/search.ts): same selection, same bill engine,
@@ -155,7 +155,17 @@ const offerSchema = z.object({
   energy_price: energyPriceSchema,
   green_energy: z.boolean(),
   resident_eligibility: z.enum(["residente", "non residente", "entrambe"]).nullable(),
-  discounts_counted: z.array(z.object({ name: z.string(), value: z.string().nullable() })),
+  discounts_counted: z.array(
+    z.object({
+      name: z.string(),
+      value: z.string().nullable(),
+      first_year_eur: z.number().nullable(),
+      conditions: z.array(z.string()),
+      estimate: z.boolean(),
+    }),
+  ),
+  discounts_excluded: z.array(z.object({ name: z.string(), value: z.string().nullable(), reason: z.string() })),
+  discounts_estimate: z.boolean(),
   savings_vs_best_placet_eur: money.nullable(),
   savings_vs_best_placet_pct: z.number().nullable(),
   savings_vs_current_eur: money.nullable(),
@@ -392,6 +402,30 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     assumptions: [],
     disclaimer: OFFERS_DISCLAIMER,
     page_url: null,
+  };
+}
+
+/**
+ * Discounts split into counted (with first-year EUR) and excluded (with reason). estimate = at least one counted
+ * discount was read by the old text rules because it has not been normalized yet ("stima").
+ */
+export function discountsOf(sconti: OfferteSconto[]) {
+  const counted = sconti.filter((sconto) => sconto.conteggiato !== false);
+  const excluded = sconti.filter((sconto) => sconto.conteggiato === false);
+  return {
+    discounts_counted: counted.map((sconto) => ({
+      name: sconto.nome,
+      value: sconto.valore,
+      first_year_eur: sconto.eurPrimoAnno != null ? round2(sconto.eurPrimoAnno) : null,
+      conditions: sconto.condizioni ?? [],
+      estimate: sconto.stima !== false,
+    })),
+    discounts_excluded: excluded.map((sconto) => ({
+      name: sconto.nome,
+      value: sconto.valore,
+      reason: sconto.motivo ?? "non conteggiato",
+    })),
+    discounts_estimate: counted.some((sconto) => sconto.stima !== false),
   };
 }
 
@@ -818,7 +852,7 @@ export async function readBestElectricityOffers(
       energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
       green_energy: hit.verde === true,
       resident_eligibility: hit.residenza ?? null,
-      discounts_counted: (hit.dettaglio.sconti ?? []).map((sconto) => ({ name: sconto.nome, value: sconto.valore })),
+      ...discountsOf(hit.dettaglio.sconti ?? []),
       savings_vs_best_placet_eur: vsPlacet,
       savings_vs_best_placet_pct: reference && vsPlacet != null ? pct(vsPlacet, reference.annual_eur) : null,
       savings_vs_current_eur: vsCurrent,
@@ -855,7 +889,7 @@ export async function readBestElectricityOffers(
     resident && powerKw <= 3
       ? "Accise: esenzione per l'abitazione di residenza fino a 3 kW sui primi 150 kWh al mese, ridotta oltre 220 kWh/mese (art. 52 D.Lgs. 504/1995)."
       : "Accise piene su tutti i kWh (l'esenzione vale solo per residenti fino a 3 kW).",
-    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Esclusi referral (porta un amico) e sconti ad altre condizioni non verificabili.",
+    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Esclusi referral (porta un amico), sconti percentuali, quelli che maturano dopo i 12 mesi e quelli ad altre condizioni (es. dual fuel, acquisto di prodotti, soci): ogni offerta li elenca in discounts_excluded con il motivo. Gli sconti sono letti da una tabella normalizzata; se discounts_estimate è true almeno uno sconto conteggiato non è ancora normalizzato e il suo importo è una stima.",
     resident
       ? "Escluse le offerte riservate ai non residenti / seconde case."
       : "Escluse le offerte riservate ai residenti.",
