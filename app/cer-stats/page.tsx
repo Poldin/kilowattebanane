@@ -8,6 +8,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { publicSiteUrl } from "@/lib/app-url";
 import { GSE_MAPPA_URL } from "@/lib/cer/public-types";
 import { loadCerStats } from "@/lib/cer/stats";
+import { loadForPrerender } from "@/lib/build-fallback";
 
 export const revalidate = 86400;
 
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CerStatsPage() {
-  const stats = await loadCerStats();
+  const stats = await loadForPrerender("cer-stats", loadCerStats);
 
   return (
     <SignupProvider>
@@ -43,7 +44,13 @@ export default async function CerStatsPage() {
               Statistiche CER
             </h1>
             <PodBanner />
-            <CerStats stats={stats} />
+            {stats ? (
+              <CerStats stats={stats} />
+            ) : (
+            <p className="mt-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Le statistiche non sono disponibili in questo momento. Riprova tra qualche minuto.
+            </p>
+            )}
           </main>
           <Footer />
         </div>

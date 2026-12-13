@@ -25,7 +25,7 @@ export default async function LearnPage() {
         Non ci capisci una mazza?!🏏
       </h1>
       <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
-        Scopri le basi e il funzionamento del mercato dell'energia elettrica.
+        Scopri le basi e il funzionamento del mercato dell&apos;energia elettrica.
       </p>
 
       {chapters.length === 0 ? (
