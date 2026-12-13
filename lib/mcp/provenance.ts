@@ -26,7 +26,7 @@ export const SEARCH_FIELD_SOURCES = {
     "market, offer_code, name, seller, price_type, duration_months, conditions_duration_months, valid_from, valid_to, subscribable_until, withdrawal_fee, links": T,
     "days_left, expiring_soon": C,
     "rank, band_structure, green_energy, resident_eligibility, conditions_duration_label": I,
-    "annual_eur, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
+    "annual_eur, annual_eur_incl_vat, annual_eur_excl_vat, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
     "energy_price.bands, energy_price.index, energy_price.index_coefficient": T,
     highlights: I,
     "discounts_counted[]": {
@@ -45,6 +45,18 @@ export const SEARCH_FIELD_SOURCES = {
   },
   "precision, consumption_source, estimate_warning, defaults_used, pun_assumption, assumptions": S,
   "location, coverage, filters, total_matched": T,
+  "vat_basis, vat_rate_pct": C,
+} as const;
+
+/** find_best_electricity_offers with customer_type business: same tags, plus what is estimated in the new business calculation. */
+export const BUSINESS_SEARCH_FIELD_SOURCES = {
+  ...SEARCH_FIELD_SOURCES,
+  calculation_notice: S,
+  business: {
+    "offers[].annual_eur (excl. VAT), offers[].annual_eur_incl_vat, offers[].breakdown": "calcolo_kwb, but the business calculation is new and not yet validated on real bills",
+    "offers[].breakdown.energy_detail.dispatching_eur": "calcolo_kwb when the offer publishes its own dispatching charge; otherwise stimato (regulated reference dispatching charge as fallback)",
+    "profile.f1_kwh, profile.f2_kwh, profile.f3_kwh when band_split = standard; profile.monthly_distribution_pct when month_split = standard": "stimato (household-type default profile)",
+  },
 } as const;
 
 /** One tag per group/field of get_offer_details. */
@@ -56,7 +68,12 @@ export const DETAILS_FIELD_SOURCES = {
   "price_lock.conditions_duration_label": I,
   "subscription_window.days_left, subscription_window.expiring_soon": C,
   "official.offer.first_seen_on, official.offer.last_seen_on": "calcolo_kwb (dates our nightly import first/last saw the offer)",
-  "kwb.cost": { "*": C, "profile, defaults_used": S, "discounts_counted[], discounts_excluded[], discount_conditions_summary": I },
+  "kwb.cost": {
+    "*": C,
+    "profile, defaults_used": S,
+    "discounts_counted[], discounts_excluded[], discount_conditions_summary": I,
+    business: "customer_type business: new calculation, not yet validated on real bills; breakdown.energy_detail.dispatching_eur is stimato when the offer does not publish its own dispatching; the F1/F2/F3 split and monthly profile are household-type defaults (stimato)",
+  },
   "kwb.discounts_normalized[]": { "name, original_value": T, "counted, first_year_eur": C, "reason, condition_text, requires, stay_months, conditional, norm": I, "estimate=true": S, condition_text_source: "per item" },
   "kwb.highlights": I,
   "kwb.supplier": { "piva, name, in_elenco_mase, trustpilot_url, google_maps_url, events_last_3y": "testo_ufficiale", "authorised_note, flag_notes": I },

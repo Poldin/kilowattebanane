@@ -468,6 +468,94 @@ async function offersChecks() {
   );
   console.log(`non-resident ok, best ${nonResident.offers[0]?.annual_eur} €`);
 
+  // Business (customer_type business): non-domestic low voltage up to 16.5 kW, costs excl. VAT.
+  const bizArgs = { cap: "30030", annual_consumption_kwh: 10000, contracted_power_kw: 15, customer_type: "business" };
+  const biz = (await callOffers(bizArgs)).structuredContent;
+  assert(biz?.available === true, `business unavailable: ${biz?.error}`);
+  assert(biz.customer_type === "business" && biz.vat_basis === "excluded" && biz.unit === "EUR/year excl. VAT" && biz.vat_rate_pct === 22, "business VAT basis");
+  assert(typeof biz.calculation_notice === "string" && biz.calculation_notice.length > 0, "business calculation_notice");
+  assert(biz.alert_suggestion === null && biz.profile.resident === null, "business: no alert suggestion, no residency");
+  assert(biz.offers.length > 0, "business offers");
+  for (const offer of biz.offers) {
+    const b = offer.breakdown;
+    assert(Math.abs(b.total_eur - offer.annual_eur_incl_vat) <= 0.005, `business total_eur ${b.total_eur} != incl ${offer.annual_eur_incl_vat}`);
+    assert(Math.abs(offer.annual_eur - (offer.annual_eur_incl_vat - b.vat_eur)) <= 0.01, `business excl ${offer.annual_eur} != incl - VAT for ${offer.offer_code}`);
+    assert(offer.annual_eur === offer.annual_eur_excl_vat && offer.annual_eur < offer.annual_eur_incl_vat, "business annual_eur is excl. VAT");
+    const full = b.energy_eur + b.network_eur + b.system_charges_eur + b.excise_eur + b.vat_eur - b.discounts_eur;
+    assert(Math.abs(full - offer.annual_eur_incl_vat) <= 0.05, `business breakdown ${full} != ${offer.annual_eur_incl_vat}`);
+    assert(offer.resident_eligibility === null, "business resident_eligibility");
+  }
+  const bizSite = await fetch(`${base}/api/offerte/search?cap=30030&consumo=10000&potenza=15&cliente=non%20domestico&limit=3`, { headers: extra });
+  assert(bizSite.ok, `business site search ${bizSite.status}`);
+  const bizSiteHits = ((await bizSite.json()).hits ?? []).slice(0, 3);
+  assert(
+    bizSiteHits.map((hit) => hit.codOfferta).join() === biz.offers.slice(0, 3).map((offer) => offer.offer_code).join(),
+    "business site top 3 differs from MCP top 3",
+  );
+  bizSiteHits.forEach((hit, i) => {
+    assert(Math.abs(Math.round(hit.annualEur * 100) / 100 - biz.offers[i].annual_eur_incl_vat) <= 0.01, `business site ${hit.annualEur} != MCP incl. VAT ${biz.offers[i].annual_eur_incl_vat}`);
+  });
+  console.log(`business ok (30030, 10,000 kWh, 15 kW): best ${biz.offers[0].annual_eur} € excl. VAT / ${biz.offers[0].annual_eur_incl_vat} € incl. VAT, top 3 = site`);
+  const bizResident = (await callOffers({ ...bizArgs, resident: false })).structuredContent;
+  assert(
+    bizResident.available === true &&
+      bizResident.offers.map((o) => `${o.offer_code}:${o.annual_eur}`).join() === biz.offers.map((o) => `${o.offer_code}:${o.annual_eur}`).join(),
+    "business: resident must be ignored",
+  );
+  assert(bizResident.assumptions.some((a) => a.includes("resident è stato ignorato")), "business: resident ignored note");
+  const bizTooHigh = await callOffers({ ...bizArgs, contracted_power_kw: 20 });
+  assert(bizTooHigh.isError === true && /not covered yet/.test(bizTooHigh.structuredContent?.error ?? ""), "business > 16.5 kW must be rejected");
+  // kWh and power are not mandatory for business: defaults (10,000 kWh, 6 kW) are declared in defaults_used and calculation_notice.
+  const bizExplicit = (await callOffers({ cap: "30030", annual_consumption_kwh: 10000, contracted_power_kw: 6, customer_type: "business" })).structuredContent;
+  assert(!bizExplicit.calculation_notice.includes("Dati non indicati") && bizExplicit.estimate_warning === null, "business with kWh and power: no default notice");
+  const bizNone = (await callOffers({ cap: "30030", customer_type: "business" })).structuredContent;
+  assert(bizNone.available === true && bizNone.offers.length > 0, "business without kWh and power must work with defaults");
+  const noneDefaults = Object.fromEntries(bizNone.defaults_used.map((d) => [d.field, d.value]));
+  assert(noneDefaults.annual_consumption_kwh === 10000 && noneDefaults.contracted_power_kw === 6, "business defaults_used: 10,000 kWh and 6 kW");
+  assert(bizNone.profile.annual_kwh === 10000 && bizNone.profile.contracted_power_kw === 6, "business default profile");
+  assert(bizNone.calculation_notice.includes("Dati non indicati") && bizNone.calculation_notice.includes("10.000 kWh") && bizNone.calculation_notice.includes("6 kW"), "business calculation_notice names the defaults");
+  assert(typeof bizNone.estimate_warning === "string" && /small business/.test(bizNone.estimate_warning), "business estimate_warning on default kWh");
+  assert(/business/.test(bizNone.next_best_question ?? ""), "business next_best_question asks for kWh and power");
+  assert(
+    bizNone.offers.map((o) => `${o.offer_code}:${o.annual_eur}`).join() === bizExplicit.offers.map((o) => `${o.offer_code}:${o.annual_eur}`).join(),
+    "business defaults must equal the explicit 10,000 kWh / 6 kW result",
+  );
+  const bizOnlyPower = (await callOffers({ cap: "30030", contracted_power_kw: 15, customer_type: "business" })).structuredContent;
+  const onlyPowerFields = bizOnlyPower.defaults_used.map((d) => d.field);
+  assert(onlyPowerFields.includes("annual_consumption_kwh") && !onlyPowerFields.includes("contracted_power_kw"), "business with power only: only kWh defaulted");
+  assert(/10\.000 kWh/.test(bizOnlyPower.calculation_notice) && !/potenza 6 kW/.test(bizOnlyPower.calculation_notice), "business notice names only the kWh default");
+  const bizOnlyKwh = (await callOffers({ cap: "30030", annual_consumption_kwh: 8000, customer_type: "business" })).structuredContent;
+  assert(bizOnlyKwh.profile.contracted_power_kw === 6 && bizOnlyKwh.defaults_used.some((d) => d.field === "contracted_power_kw" && d.value === 6), "business with kWh only: power defaults to 6");
+  assert(/potenza 6 kW/.test(bizOnlyKwh.calculation_notice), "business notice names the power default");
+  console.log("business defaults ok: 10,000 kWh / 6 kW declared in defaults_used and calculation_notice");
+  const homeTooHigh = await callOffers({ ...args, contracted_power_kw: 10 });
+  assert(homeTooHigh.isError === true, "household > 6 kW must be rejected");
+  const bizDetails = await callTool("get_offer_details", {
+    offer_code: biz.offers[0].offer_code,
+    cap: "30030",
+    annual_consumption_kwh: 10000,
+    contracted_power_kw: 15,
+    customer_type: "business",
+  });
+  const bizCost = bizDetails.structuredContent?.kwb?.cost;
+  assert(bizCost?.vat_basis === "excluded", `business details cost: ${bizDetails.structuredContent?.kwb?.cost_note}`);
+  assert(Math.abs(bizCost.annual_eur_incl_vat - biz.offers[0].annual_eur_incl_vat) <= 0.01, "business details != search");
+  console.log("business checks ok: VAT excl./incl., > 16.5 kW rejected, resident ignored, details = search");
+  // Business offers carry the same expiry and duration fields as household ones (#41), and the corrected fixed energy price (#43).
+  for (const offer of biz.offers) {
+    assert("subscribable_until" in offer && "days_left" in offer && typeof offer.expiring_soon === "boolean", `business expiry fields ${offer.offer_code}`);
+    assert("conditions_duration_months" in offer && typeof offer.conditions_duration_label === "string", `business duration fields ${offer.offer_code}`);
+    assert(offer.breakdown.energy_eur > 10000 * 0.02, `business energy cost implausibly low ${offer.offer_code}: ${offer.breakdown.energy_eur}`);
+  }
+  const bizWin = bizDetails.structuredContent?.subscription_window;
+  assert(bizWin && "subscribable_until" in bizWin && typeof bizWin.expiring_soon === "boolean", "business details subscription_window");
+  assert(bizDetails.structuredContent?.price_lock && typeof bizDetails.structuredContent.price_lock.conditions_duration_label === "string", "business details price_lock");
+  const bizSmall = (await callOffers({ cap: "30030", annual_consumption_kwh: 10000, contracted_power_kw: 6, customer_type: "business" })).structuredContent;
+  assert(bizSmall.available === true && bizSmall.offers.length > 0, "business 6 kW");
+  assert(bizSmall.offers[0].annual_eur > 2500 && bizSmall.offers[0].annual_eur < 6000, `business 6 kW best ${bizSmall.offers[0].annual_eur} out of the plausible range`);
+  console.log(`business 6 kW ok: best ${bizSmall.offers[0].name} ${bizSmall.offers[0].annual_eur} € excl. VAT / ${bizSmall.offers[0].annual_eur_incl_vat} € incl. VAT`);
+  console.log("business expiry/duration fields ok (search and details)");
+
   const fixedGreen = (await callOffers({ ...args, price_type: "fixed", green_only: true })).structuredContent;
   assert(fixedGreen.offers.every((offer) => offer.price_type === "fixed" && offer.green_energy), "fixed/green filter");
   console.log(`fixed+green ok n=${fixedGreen.total_matched}`);

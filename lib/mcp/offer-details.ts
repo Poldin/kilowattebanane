@@ -7,8 +7,18 @@ import { describeSconti, isConditionalRequires, scontoConditionText, type Sconto
 import { searchOfferte } from "@/lib/offerte/search";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { DEFAULT_FASCIA_SHARES } from "@/lib/offerte/fasce";
-import { DEFAULT_ANNUAL_KWH, DEFAULT_POWER_KW, OFFERS_KWH_MAX, OFFERS_KWH_MIN } from "@/lib/mcp/offers-inputs";
-import { breakdownOf, discountsOf, energyPriceOf, excludedConditionSource, excludedConditionText } from "@/lib/mcp/offers";
+import { BUSINESS_DEFAULT_ANNUAL_KWH, BUSINESS_DEFAULT_POWER_KW, DEFAULT_ANNUAL_KWH, DEFAULT_POWER_KW, OFFERS_KWH_MAX, OFFERS_KWH_MIN } from "@/lib/mcp/offers-inputs";
+import {
+  businessNotice,
+  BUSINESS_POWER_MAX_KW,
+  BUSINESS_VAT_PCT,
+  HOUSEHOLD_POWER_MAX_KW,
+  breakdownOf,
+  discountsOf,
+  energyPriceOf,
+  excludedConditionSource,
+  excludedConditionText,
+} from "@/lib/mcp/offers";
 import { lookupSupplier, supplierFlags } from "@/lib/suppliers/lookup";
 import { supplierOutput } from "@/lib/mcp/suppliers";
 import { DETAILS_FIELD_SOURCES, PROVENANCE_INFO } from "@/lib/mcp/provenance";
@@ -169,15 +179,27 @@ const kwb = z
   .object({
     cost: z
       .object({
-        profile: z.object({ cap: z.string().nullable(), annual_kwh: z.number(), contracted_power_kw: z.number(), resident: z.boolean(), band_split: z.string() }).describe("Profile used (stimato when defaults were used)."),
+        profile: z
+          .object({
+            cap: z.string().nullable(),
+            annual_kwh: z.number(),
+            contracted_power_kw: z.number(),
+            resident: z.boolean().nullable().describe("Null for business customers."),
+            band_split: z.string(),
+            customer_type: z.enum(["household", "business"]),
+          })
+          .describe("Profile used (stimato when defaults were used)."),
         defaults_used: z.array(z.string()).describe("Inputs that were missing and replaced by a default (stimato)."),
-        annual_eur: z.number().describe("calcolato: estimated first-12-months bill, EUR incl. VAT, same engine as find_best_electricity_offers."),
-        monthly_eur: z.number().describe("calcolato: annual_eur / 12."),
+        vat_basis: z.enum(["included", "excluded"]).describe("VAT basis of annual_eur and monthly_eur: included for households (10%), excluded for business (22%)."),
+        annual_eur: z.number().describe("calcolato: estimated first-12-months bill, EUR, same engine as find_best_electricity_offers: incl. VAT for households, excl. VAT for business (see vat_basis)."),
+        annual_eur_incl_vat: z.number().describe("calcolato: same estimate incl. VAT (= breakdown.total_eur)."),
+        annual_eur_excl_vat: z.number().describe("calcolato: same estimate excl. VAT (= breakdown.total_excl_vat_eur)."),
+        monthly_eur: z.number().describe("calcolato: annual_eur / 12 (same VAT basis)."),
         breakdown: z.record(z.string(), z.unknown()).describe("calcolato: same cost structure as find_best_electricity_offers.breakdown (EUR/yr)."),
         energy_price: z.record(z.string(), z.unknown()).describe("calcolato from portale prices: seller energy price per band, EUR/kWh excl. losses; avg incl. losses."),
         discounts_counted: z.array(z.record(z.string(), z.unknown())).describe("normalizzato: discounts counted in annual_eur, with requires/condition_text."),
         discounts_excluded: z.array(z.record(z.string(), z.unknown())).describe("normalizzato: discounts NOT in annual_eur, with reason and condition_text."),
-        annual_eur_without_conditional_discounts: z.number().describe("calcolato: annual_eur if the customer meets none of the conditions."),
+        annual_eur_without_conditional_discounts: z.number().describe("calcolato: annual_eur if the customer meets none of the conditions (same VAT basis)."),
         discount_conditions_summary: z.string().nullable(),
       })
       .nullable()
@@ -258,9 +280,19 @@ export const offerDetailsInput = z.strictObject({
     .regex(/^[A-Za-z0-9._-]{8,40}$/, "Use the Portale Offerte offer code (offer_code from find_best_electricity_offers, or 'codice offerta' on the bill).")
     .describe("Portale Offerte offer code: offers[].offer_code from find_best_electricity_offers, or the 'codice offerta' on a bill."),
   cap: z.string().regex(/^\d{5}$/).optional().describe("CAP of the supply, for the cost calc. Needed for local offers. If omitted: national calc (local offers are not priced)."),
-  annual_consumption_kwh: z.number().min(OFFERS_KWH_MIN).max(OFFERS_KWH_MAX).optional().describe("kWh/yr for the cost calc. If omitted: " + DEFAULT_ANNUAL_KWH + " (stimato)."),
-  contracted_power_kw: z.number().min(0.5).max(6).optional().describe("kW for the cost calc. If omitted: " + DEFAULT_POWER_KW + "."),
-  resident: z.boolean().optional().describe("Home of residence (true) or second home. If omitted: true."),
+  annual_consumption_kwh: z.number().min(OFFERS_KWH_MIN).max(OFFERS_KWH_MAX).optional().describe("kWh/yr for the cost calc. If omitted: " + DEFAULT_ANNUAL_KWH + " (stimato); for customer_type business: " + BUSINESS_DEFAULT_ANNUAL_KWH + " (stimato, rough: ask the user for the kWh on the bill)."),
+  contracted_power_kw: z
+    .number()
+    .min(0.5)
+    .optional()
+    .describe(
+      "kW for the cost calc: households 0.5-" + HOUSEHOLD_POWER_MAX_KW + ", business up to " + BUSINESS_POWER_MAX_KW + " (above: not covered yet). Rounded to the site's steps. If omitted: " + DEFAULT_POWER_KW + " (business: " + BUSINESS_DEFAULT_POWER_KW + ", rough: ask the user for the potenza impegnata).",
+    ),
+  resident: z.boolean().optional().describe("Households only: home of residence (true) or second home. If omitted: true. Ignored for business."),
+  customer_type: z
+    .enum(["household", "business"])
+    .optional()
+    .describe("household (domestico, default) or business (non domestico, low voltage altri usi, up to " + BUSINESS_POWER_MAX_KW + " kW; costs excl. VAT). Use the same value as in find_best_electricity_offers and as the offer's tipo_cliente."),
 });
 
 export type OfferDetailsInput = z.infer<typeof offerDetailsInput>;
@@ -464,31 +496,42 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
   };
 
   // KWB: cost for a profile (same engine as search).
-  const annualKwh = input.annual_consumption_kwh ?? DEFAULT_ANNUAL_KWH;
-  const powerKw = clampPotenzaKw(input.contracted_power_kw ?? DEFAULT_POWER_KW, "domestico");
-  const resident = input.resident !== false;
+  const business = input.customer_type === "business";
+  const annualKwh = input.annual_consumption_kwh ?? (business ? BUSINESS_DEFAULT_ANNUAL_KWH : DEFAULT_ANNUAL_KWH);
+  const powerMax = business ? BUSINESS_POWER_MAX_KW : HOUSEHOLD_POWER_MAX_KW;
+  const powerTooHigh = input.contracted_power_kw != null && input.contracted_power_kw > powerMax;
+  const powerKw = clampPotenzaKw(input.contracted_power_kw ?? (business ? BUSINESS_DEFAULT_POWER_KW : DEFAULT_POWER_KW), business ? "non domestico" : "domestico");
+  const resident = !business && input.resident !== false;
   const defaults: string[] = [];
-  if (input.annual_consumption_kwh == null) defaults.push("annual_consumption_kwh=" + DEFAULT_ANNUAL_KWH + " (famiglia tipo)");
-  if (input.contracted_power_kw == null) defaults.push("contracted_power_kw=" + DEFAULT_POWER_KW);
-  if (input.resident == null) defaults.push("resident=true");
+  if (input.annual_consumption_kwh == null) defaults.push("annual_consumption_kwh=" + annualKwh + (business ? " (riferimento piccola impresa, stima molto approssimativa: chiedi i kWh della bolletta)" : " (famiglia tipo)"));
+  if (input.contracted_power_kw == null) defaults.push("contracted_power_kw=" + (business ? BUSINESS_DEFAULT_POWER_KW : DEFAULT_POWER_KW) + (business ? " (riferimento piccola impresa: chiedi la potenza impegnata)" : ""));
+  if (!business && input.resident == null) defaults.push("resident=true");
   defaults.push("ripartizione F1/F2/F3 standard " + Math.round(DEFAULT_FASCIA_SHARES.f1 * 100) + "/" + Math.round(DEFAULT_FASCIA_SHARES.f2 * 100) + "/" + Math.round(DEFAULT_FASCIA_SHARES.f3 * 100));
   defaults.push("addebito diretto e bolletta web accettati");
 
   let cost: z.infer<typeof kwb>["cost"] = null;
   let costNote: string | null = null;
+  const wantedCliente = business ? "non domestico" : "domestico";
   if (!active) costNote = "Offer not active today: not priced.";
-  else if (text(row.tipo_cliente) !== "domestico") costNote = "Not a household (domestico) offer: our calc covers households only.";
+  else if (powerTooHigh)
+    costNote = business
+      ? "Business supplies above " + BUSINESS_POWER_MAX_KW + " kW are not covered yet: not priced."
+      : "Household supplies go up to " + HOUSEHOLD_POWER_MAX_KW + " kW; for a business supply pass customer_type business: not priced.";
+  else if (text(row.tipo_cliente) !== wantedCliente)
+    costNote = business
+      ? "Not a business (non domestico) offer: pass customer_type household to price it for a home."
+      : "Not a household (domestico) offer: pass customer_type business to price it for a business.";
   else {
     const result = await searchOfferte({
       cap: input.cap ?? "",
       soloNazionali: input.cap ? undefined : true,
-      cliente: "domestico",
+      cliente: wantedCliente,
       mercato: "tutti",
       prezzo: "tutti",
       fascia: "tutti",
       consumoKwh: annualKwh,
       potenzaKw: powerKw,
-      residente: resident,
+      residente: business ? true : resident,
       profilo: "standard",
       codOfferta: String(row.cod_offerta),
       offset: 0,
@@ -501,14 +544,25 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
           ? "Local offer: pass cap to price it."
           : "Not available for this profile (CAP outside its area, consumption or power outside its limits, or residency not allowed): not priced.";
     } else {
-      const annual = Math.round(hit.annualEur! * 100) / 100;
-      const breakdown = breakdownOf(hit.breakdown, annual);
+      const annualInclVat = Math.round(hit.annualEur! * 100) / 100;
+      const breakdown = breakdownOf(hit.breakdown, annualInclVat);
       if (breakdown) {
-        const d = discountsOf(hit.dettaglio.sconti ?? [], annual);
+        const annual = business ? breakdown.total_excl_vat_eur : annualInclVat;
+        const d = discountsOf(hit.dettaglio.sconti ?? [], annual, business ? { included: false, rate: BUSINESS_VAT_PCT / 100 } : undefined);
         cost = {
-          profile: { cap: input.cap ?? null, annual_kwh: annualKwh, contracted_power_kw: powerKw, resident, band_split: "standard" },
+          profile: {
+            cap: input.cap ?? null,
+            annual_kwh: annualKwh,
+            contracted_power_kw: powerKw,
+            resident: business ? null : resident,
+            band_split: "standard",
+            customer_type: business ? "business" : "household",
+          },
           defaults_used: defaults,
+          vat_basis: business ? "excluded" : "included",
           annual_eur: annual,
+          annual_eur_incl_vat: annualInclVat,
+          annual_eur_excl_vat: breakdown.total_excl_vat_eur,
           monthly_eur: Math.round((annual / 12) * 100) / 100,
           breakdown,
           energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
@@ -519,6 +573,11 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
         };
       }
     }
+  }
+
+  if (business) {
+    if (input.resident != null) notes.push("resident was ignored: residency does not apply to business (non domestico) supplies.");
+    if (cost) notes.push(businessNotice({ kwh: input.annual_consumption_kwh == null, power: input.contracted_power_kw == null }));
   }
 
   // KWB: every official discount with our normalized reading.
@@ -631,9 +690,9 @@ const DESCRIPTION = `**Purpose:** Study ONE electricity offer in full: everythin
 - Before recommending an offer from find_best_electricity_offers, to check its conditions.
 - The user gives the 'codice offerta' from their bill.
 
-**Workflow:** find_best_electricity_offers → pick offers → get_offer_details(offer_code, same cap / kWh / kW / resident) → explain to the user, quoting official texts where it matters.
+**Workflow:** find_best_electricity_offers → pick offers → get_offer_details(offer_code, same cap / kWh / kW / resident / customer_type) → explain to the user, quoting official texts where it matters.
 
-**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings. ${PROVENANCE_INFO}`;
+**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Business offers (tipo_cliente non domestico) are priced only with customer_type business, up to 16.5 kW, excl. VAT (vat_basis; annual_eur_incl_vat also given); the business calculation is new and the notes say what is estimated. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings. ${PROVENANCE_INFO}`;
 
 function toolResult<T extends Record<string, unknown>>(textOut: string, data: T, isError = false) {
   return { isError, content: [{ type: "text" as const, text: textOut + "\n\n" + JSON.stringify(data) }], structuredContent: data };
@@ -643,7 +702,14 @@ function detailsText(o: OfferDetailsOutput) {
   if (!o.available || !o.official) return o.error ?? "Not available.";
   const off = o.official.offer;
   const lim = o.official.contract_conditions.filter((c) => (c.limitante as { code: string | null }).code === "01").length;
-  const cost = o.kwb?.cost ? " Estimated " + o.kwb.cost.annual_eur.toFixed(2) + " €/yr incl. VAT for " + o.kwb.cost.profile.annual_kwh + " kWh." : o.kwb?.cost_note ? " " + o.kwb.cost_note : "";
+  const c = o.kwb?.cost;
+  const cost = c
+    ? c.vat_basis === "excluded"
+      ? " Estimated " + c.annual_eur.toFixed(2) + " €/yr excl. VAT (" + c.annual_eur_incl_vat.toFixed(2) + " €/yr incl. 22% VAT) for " + c.profile.annual_kwh + " kWh, business supply."
+      : " Estimated " + c.annual_eur.toFixed(2) + " €/yr incl. VAT for " + c.profile.annual_kwh + " kWh."
+    : o.kwb?.cost_note
+      ? " " + o.kwb.cost_note
+      : "";
   const hl = o.kwb?.highlights.length ? " Highlights: " + o.kwb.highlights.join(" · ") + "." : "";
   return (
     String(off.nome_offerta ?? o.offer_code) + " (" + o.offer_code + ", " + (o.official.market === "free" ? "mercato libero" : "PLACET") + ", " + o.official.status + "): " +

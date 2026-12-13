@@ -11,6 +11,13 @@ export const OFFERS_KWH_MAX = 20000;
 /** Typical Italian household (ARERA reference customer): 2,700 kWh/year, 3 kW, resident. */
 export const DEFAULT_ANNUAL_KWH = 2700;
 export const DEFAULT_POWER_KW = 3;
+/**
+ * Business (customer_type business) fallbacks when the agent passes no kWh or power: a small non-domestic
+ * supply. They are only a rough reference (the F1/F2/F3 split and monthly profile stay the household-type
+ * defaults, the repo has no business-specific ones). Isolated here so they can be changed in one place.
+ */
+export const BUSINESS_DEFAULT_ANNUAL_KWH = 10000;
+export const BUSINESS_DEFAULT_POWER_KW = 6;
 
 export type ConsumptionSource = "bands" | "annual_kwh" | "default_typical";
 export type Precision = "high" | "good" | "indicative";
@@ -43,6 +50,7 @@ export type NextQuestionState = {
   hasCap: boolean;
   powerGiven: boolean;
   residentGiven: boolean;
+  business?: boolean;
 };
 
 /**
@@ -51,12 +59,18 @@ export type NextQuestionState = {
  */
 export function nextBestQuestion(state: NextQuestionState): string | null {
   if (state.source === "default_typical") {
+    if (state.business) {
+      return "What is the business's annual electricity consumption in kWh, ideally split by F1/F2/F3, and the contracted power in kW? Both are on the latest bill (consumo annuo in the consumption section; potenza impegnata). Without them the tool assumes 10,000 kWh/year and 6 kW and the estimate is rough. Pass them as consumption_by_band or annual_consumption_kwh and contracted_power_kw. If the user cannot get them, you may pass your own estimate as annual_consumption_kwh, but tell the user it is an estimate.";
+    }
     return "What is the annual electricity consumption in kWh, ideally split by F1/F2/F3? It is on the latest bill (consumo annuo, in the consumption section) or on the Portale Consumi (https://www.consumienergia.it, login with SPID or CIE). Pass it as consumption_by_band or annual_consumption_kwh. If the user cannot get it, you may pass your own estimate as annual_consumption_kwh, but tell the user it is an estimate.";
   }
   if (state.source === "annual_kwh") {
     return "Does the bill show kWh by band (F1, F2, F3 in the consumption detail)? Pass them as consumption_by_band for the most precise result.";
   }
   if (!state.powerGiven) {
+    if (state.business) {
+      return "What is the contracted power (potenza impegnata) in kW? It is on the bill; up to 16.5 kW is covered. Pass it as contracted_power_kw (default 6).";
+    }
     return "What is the contracted power (potenza impegnata) in kW? It is on the bill, usually 3 kW for a home. Pass it as contracted_power_kw (default 3).";
   }
   if (!state.residentGiven) {
@@ -153,7 +167,10 @@ function kwhText(kwh: number) {
  * Warning when the consumption does not come from the bill (typical default).
  * Null when the kWh were given (bands or annual kWh).
  */
-export function estimateWarning(source: ConsumptionSource): string | null {
+export function estimateWarning(source: ConsumptionSource, business = false): string | null {
+  if (source === "default_typical" && business) {
+    return `Without the actual consumption, this ranking assumes a small business (${kwhText(BUSINESS_DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case: the estimate is rough. For a reliable comparison, ${BILL_OR_PORTALE}`;
+  }
   if (source === "default_typical") {
     return `Without the actual consumption, this ranking is based on a typical household (${kwhText(DEFAULT_ANNUAL_KWH)} kWh/year) and may not fit your case. For a reliable comparison, ${BILL_OR_PORTALE}`;
   }

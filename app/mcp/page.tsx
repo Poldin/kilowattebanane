@@ -134,7 +134,7 @@ export default function McpPage() {
               {" — "}offerte luce più convenienti, anche con pochi dati (consumo per fascia o annuo, potenza, residenza, CAP e distribuzione mensile dei consumi sono opzionali, con default dichiarati), con spesa
               annua stimata IVA inclusa, struttura dei costi in €/anno (Energia = prezzo energia +
               quota fissa venditore + dispacciamento; Rete e contatore; Oneri di sistema; Accise; IVA
-              10%; Sconti/bonus) con totale IVA inclusa, la durata delle condizioni economiche (conditions_duration_months) e la scadenza della finestra di sottoscrizione (subscribable_until, days_left, expiring_soon). Fonte: Portale Offerte.
+              10%; Sconti/bonus) con totale IVA inclusa (per le imprese IVA esclusa, con il totale IVA 22% inclusa a parte), la durata delle condizioni economiche (conditions_duration_months) e la scadenza della finestra di sottoscrizione (subscribable_until, days_left, expiring_soon). Fonte: Portale Offerte.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>
