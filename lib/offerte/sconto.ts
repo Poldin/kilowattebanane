@@ -417,7 +417,7 @@ export function scontoConditionText(
 
 function legacyExclusionReason(row: ScontoInput) {
   const unit = padCode(row.unita_misura);
-  if (padCode(row.validita) === "03") return "vale solo dopo i primi 12 mesi";
+  if (padCode(row.validita) === "03") return "vantaggio che parte dopo il primo anno";
   if (unit === "06") return "sconto percentuale: non convertito in euro";
   const condizione = padCode(row.condizione_applicazione);
   if (condizione === "99") return "condizione 'altro' non verificabile";
