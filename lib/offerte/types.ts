@@ -15,4 +15,6 @@ export type IngestSummary = {
   superseded: number;
   delisted: number;
   relisted: number;
+  /** ml_e only: distinct discounts on live offers still waiting for normalization (kwb_sconti_pending). */
+  scontiPending?: number | null;
 };

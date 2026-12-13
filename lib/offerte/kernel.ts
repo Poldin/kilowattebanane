@@ -1,7 +1,7 @@
 import type { MlComponentInput } from "@/lib/offerte/estimate";
 import { isOffertaDinamica } from "@/lib/offerte/codice";
 import type { OfferteFasciaPlan } from "@/lib/offerte/metrics";
-import { year1ScontoEur } from "@/lib/offerte/sconto";
+import { year1ScontoEur, type ScontoNorm } from "@/lib/offerte/sconto";
 
 const PUN_IDX = new Set(["01", "08", "12"]);
 
@@ -131,6 +131,7 @@ export type MlKernelInput = {
     condizione_applicazione: string | null;
     descrizione_condizione: string | null;
     iva_sconto: string | null;
+    norm?: ScontoNorm | null;
   }[];
 };
 

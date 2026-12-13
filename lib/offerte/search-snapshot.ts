@@ -19,7 +19,7 @@ const SNAPSHOT_BUCKET = "offerte-uploads";
  * v2: compact wire format (columnar rows, kernels without repeated key names and without
  * codOfferta/cliente) and condizioni limited to the withdrawal clause.
  */
-export const SEARCH_SNAPSHOT_VERSION = 2;
+export const SEARCH_SNAPSHOT_VERSION = 3;
 const PREFIX = `search-snapshot/v${SEARCH_SNAPSHOT_VERSION}`;
 export const SNAPSHOT_CLIENTI: OfferteCliente[] = ["domestico", "non domestico"];
 

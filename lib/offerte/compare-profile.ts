@@ -116,9 +116,9 @@ export async function loadCompareOfferProfile(
         .select("tipologia, descrizione")
         .eq("offer_id", data.id),
       client
-        .from("po_ml_e_sconti")
+        .from("kwb_sconti_v")
         .select(
-          "nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione",
+          "nome, descrizione, valore, unita_misura, tipologia_prezzo, validita, condizione_applicazione, descrizione_condizione, norm",
         )
         .eq("offer_id", data.id),
       client.from("po_ml_e_dispacciamento").select("tipo, valore").eq("offer_id", data.id),
