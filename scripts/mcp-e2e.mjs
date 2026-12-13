@@ -362,6 +362,13 @@ async function offersChecks() {
   }
   assert(body.offers.every((o) => !("savings_vs_best_placet_eur" in o) && !("savings_vs_current_eur" in o)), "savings fields must not exist");
   assert(!("reference" in body) && !("current_offer" in body) && !("spend_estimate" in body), "reference/current_offer/spend_estimate must not exist");
+  // field_sources groups fields under combined keys ("market, offer_code, ..., subscribable_until, ...").
+  const groupedSource = (sources, field) => {
+    for (const [key, value] of Object.entries(sources ?? {})) {
+      if (key.split(",").map((k) => k.trim()).includes(field)) return value;
+    }
+    return undefined;
+  };
   const romeToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
   const dayDiff = (a, b) => Math.round((Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000);
   const checkExpiry = (x, validTo, label) => {
@@ -375,14 +382,14 @@ async function offersChecks() {
     assert(x.expiring_soon === (x.days_left >= 0 && x.days_left <= 7), `${label}: expiring_soon ${x.expiring_soon}`);
   };
   for (const offer of body.offers) checkExpiry(offer, offer.valid_to, `offer ${offer.offer_code}`);
-  assert(body.field_sources?.["offers[]"]?.subscribable_until === "testo_ufficiale", "subscribable_until provenance");
+  assert(groupedSource(body.field_sources?.["offers[]"], "subscribable_until") === "testo_ufficiale", "subscribable_until provenance");
   for (const offer of body.offers) {
     assert("conditions_duration_months" in offer && typeof offer.conditions_duration_label === "string" && offer.conditions_duration_label.length > 0, `duration fields missing for ${offer.offer_code}`);
     if (offer.duration_months != null) assert(offer.conditions_duration_months === offer.duration_months, `duration mismatch ${offer.offer_code}`);
     else assert(offer.conditions_duration_months === null, `duration should be null ${offer.offer_code}`);
     if (offer.market === "placet") assert(offer.conditions_duration_months === 12, "PLACET duration 12");
   }
-  assert(body.field_sources?.["offers[]"]?.conditions_duration_months === "testo_ufficiale", "conditions_duration_months provenance");
+  assert(groupedSource(body.field_sources?.["offers[]"], "conditions_duration_months") === "testo_ufficiale", "conditions_duration_months provenance");
   console.log(`duration fields ok: ${body.offers.map((o) => o.conditions_duration_label).join(" | ")}`);
   const details = (await callTool("get_offer_details", { offer_code: body.offers[0].offer_code })).structuredContent;
   assert(details?.available === true && details.subscription_window, "get_offer_details subscription_window missing");
@@ -392,6 +399,12 @@ async function offersChecks() {
   assert(details.price_lock.conditions_duration_months === body.offers[0].conditions_duration_months, "price_lock differs from search");
   assert(details.field_sources?.["price_lock.conditions_duration_label"] === "interpretazione_kwb", "price_lock label provenance");
   console.log(`expiry fields ok; expiring_soon in top ${body.offers.length}: ${body.offers.filter((o) => o.expiring_soon).length}`);
+  // Offer codes with "_", "-" or "." are valid (e.g. PLACET D_PLCINDEX_0918); "_" must not act as an ILIKE wildcard.
+  for (const code of ["D_PLCINDEX_0918", "000606ESFFP01XXE-PLACETFCASA----", "026756ESVFL01XXFUTURA_3.0_EE_SML"]) {
+    const d = (await callTool("get_offer_details", { offer_code: code })).structuredContent;
+    assert(d?.available === true && d.offer_code === code, "get_offer_details should accept and find " + code + ": " + JSON.stringify(d)?.slice(0, 300));
+  }
+  console.log("get_offer_details accepts codes with _, - and .");
   assert(body.pun_assumption?.eur_per_kwh > 0, "pun assumption missing");
   assert(Array.isArray(body.assumptions) && body.assumptions.length >= 5, "assumptions missing");
   assert(body.as_of?.offers, "as_of.offers missing");
