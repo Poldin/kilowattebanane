@@ -12,8 +12,8 @@ export type ProvenanceTag = (typeof PROVENANCE_TAGS)[number];
 
 export const provenanceTag = z.enum(PROVENANCE_TAGS);
 
-export const PROVENANCE_RULE =
-  "Provenance tags (field_sources, set by the server): testo_ufficiale = verbatim portal text/value, quote it exactly; interpretazione_kwb = KWB reading of official texts; calcolo_kwb = KWB computation; stimato = estimate or assumption. RULE: when you report anything tagged interpretazione_kwb, say it is KWB's reading (e.g. 'secondo la nostra lettura') and, when useful, quote the official text next to it (get_offer_details returns it). Never present an interpretation as the seller's words.";
+export const PROVENANCE_INFO =
+  "field_sources (set by the server) maps each field or group of the response to one provenance label: testo_ufficiale = text or value as published on the Portale Offerte; interpretazione_kwb = KWB reading of official texts (e.g. highlights, normalized discount conditions, condition_text, exclusion reasons, supplier flags); calcolo_kwb = value computed by KWB from official data (e.g. costs, savings, discount totals); stimato = estimate or assumption (e.g. defaults, spend or household estimates, discounts not yet normalized). Where items can differ, the item carries its own label (e.g. discounts_excluded[].condition_text_source).";
 
 const T = "testo_ufficiale" as const;
 const I = "interpretazione_kwb" as const;

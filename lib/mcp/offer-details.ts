@@ -11,7 +11,7 @@ import { DEFAULT_ANNUAL_KWH, DEFAULT_POWER_KW, OFFERS_KWH_MAX, OFFERS_KWH_MIN } 
 import { breakdownOf, discountsOf, energyPriceOf, excludedConditionSource, excludedConditionText } from "@/lib/mcp/offers";
 import { lookupSupplier, supplierFlags } from "@/lib/suppliers/lookup";
 import { supplierOutput } from "@/lib/mcp/suppliers";
-import { DETAILS_FIELD_SOURCES, PROVENANCE_RULE } from "@/lib/mcp/provenance";
+import { DETAILS_FIELD_SOURCES, PROVENANCE_INFO } from "@/lib/mcp/provenance";
 
 /**
  * get_offer_details: everything official about ONE offer (Portale Offerte open data, as published, codes decoded
@@ -534,7 +534,7 @@ const DESCRIPTION = `**Purpose:** Study ONE electricity offer in full: everythin
 
 **Workflow:** find_best_electricity_offers → pick offers → get_offer_details(offer_code, same cap / kWh / kW / resident) → explain to the user, quoting official texts where it matters.
 
-**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings. ${PROVENANCE_RULE}`;
+**Important:** official texts are the seller's words: quote them, do not paraphrase into promises. kwb.cost uses the same engine and defaults as find_best_electricity_offers; pass the same profile to get the same number. Discounts excluded from the price (percentage, dual fuel, members, other services, after the first year) are listed with condition_text: mention them as extra conditional benefits, not as savings. ${PROVENANCE_INFO}`;
 
 function toolResult<T extends Record<string, unknown>>(textOut: string, data: T, isError = false) {
   return { isError, content: [{ type: "text" as const, text: textOut + "\n\n" + JSON.stringify(data) }], structuredContent: data };
