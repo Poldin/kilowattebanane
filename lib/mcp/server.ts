@@ -49,6 +49,7 @@ import { DEFAULT_ANNUAL_KWH, PORTALE_CONSUMI_URL } from "@/lib/mcp/offers-inputs
 import { SIM_APPLIANCES } from "@/lib/load-shift";
 import { registerOfferAlertTools } from "@/lib/mcp/alerts";
 import { registerFeedbackTool } from "@/lib/mcp/feedback";
+import { registerSupplierTool } from "@/lib/mcp/suppliers";
 
 const ZONE_ENUM = MARKET_ZONE_IDS as [MarketZoneId, ...MarketZoneId[]];
 const REGION_ENUM = ITALIAN_REGIONS as [ItalianRegion, ...ItalianRegion[]];
@@ -806,6 +807,7 @@ export const mcpHandler = createMcpHandler(
     );
 
     registerOfferAlertTools(server);
+    registerSupplierTool(server);
 
     server.registerTool(
       "request_daily_price_email",

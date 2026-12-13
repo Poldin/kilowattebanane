@@ -64,6 +64,7 @@ type PlacetRow = {
   id: number;
   cod_offerta: string;
   denominazione: string | null;
+  p_iva: string | null;
   nome_offerta: string | null;
   tipo_offerta: string | null;
   tipo_cliente: string | null;
@@ -145,7 +146,7 @@ type MlCompRow = MlComponentInput & { offer_id: number };
 const PLACET_DURATA_MESI = 12;
 
 const PLACET_COLS =
-  "id, cod_offerta, denominazione, nome_offerta, tipo_offerta, tipo_cliente, coverage, valid_from, valid_to, url_offerta, url_sito_venditore, telefono, modalita_attivazione, modalita_pagamento, p_fix_f, p_fix_v, p_vol_f1, p_vol_f2, p_vol_f3, p_vol_bf1, p_vol_bf23, p_vol_mono, alpha, last_seen_on";
+  "id, cod_offerta, denominazione, p_iva, nome_offerta, tipo_offerta, tipo_cliente, coverage, valid_from, valid_to, url_offerta, url_sito_venditore, telefono, modalita_attivazione, modalita_pagamento, p_fix_f, p_fix_v, p_vol_f1, p_vol_f2, p_vol_f3, p_vol_bf1, p_vol_bf23, p_vol_mono, alpha, last_seen_on";
 const ML_COLS =
   "id, cod_offerta, p_iva, nome_offerta, descrizione, tipo_offerta, tipo_cliente, coverage, valid_from, valid_to, url_offerta, url_sito_venditore, telefono, garanzie, tipologia_att_contr, modalita_attivazione, modalita_pagamento, domestico_residente, offerta_singola, offerta_onnicomprensiva, idx_prezzo_energia, coefficiente, tipologia_fasce, durata, consumo_min, consumo_max, potenza_min, potenza_max, last_seen_on";
 
@@ -680,6 +681,7 @@ export async function scanOffers(
         codOfferta: row.cod_offerta,
         nome: row.nome_offerta ?? "Offerta PLACET",
         venditore: row.denominazione ?? "Venditore",
+        piva: row.p_iva,
         tipoCliente: row.tipo_cliente,
         tipoOfferta,
         validFrom: row.valid_from,
@@ -750,6 +752,7 @@ export async function scanOffers(
         codOfferta: row.cod_offerta,
         nome: row.nome_offerta ?? "Offerta mercato libero",
         venditore: vendorLabel(row.url_sito_venditore, row.p_iva),
+        piva: row.p_iva,
         tipoCliente: row.tipo_cliente,
         tipoOfferta,
         validFrom: row.valid_from,

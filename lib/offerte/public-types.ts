@@ -120,6 +120,8 @@ export type OfferteSearchHit = {
   codOfferta: string;
   nome: string;
   venditore: string;
+  /** Seller P.IVA, for supplier flags (lookup_supplier). */
+  piva?: string | null;
   tipoCliente: string | null;
   tipoOfferta: string;
   validFrom: string;
