@@ -146,6 +146,8 @@ export type OfferteSearchHit = {
   validFrom: string;
   validTo: string;
   durataMesi: number | null;
+  /** durata as published (DURATA): -1 = indeterminata, kept unlike durataMesi which maps it to null. */
+  durataRaw?: number | null;
   monthlyEur: number | null;
   spreadEurKwh: number | null;
   spreadMinEurKwh: number | null;

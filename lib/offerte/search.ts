@@ -763,6 +763,7 @@ export async function scanOffers(
         validFrom: row.valid_from,
         validTo: row.valid_to,
         durataMesi,
+        durataRaw: row.durata,
         ...facts,
         plan,
         urlOfferta: row.url_offerta,

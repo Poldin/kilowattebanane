@@ -134,13 +134,13 @@ export default function McpPage() {
               {" — "}offerte luce più convenienti, anche con pochi dati (consumo per fascia o annuo, potenza, residenza, CAP e distribuzione mensile dei consumi sono opzionali, con default dichiarati), con spesa
               annua stimata IVA inclusa, struttura dei costi in €/anno (Energia = prezzo energia +
               quota fissa venditore + dispacciamento; Rete e contatore; Oneri di sistema; Accise; IVA
-              10%; Sconti/bonus) con totale IVA inclusa. Fonte: Portale Offerte.
+              10%; Sconti/bonus) con totale IVA inclusa, la durata delle condizioni economiche (conditions_duration_months) e la scadenza della finestra di sottoscrizione (subscribable_until, days_left, expiring_soon). Fonte: Portale Offerte.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>
               {" — "}scheda completa di un&apos;offerta dal codice: tutti i dati ufficiali del Portale
               Offerte (descrizione, condizioni, penali, componenti di prezzo, sconti con testo originale)
-              separati dai nostri calcoli. Ogni campo porta un tag di provenienza impostato dal server (testo_ufficiale, interpretazione_kwb, calcolo_kwb, stimato), così l&apos;assistente distingue il testo del venditore dalla nostra lettura.
+              separati dai nostri calcoli, con la durata delle condizioni economiche (price_lock) e la scadenza della finestra di sottoscrizione (subscription_window). Ogni campo porta un tag di provenienza impostato dal server (testo_ufficiale, interpretazione_kwb, calcolo_kwb, stimato), così l&apos;assistente distingue il testo del venditore dalla nostra lettura.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">subscribe_offer_alerts</span>

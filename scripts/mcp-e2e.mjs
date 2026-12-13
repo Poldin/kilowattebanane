@@ -362,6 +362,36 @@ async function offersChecks() {
   }
   assert(body.offers.every((o) => !("savings_vs_best_placet_eur" in o) && !("savings_vs_current_eur" in o)), "savings fields must not exist");
   assert(!("reference" in body) && !("current_offer" in body) && !("spend_estimate" in body), "reference/current_offer/spend_estimate must not exist");
+  const romeToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+  const dayDiff = (a, b) => Math.round((Date.parse(a + "T00:00:00Z") - Date.parse(b + "T00:00:00Z")) / 86400000);
+  const checkExpiry = (x, validTo, label) => {
+    const end = String(validTo ?? "").slice(0, 10);
+    if (!end || end >= "9999-12-31") {
+      assert(x.subscribable_until === null && x.days_left === null && x.expiring_soon === false, `${label}: no published end should give nulls`);
+      return;
+    }
+    assert(x.subscribable_until === end, `${label}: subscribable_until ${x.subscribable_until} != valid_to ${end}`);
+    assert(x.days_left === dayDiff(end, romeToday), `${label}: days_left ${x.days_left}`);
+    assert(x.expiring_soon === (x.days_left >= 0 && x.days_left <= 7), `${label}: expiring_soon ${x.expiring_soon}`);
+  };
+  for (const offer of body.offers) checkExpiry(offer, offer.valid_to, `offer ${offer.offer_code}`);
+  assert(body.field_sources?.["offers[]"]?.subscribable_until === "testo_ufficiale", "subscribable_until provenance");
+  for (const offer of body.offers) {
+    assert("conditions_duration_months" in offer && typeof offer.conditions_duration_label === "string" && offer.conditions_duration_label.length > 0, `duration fields missing for ${offer.offer_code}`);
+    if (offer.duration_months != null) assert(offer.conditions_duration_months === offer.duration_months, `duration mismatch ${offer.offer_code}`);
+    else assert(offer.conditions_duration_months === null, `duration should be null ${offer.offer_code}`);
+    if (offer.market === "placet") assert(offer.conditions_duration_months === 12, "PLACET duration 12");
+  }
+  assert(body.field_sources?.["offers[]"]?.conditions_duration_months === "testo_ufficiale", "conditions_duration_months provenance");
+  console.log(`duration fields ok: ${body.offers.map((o) => o.conditions_duration_label).join(" | ")}`);
+  const details = (await callTool("get_offer_details", { offer_code: body.offers[0].offer_code })).structuredContent;
+  assert(details?.available === true && details.subscription_window, "get_offer_details subscription_window missing");
+  checkExpiry(details.subscription_window, details.official.offer.valid_to, "get_offer_details");
+  assert(details.field_sources?.["subscription_window.subscribable_until"] === "testo_ufficiale", "details subscribable_until provenance");
+  assert(details.price_lock && typeof details.price_lock.conditions_duration_label === "string" && details.price_lock.official_meaning, "get_offer_details price_lock missing");
+  assert(details.price_lock.conditions_duration_months === body.offers[0].conditions_duration_months, "price_lock differs from search");
+  assert(details.field_sources?.["price_lock.conditions_duration_label"] === "interpretazione_kwb", "price_lock label provenance");
+  console.log(`expiry fields ok; expiring_soon in top ${body.offers.length}: ${body.offers.filter((o) => o.expiring_soon).length}`);
   assert(body.pun_assumption?.eur_per_kwh > 0, "pun assumption missing");
   assert(Array.isArray(body.assumptions) && body.assumptions.length >= 5, "assumptions missing");
   assert(body.as_of?.offers, "as_of.offers missing");
