@@ -13,6 +13,7 @@ import { lookupSupplier, supplierFlags } from "@/lib/suppliers/lookup";
 import { supplierOutput } from "@/lib/mcp/suppliers";
 import { DETAILS_FIELD_SOURCES, PROVENANCE_INFO } from "@/lib/mcp/provenance";
 import { offerExpiry } from "@/lib/mcp/offer-expiry";
+import { conditionsDuration } from "@/lib/mcp/offer-duration";
 
 /**
  * get_offer_details: everything official about ONE offer (Portale Offerte open data, as published, codes decoded
@@ -226,6 +227,22 @@ export const offerDetailsOutput = z.object({
         .describe("calcolato: true when days_left is 0-7. Many sellers republish the same offer every month, so this does not mean the offer will disappear."),
     })
     .describe("End of the subscription window published by the Portale Offerte."),
+  price_lock: z
+    .object({
+      conditions_duration_months: z
+        .number()
+        .int()
+        .nullable()
+        .describe("portale: months the economic conditions last from activation; null when indeterminata (durata = -1) or not stated."),
+      conditions_duration_label: z.string().describe("interpretazione_kwb: short English label of the duration."),
+      durata_published: z.number().int().nullable().describe("portale: DURATA as published; -1 = indeterminata. Null for PLACET, which does not publish this field."),
+      official_meaning: z
+        .string()
+        .describe("portale: definition of DURATA in the SII / Acquirente Unico specification (v5.0, 15/12/2025): 'durata delle condizioni economiche, espresso in mesi'; -1 = indeterminata. PLACET: conditions renew every 12 months."),
+      price_type: z.enum(["fixed", "variable"]).nullable(),
+    })
+    .nullable()
+    .describe("How long the economic conditions (the price, for fixed-price offers) last. For fixed-price offers the price stays fixed only for this duration. Null when the offer was not found."),
   notes: z.array(z.string()),
   field_sources: z.record(z.string(), z.unknown()).describe("Provenance tag per field/group, set by the server (see the tool description). official = testo_ufficiale."),
 });
@@ -247,7 +264,7 @@ export const offerDetailsInput = z.strictObject({
 export type OfferDetailsInput = z.infer<typeof offerDetailsInput>;
 
 function empty(code: string, error: string): OfferDetailsOutput {
-  return { available: false, error, offer_code: code, official: null, kwb: null, subscription_window: offerExpiry(null), notes: [], field_sources: DETAILS_FIELD_SOURCES };
+  return { available: false, error, offer_code: code, official: null, kwb: null, subscription_window: offerExpiry(null), price_lock: null, notes: [], field_sources: DETAILS_FIELD_SOURCES };
 }
 
 
@@ -573,6 +590,19 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
       official: officialBlock,
       kwb: { cost, cost_note: costNote, discounts_normalized: discountsNormalized, highlights, highlights_generated_at: highlightsAt, supplier },
       subscription_window: offerExpiry(row.valid_to as string | null, today),
+      price_lock: (() => {
+        const priceType = /variabile/i.test(String(row.tipo_offerta ?? "")) ? ("variable" as const) : ("fixed" as const);
+        const published = market === "placet" ? null : num(row.durata);
+        return {
+          ...conditionsDuration({ durata: market === "placet" ? 12 : published, market, priceType }),
+          durata_published: published,
+          official_meaning:
+            market === "placet"
+              ? "PLACET: the contract has no set end and the economic conditions renew every 12 months (Portale Offerte, PLACET page)."
+              : "DURATA = 'durata delle condizioni economiche, espresso in mesi'; -1 = indeterminata (SII / Acquirente Unico, Specifiche Trasmissione Offerte Mercato Retail v5.0, 15/12/2025).",
+          price_type: priceType,
+        };
+      })(),
       notes,
       field_sources: DETAILS_FIELD_SOURCES,
     },
@@ -590,7 +620,7 @@ const DESCRIPTION = `**Purpose:** Study ONE electricity offer in full: everythin
 
 **NOT for:** finding or ranking offers (use find_best_electricity_offers first, then pass offers[].offer_code here). Gas. Signing up.
 
-**Returns:** official {source, market, status, offer, price_components[], contract_conditions[], discounts[], dispatching[], price_indices[], coverage, placet}; kwb {cost (annual_eur, breakdown, energy_price, discounts_counted/excluded for the profile; null with cost_note if not priceable), discounts_normalized[] (counted or excluded, reason, condition_text, requires, norm with affidabilita), highlights[] (0-3 short points), supplier (MASE list, sanctions flag, review links)}; subscription_window {subscribable_until (last day the offer can be signed, Europe/Rome date; null = the Portale Offerte publishes no end), days_left (days from today to that date, 0 = last day is today) and expiring_soon (true when days_left is 0-7). The date only limits when one can subscribe: whoever has already signed keeps the contract conditions. Many sellers republish the same offer every month, so a near expiry does not mean the offer will disappear. When expiring_soon is true, tell the user to act soon.}; notes[].
+**Returns:** official {source, market, status, offer, price_components[], contract_conditions[], discounts[], dispatching[], price_indices[], coverage, placet}; kwb {cost (annual_eur, breakdown, energy_price, discounts_counted/excluded for the profile; null with cost_note if not priceable), discounts_normalized[] (counted or excluded, reason, condition_text, requires, norm with affidabilita), highlights[] (0-3 short points), supplier (MASE list, sanctions flag, review links)}; price_lock {conditions_duration_months (months the economic conditions last from activation, from the official DURATA: -1 = indeterminata, shown as null with label 'no set duration'; PLACET = 12, conditions renew every 12 months) and conditions_duration_label. For fixed-price offers the price stays fixed only for that duration; at the end the seller must communicate new conditions in advance and the customer can switch freely. Between two similar fixed-price offers, a longer lock is worth more. How switching supplier works, official ARERA consumer rules: https://www.arera.it/atlante-per-il-consumatore/elettricita/il-mercato-dellenergia/il-mercato-libero/cosa-occorre-fare-per-cambiare-venditore.}; subscription_window {subscribable_until (last day the offer can be signed, Europe/Rome date; null = the Portale Offerte publishes no end), days_left (days from today to that date, 0 = last day is today) and expiring_soon (true when days_left is 0-7). The date only limits when one can subscribe: whoever has already signed keeps the contract conditions. Many sellers republish the same offer every month, so a near expiry does not mean the offer will disappear. When expiring_soon is true, tell the user to act soon.}; notes[].
 
 **When to use:**
 - "Tell me more about this offer" / "What are the conditions?" / "Is there an exit fee?"

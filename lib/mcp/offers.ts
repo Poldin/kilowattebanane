@@ -2,6 +2,7 @@ import { supplierFlags } from "@/lib/suppliers/lookup";
 import { offerteReadClient } from "@/lib/offerte/db";
 import { SEARCH_FIELD_SOURCES } from "@/lib/mcp/provenance";
 import { offerExpiry } from "@/lib/mcp/offer-expiry";
+import { conditionsDuration } from "@/lib/mcp/offer-duration";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
@@ -143,6 +144,14 @@ const offerSchema = z.object({
     .nullable()
     .describe("calcolato from portale price components: single price, F1/F23, F1/F2/F3 or hourly."),
   duration_months: z.number().nullable().describe("portale: months the economic conditions hold (durata); PLACET = 12; null = not stated."),
+  conditions_duration_months: z
+    .number()
+    .int()
+    .nullable()
+    .describe("portale: months the economic conditions (prices and discounts) last from activation (durata); PLACET = 12. Null when the duration is indeterminata (durata = -1) or not stated."),
+  conditions_duration_label: z
+    .string()
+    .describe("interpretazione_kwb: short English label of conditions_duration_months, e.g. 'price fixed for 24 months', 'conditions for 12 months (variable price indexed)', 'no set duration (...)'."),
   valid_from: z.string().describe("portale: first day the offer can be signed (ISO)."),
   valid_to: z.string().describe("portale: last day the offer can be signed (ISO)."),
   subscribable_until: z
@@ -741,6 +750,11 @@ export async function readBestElectricityOffers(
       price_type: priceTypeOf(hit),
       band_structure: hit.plan,
       duration_months: hit.durataMesi,
+      ...conditionsDuration({
+        durata: hit.source === "placet" ? 12 : (hit.durataRaw ?? hit.durataMesi),
+        market: hit.source === "ml" ? "free" : "placet",
+        priceType: priceTypeOf(hit),
+      }),
       valid_from: hit.validFrom,
       valid_to: hit.validTo,
       ...offerExpiry(hit.validTo),
