@@ -4,6 +4,7 @@
  * No I/O here, so the logic is testable without the database.
  */
 
+import type { BestOffersInput } from "@/lib/mcp/offers";
 import { STANDARD_MONTH_WEIGHT } from "@/lib/offerte/consumo-profile";
 
 export const OFFERS_KWH_MIN = 500;
@@ -204,4 +205,126 @@ export function pctRound(share: number) {
 /** The default seasonal split over January..December in % (STANDARD_MONTH_WEIGHT / 12), two decimals. */
 export function defaultMonthlyPct() {
   return STANDARD_MONTH_WEIGHT.map((weight) => pctRound(weight / 12));
+}
+
+
+/* ---------------------------- lenient input handling (find_best_electricity_offers) ---------------------------- */
+
+/** Maps common alias values (lowercase, trimmed) to the canonical enum value; anything else passes through unchanged. */
+export function aliasEnum(aliases: Readonly<Record<string, string>>) {
+  return (value: unknown) => {
+    if (typeof value !== "string") return value;
+    const key = value.trim().toLowerCase();
+    return aliases[key] ?? key;
+  };
+}
+
+const OFFERS_KNOWN_FIELDS = [
+  "cap",
+  "annual_consumption_kwh",
+  "consumption_by_band",
+  "monthly_distribution_pct",
+  "contracted_power_kw",
+  "resident",
+  "customer_type",
+  "price_type",
+  "band_structure",
+  "market",
+  "green_only",
+  "limit",
+] as const;
+
+/** Field names models commonly guess, and the real field. */
+const OFFERS_FIELD_ALIASES: Record<string, (typeof OFFERS_KNOWN_FIELDS)[number]> = {
+  annual_kwh: "annual_consumption_kwh",
+  consumption_kwh: "annual_consumption_kwh",
+  power_kw: "contracted_power_kw",
+  contracted_power: "contracted_power_kw",
+};
+
+const NO_SPEND_ESTIMATE =
+  "consumption is not estimated from spend or from a household profile: pass annual_consumption_kwh (or consumption_by_band) from the latest bill or the Portale Consumi; if the user has neither, omit it and the typical-household default (2,700 kWh/year) is used and declared in defaults_used.";
+
+/** Inputs that existed once, or are often guessed, with what to use instead. */
+const OFFERS_REMOVED_FIELDS: Record<string, string> = {
+  current_offer_code:
+    '"current_offer_code" is not accepted: this search does not compare against the current offer. Pass the consumption (annual_consumption_kwh or consumption_by_band) and compare the annual totals; to be notified when something better than a current offer appears, use subscribe_offer_alerts (current_offer).',
+  monthly_spend_eur: `"monthly_spend_eur" is not accepted: ${NO_SPEND_ESTIMATE}`,
+  annual_spend_eur: `"annual_spend_eur" is not accepted: ${NO_SPEND_ESTIMATE}`,
+  household_profile: `"household_profile" is not accepted: ${NO_SPEND_ESTIMATE}`,
+  email:
+    '"email" is not accepted: this tool takes no personal data. To be notified by email when a better offer appears, use subscribe_offer_alerts (it sends a code to the address the user gives).',
+};
+
+export type OffersArgsNormalized = {
+  input: BestOffersInput;
+  /** What was changed in the input, for input_adjustments in the response. */
+  adjustments: string[];
+  /** Inputs that cannot be used, with what to pass instead. Not empty = do not search. */
+  errors: string[];
+};
+
+/**
+ * Makes find_best_electricity_offers lenient before the search: CAP normalised (spaces and a "CAP" prefix
+ * dropped, digits kept, still 5 required), limit clamped, common field-name aliases read as the real field,
+ * and unknown or removed fields turned into an error that says what to use instead.
+ * Enum aliases (market "libero" etc.) are handled by the schema (aliasEnum).
+ */
+export function normalizeOffersArgs(raw: Record<string, unknown>, opts: { limitMax: number }): OffersArgsNormalized {
+  const input: Record<string, unknown> = {};
+  const adjustments: string[] = [];
+  const errors: string[] = [];
+  const known = new Set<string>(OFFERS_KNOWN_FIELDS);
+
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    if (value === undefined || value === null) continue;
+    if (known.has(key)) {
+      input[key] = value;
+      continue;
+    }
+    const removed = OFFERS_REMOVED_FIELDS[key];
+    if (removed) {
+      errors.push(removed);
+      continue;
+    }
+    const target = OFFERS_FIELD_ALIASES[key];
+    if (target) {
+      if (raw[target] != null) {
+        adjustments.push(`${key} was ignored because ${target} was also given.`);
+        continue;
+      }
+      const num = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+      if (typeof num !== "number" || !Number.isFinite(num) || num <= 0) {
+        errors.push(`"${key}" must be a positive number (use ${target}).`);
+        continue;
+      }
+      input[target] = num;
+      adjustments.push(`${key} was read as ${target}.`);
+      continue;
+    }
+    errors.push(`Unknown field "${key.slice(0, 40)}". Valid fields: ${OFFERS_KNOWN_FIELDS.join(", ")}.`);
+  }
+
+  if (typeof input.cap === "string") {
+    const before = input.cap;
+    const stripped = before.trim().replace(/^cap\b[\s:.#-]*/i, "");
+    const digits = stripped.replace(/\D/g, "");
+    if (stripped === "") {
+      delete input.cap;
+    } else if (digits.length !== 5) {
+      errors.push(
+        `cap must be a 5-digit Italian postal code (CAP); spaces and a "CAP" prefix are ignored, but got "${before.slice(0, 20)}".`,
+      );
+    } else {
+      input.cap = digits;
+      if (before !== digits) adjustments.push(`cap "${before.trim().slice(0, 20)}" was read as ${digits}.`);
+    }
+  }
+
+  if (typeof input.limit === "number" && input.limit > opts.limitMax) {
+    adjustments.push(`limit ${input.limit} is above the maximum ${opts.limitMax}: ${opts.limitMax} offers are returned.`);
+    input.limit = opts.limitMax;
+  }
+
+  return { input: input as BestOffersInput, adjustments, errors };
 }

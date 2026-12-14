@@ -137,9 +137,30 @@ async function main() {
     _meta: meta(),
   });
   const missingResult = toolPayload(missing);
-  assert(missingResult.isError === true, "missing zone/region should be isError");
-  assert(missingResult.structuredContent?.available === false, "missing filters available");
-  console.log("missing filters isError");
+  assert(missingResult.isError !== true, "missing zone/region should use the default, not fail");
+  assert(missingResult.structuredContent?.zone === "IT-North" && missingResult.structuredContent?.region === "Lombardia", "default zone/region");
+  assert(
+    (missingResult.structuredContent?.notes ?? []).some((note) => /default was used/.test(note) && /region/.test(note)),
+    "default zone/region must be declared in notes",
+  );
+  for (const name of ["get_day_ahead_history", "get_consumption_windows"]) {
+    const noArgs = toolPayload(await rpc("tools/call", { name, arguments: {}, _meta: meta() }));
+    assert(noArgs.isError !== true, `${name} without zone/region should use the default`);
+    assert((noArgs.structuredContent?.notes ?? []).some((note) => /default was used/.test(note)), `${name} must declare the default`);
+  }
+  const explicit = toolPayload(await rpc("tools/call", { name: "get_day_ahead_prices", arguments: { region: "Sicilia" }, _meta: meta() }));
+  assert(!(explicit.structuredContent?.notes ?? []).some((note) => /default was used/.test(note)), "explicit region must not carry the default note");
+  console.log("missing filters use the default (IT-North / Lombardia), declared in notes");
+
+  const prompts = await rpc("prompts/list", { _meta: meta() });
+  assert(prompts.body?.result?.prompts?.some((p) => p.name === "collega_kwb"), "prompts/list should list collega_kwb");
+  const promptGet = await rpc("prompts/get", { name: "collega_kwb", _meta: meta() });
+  assert(/Kilowatt e Banane/.test(promptGet.body?.result?.messages?.[0]?.content?.text ?? ""), "prompts/get collega_kwb text");
+  const resources = await rpc("resources/list", { _meta: meta() });
+  assert(Array.isArray(resources.body?.result?.resources) && resources.body.result.resources.length === 0, "resources/list should be an empty list");
+  const templates = await rpc("resources/templates/list", { _meta: meta() });
+  assert(Array.isArray(templates.body?.result?.resourceTemplates) && templates.body.result.resourceTemplates.length === 0, "resources/templates/list should be an empty list");
+  console.log("prompts and resources listed");
 
   const prices = await rpc("tools/call", {
     name: "get_day_ahead_prices",
@@ -579,8 +600,26 @@ async function offersChecks() {
   console.log("no kWh: default 2,700 kWh (default_typical)");
 
   const unknownArg = await callOffers({ ...args, email: "someone@example.com" });
-  assert(unknownArg.isError === true, "unknown argument should be rejected");
-  console.log("offers invalid inputs rejected");
+  assert(unknownArg.isError === true, "email must be rejected");
+  assert(/subscribe_offer_alerts/.test(unknownArg.structuredContent?.error ?? ""), "email error must say what to use instead");
+  const unknownField = await callOffers({ ...args, foo: 1 });
+  assert(unknownField.isError === true && /Unknown field "foo"/.test(unknownField.structuredContent?.error ?? ""), "unknown field should be named");
+  console.log("offers invalid inputs rejected with a hint");
+
+  // Lenient inputs: limit clamped, CAP normalised, aliases accepted.
+  const clamped = await callOffers({ ...args, limit: 20 });
+  assert(clamped.isError !== true && clamped.structuredContent.offers.length <= 10, "limit 20 should be clamped to 10, not rejected");
+  assert(clamped.structuredContent.input_adjustments.some((a) => /limit 20/.test(a) && /10/.test(a)), "limit clamp must be declared");
+  const capPrefix = await callOffers({ ...args, cap: " CAP 35121 " });
+  assert(capPrefix.isError !== true && capPrefix.structuredContent.location?.cap === "35121", "CAP with prefix and spaces should be normalised");
+  assert(capPrefix.structuredContent.input_adjustments.some((a) => /cap/.test(a)), "CAP normalisation must be declared");
+  const aliased = await callOffers({ cap: "35121", annual_kwh: 3000, power_kw: 4.5, market: "libero", price_type: "indicizzato", limit: 3 });
+  assert(aliased.isError !== true, `aliases should be accepted: ${aliased.content?.[0]?.text?.slice(0, 200)}`);
+  assert(aliased.structuredContent.profile.annual_kwh === 3000 && aliased.structuredContent.profile.contracted_power_kw === 4.5, "annual_kwh and power_kw aliases");
+  assert(aliased.structuredContent.filters.market === "free" && aliased.structuredContent.filters.price_type === "variable", "market/price_type aliases");
+  const badShortCap = await callOffers({ cap: "CAP 123" });
+  assert(badShortCap.isError === true, "CAP with fewer than 5 digits must still be rejected");
+  console.log("offers lenient inputs ok");
 
   const warm = await fetch(`${base}/api/offerte/warm`, { headers: extra });
   assert(warm.status === 401, `warm-up without credentials should be 401, got ${warm.status}`);

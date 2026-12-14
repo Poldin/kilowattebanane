@@ -1,3 +1,5 @@
+import { romeToday } from "@/lib/day-ahead-core";
+import { addCalendarDays } from "@/lib/entsoe";
 import { TARIFF_PLANS, type TariffPlanId } from "@/lib/fasce";
 import {
   ITALIAN_REGIONS,
@@ -72,6 +74,41 @@ export function resolveZoneRegion(input: {
     return { ok: true, zone: mapped, region: input.region };
   }
   return { ok: true, zone: input.zone as MarketZoneId, region: null };
+}
+
+/** Region used by the price tools when the caller passes neither zone nor region (the homepage default). */
+export const DEFAULT_REGION: ItalianRegion = "Lombardia";
+
+export const DEFAULT_LOCATION_NOTE = `No zone or region was passed, so the default was used: region ${DEFAULT_REGION}, zone ${REGION_TO_ZONE[DEFAULT_REGION]} (${MARKET_ZONES[REGION_TO_ZONE[DEFAULT_REGION]].name}). To get another area, pass region (e.g. "Sicilia") or zone (e.g. "IT-South"); the zone ids and regions are listed in the tool description.`;
+
+/** Like resolveZoneRegion, but with neither zone nor region it falls back to the default region and says so. */
+export function resolveZoneRegionOrDefault(input: {
+  zone?: MarketZoneId;
+  region?: ItalianRegion;
+}):
+  | { ok: true; zone: MarketZoneId; region: ItalianRegion | null; defaulted: boolean }
+  | { ok: false; error: string } {
+  if (!input.zone && !input.region) {
+    const located = resolveZoneRegion({ region: DEFAULT_REGION });
+    return located.ok ? { ...located, defaulted: true } : located;
+  }
+  const located = resolveZoneRegion(input);
+  return located.ok ? { ...located, defaulted: false } : located;
+}
+
+/**
+ * Note for when no date was passed and tomorrow's prices are already stored but the default day is not
+ * tomorrow. Null otherwise (also never a note about past days).
+ */
+export function tomorrowAvailableNote(storedDates: string[], requestedDate: string | undefined, chosenDate: string | null) {
+  if (requestedDate) return null;
+  const tomorrow = addCalendarDays(romeToday(), 1);
+  if (chosenDate === tomorrow || !storedDates.includes(tomorrow)) return null;
+  return `Tomorrow's prices (${tomorrow}) are already available too: pass date="${tomorrow}" to get them.`;
+}
+
+export function withNotes(text: string, notes: readonly string[] | undefined) {
+  return notes && notes.length > 0 ? `${text} Note: ${notes.join(" ")}` : text;
 }
 
 export function tariffLabel(id: TariffPlanId) {
