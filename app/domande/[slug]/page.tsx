@@ -23,7 +23,6 @@ import type { AnswerOffer, AnswerRow } from "@/lib/answers/types";
 import { answerFaq, resultOf, weekDelta } from "@/lib/answers/view";
 import { publicSiteUrl } from "@/lib/app-url";
 import { loadForPrerender } from "@/lib/build-fallback";
-import { romeToday } from "@/lib/day-ahead-query";
 
 export const revalidate = 3600;
 export const dynamicParams = false;
@@ -150,7 +149,6 @@ export default async function AnswerPage({ params }: Props) {
   const url = publicSiteUrl() + answerPath(q.slug);
   const faq = row ? answerFaq(row) : [];
   const delta = row ? weekDelta(row, prev) : null;
-  const stale = row != null && row.answer_date !== romeToday();
   const compareUrl = "/offer-compare?cap=" + ANSWER_PROFILE.cap;
 
   const jsonLd = row
@@ -199,7 +197,6 @@ export default async function AnswerPage({ params }: Props) {
           {row ? (
             <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
               aggiornato al <time dateTime={row.computed_at}>{italianDate(row.answer_date)}</time>
-              {stale ? " · il calcolo di oggi non è ancora disponibile, questo è l'ultimo" : ""}
             </p>
           ) : null}
 
