@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { OfferTable } from "@/components/answers/AnswerTables";
+import { OfferTable, WindowTable } from "@/components/answers/AnswerTables";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -10,13 +10,14 @@ import {
   ANSWER_SLUGS,
   answerPath,
   answerQuestion,
+  decimal,
   euro,
   italianDate,
   isAnswerSlug,
   type AnswerQuestion,
 } from "@/lib/answers/questions";
 import { answerWeekBefore, latestAnswer } from "@/lib/answers/store";
-import type { AnswerRow } from "@/lib/answers/types";
+import type { AnswerOffer, AnswerRow } from "@/lib/answers/types";
 import { answerFaq, resultOf, weekDelta } from "@/lib/answers/view";
 import { publicSiteUrl } from "@/lib/app-url";
 import { loadForPrerender } from "@/lib/build-fallback";
@@ -48,18 +49,26 @@ async function loadPage(q: AnswerQuestion) {
   return { row, prev };
 }
 
-function AnswerBody({ row }: { row: AnswerRow }) {
+function AnswerBody({ row, q }: { row: AnswerRow; q: AnswerQuestion }) {
   const r = resultOf(row);
-  if (row.question_slug === "offerta-luce-piu-conveniente-oggi") {
+  const vatExcluded = r.vat === "excluded";
+  if (q.kind === "cheapest") {
     const top = r.top ?? [];
     if (top.length === 0) return null;
-    return <OfferTable caption="Le 5 offerte luce più convenienti per la famiglia tipo" offers={top.map((offer) => ({ offer }))} />;
+    return (
+      <OfferTable
+        caption={"Le 5 offerte luce più convenienti: " + q.short}
+        offers={top.map((offer) => ({ offer }))}
+        vatExcluded={vatExcluded}
+        footnote={vatExcluded ? "Importi IVA esclusa (IVA 22% a parte), utenza non domestica in bassa tensione." : null}
+      />
+    );
   }
-  if (row.question_slug === "luce-fisso-o-variabile") {
+  if (q.kind === "fixed-variable") {
     const rows = [
       r.best_fixed ? { label: "Fisso", offer: r.best_fixed } : null,
       r.best_variable ? { label: "Variabile", offer: r.best_variable } : null,
-    ].filter((x): x is { label: string; offer: NonNullable<typeof r.best_fixed> } => x != null);
+    ].filter((x): x is { label: string; offer: AnswerOffer } => x != null);
     if (rows.length === 0) return null;
     return (
       <>
@@ -73,17 +82,50 @@ function AnswerBody({ row }: { row: AnswerRow }) {
       </>
     );
   }
+  if (q.kind === "washer") {
+    const rows = [
+      ...(r.cheapest_windows ?? []).map((window, i) => ({ label: i === 0 ? "La più economica" : "Economica", window })),
+      ...(r.dearest_windows ?? []).map((window, i) => ({ label: i === 0 ? "La più cara" : "Cara", window })),
+    ];
+    const bands = (r.bands ?? []).filter((b) => b.id !== "F23");
+    return (
+      <>
+        {rows.length > 0 ? <WindowTable caption="Fasce di 2 ore più economiche e più care di domani" rows={rows} /> : null}
+        {r.cheapest_3h_window ? (
+          <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+            Per un programma lungo (3 ore) la finestra più economica è {r.cheapest_3h_window.from_local}–{r.cheapest_3h_window.to_local} (
+            {decimal(r.cheapest_3h_window.avg_cent_per_kwh, 1)} c€/kWh).
+          </p>
+        ) : null}
+        {bands.length > 0 ? (
+          <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
+            Fasce di domani all&apos;ingrosso:{" "}
+            {bands.map((b) => b.label + (b.hours_local ? " (" + b.hours_local + ")" : "") + " " + decimal(b.cent_per_kwh, 1) + " c€/kWh").join(" · ")}.
+          </p>
+        ) : null}
+      </>
+    );
+  }
   const label = r.supplier ?? "";
-  const rows: { label: string; offer: NonNullable<typeof r.market_best>; eur?: number; note?: string | null }[] = [];
+  const rows: { label: string; offer: AnswerOffer; eur?: number }[] = [];
   if (r.best_supplier_offer) rows.push({ label: "Migliore " + label + " (" + r.best_supplier_offer.rank + "ª)", offer: r.best_supplier_offer });
   if (r.market_best) rows.push({ label: "Più conveniente del mercato", offer: r.market_best });
-  if (r.best_with_gas?.annual_eur_with_gas != null) {
-    rows.push({ label: label + " con gas", offer: r.best_with_gas, eur: r.best_with_gas.annual_eur_with_gas, note: r.best_with_gas.with_gas_note });
-  }
+  const gas = r.best_with_gas?.annual_eur_with_gas != null ? r.best_with_gas : null;
+  if (gas) rows.push({ label: label + " con gas", offer: gas, eur: gas.annual_eur_with_gas! });
   const others = (r.supplier_top ?? []).slice(1);
+  const notes = [
+    gas
+      ? "«" + label + " con gas»: prezzo della luce di «" + gas.name + "» se prendi anche il gas da " + label + " (sconti dual fuel), non usato nella classifica."
+      : null,
+    r.supplier_note ?? null,
+  ].filter(Boolean).join(" ");
   return (
     <>
-      {rows.length > 0 ? <OfferTable caption={"Migliore offerta " + label + " e più conveniente del mercato"} firstColumn="" offers={rows} /> : null}
+      {rows.length > 0 ? (
+        <OfferTable caption={"Migliore offerta " + label + " e più conveniente del mercato"} firstColumn="" offers={rows} footnote={notes || null} />
+      ) : r.supplier_note ? (
+        <p className="mt-3 text-xs text-neutral-500">{r.supplier_note}</p>
+      ) : null}
       {others.length > 0 ? (
         <>
           <h2 className="mt-10 text-xl font-semibold tracking-tight">Le altre offerte {label} più convenienti</h2>
@@ -161,19 +203,31 @@ export default async function AnswerPage({ params }: Props) {
             <>
               <p className="mt-6 text-pretty text-lg leading-relaxed text-foreground sm:text-xl">{row.answer_text}</p>
               {delta ? <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{delta}</p> : null}
-              <AnswerBody row={row} />
-              <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
-                I tuoi consumi sono diversi?{" "}
-                <Link className="text-foreground underline" href={compareUrl}>
-                  Confronta le offerte con i tuoi kWh e il tuo CAP
-                </Link>
-                .
-              </p>
+              <AnswerBody row={row} q={q} />
+              {q.kind === "washer" ? (
+                <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+                  Abiti in un&apos;altra zona?{" "}
+                  <Link className="text-foreground underline" href="/">
+                    Guarda i prezzi ora per ora della tua regione
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <p className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+                  I tuoi consumi sono diversi?{" "}
+                  <Link className="text-foreground underline" href={compareUrl}>
+                    Confronta le offerte con i tuoi kWh e il tuo CAP
+                  </Link>
+                  .
+                </p>
+              )}
 
               <h2 className="mt-10 text-xl font-semibold tracking-tight">Come calcoliamo</h2>
               <p className="mt-3 text-pretty text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-                {row.source_note} Stesso calcolo del confronto offerte e del server MCP di kilowatt e banane. È una stima,
-                non una consulenza.
+                {row.source_note}{" "}
+                {q.kind === "washer"
+                  ? "Stessi dati della home e del server MCP di kilowatt e banane."
+                  : "Stesso calcolo del confronto offerte e del server MCP di kilowatt e banane. È una stima, non una consulenza."}
               </p>
 
               {faq.length > 0 ? (

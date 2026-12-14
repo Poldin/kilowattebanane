@@ -34,9 +34,21 @@ export async function latestAnswer(slug: AnswerSlug): Promise<AnswerRow | null> 
   return (data as AnswerRow | null) ?? null;
 }
 
-/** Latest answer of every question, in ANSWER_SLUGS order (missing ones are left out). */
+/** Latest answer of every question, in ANSWER_SLUGS order (missing ones are left out). One query for the recent days, then a per-slug fallback. */
 export async function latestAnswers(): Promise<AnswerRow[]> {
-  const rows = await Promise.all(ANSWER_SLUGS.map((slug) => latestAnswer(slug)));
+  const since = addCalendarDays(new Date().toISOString().slice(0, 10), -10);
+  const { data, error } = await createAdminClient()
+    .from(TABLE)
+    .select(COLUMNS)
+    .gte("answer_date", since)
+    .order("answer_date", { ascending: false })
+    .limit(ANSWER_SLUGS.length * 12);
+  if (error) throw new Error("kwb_answers read: " + error.message);
+  const bySlug = new Map<string, AnswerRow>();
+  for (const row of (data ?? []) as AnswerRow[]) if (!bySlug.has(row.question_slug)) bySlug.set(row.question_slug, row);
+  const rows = await Promise.all(
+    ANSWER_SLUGS.map((slug) => (bySlug.has(slug) ? Promise.resolve(bySlug.get(slug)!) : latestAnswer(slug))),
+  );
   return rows.filter((r): r is AnswerRow => r != null);
 }
 

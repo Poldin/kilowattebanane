@@ -13,6 +13,14 @@
     {
       "path": "/api/answers/compute",
       "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/answers/compute?set=consumi",
+      "schedule": "30 14 * * *"
+    },
+    {
+      "path": "/api/answers/compute?set=consumi&retry=1",
+      "schedule": "30 16 * * *"
     }
   ]
 }
