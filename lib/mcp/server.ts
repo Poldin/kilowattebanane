@@ -7,7 +7,7 @@ import {
   verifyDailyPriceSignup,
 } from "@/lib/mail/subscribe-flow";
 import { dateFromParam, ITALIAN_REGIONS, MARKET_ZONE_IDS, type ItalianRegion, type MarketZoneId } from "@/lib/market-zones";
-import { filterCatalog, tariffCatalog, tariffLabel } from "@/lib/mcp/catalog";
+import { DEFAULT_REGION, filterCatalog, tariffCatalog, tariffLabel, withNotes } from "@/lib/mcp/catalog";
 import {
   emptyDayAheadHistory,
   emptyDayAheadPrice,
@@ -43,7 +43,8 @@ import {
   OFFERS_LIMIT_MAX,
   readBestElectricityOffers,
 } from "@/lib/mcp/offers";
-import { DEFAULT_ANNUAL_KWH, PORTALE_CONSUMI_URL } from "@/lib/mcp/offers-inputs";
+import { aliasEnum, DEFAULT_ANNUAL_KWH, normalizeOffersArgs, PORTALE_CONSUMI_URL } from "@/lib/mcp/offers-inputs";
+import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 import { SIM_APPLIANCES } from "@/lib/load-shift";
 import { registerOfferAlertTools } from "@/lib/mcp/alerts";
 import { registerFeedbackTool } from "@/lib/mcp/feedback";
@@ -65,12 +66,12 @@ const PROFILE_ENUM = SIM_APPLIANCES.map((item) => item.id) as [
 const zoneField = z
   .enum(ZONE_ENUM)
   .optional()
-  .describe(`Italian bidding zone id. Omit if you pass region. ${filterCatalog()}`);
+  .describe(`Italian bidding zone id. Omit if you pass region. If both zone and region are omitted, region ${DEFAULT_REGION} (zone IT-North) is used and the response says so. ${filterCatalog()}`);
 
 const regionField = z
   .enum(REGION_ENUM)
   .optional()
-  .describe(`Italian region name, mapped to one bidding zone. Omit if you pass zone. ${filterCatalog()}`);
+  .describe(`Italian region name, mapped to one bidding zone. Omit if you pass zone. If both are omitted, ${DEFAULT_REGION} is used and the response says so. ${filterCatalog()}`);
 
 const tariffField = z
   .enum(TARIFF_ENUM)
@@ -85,6 +86,44 @@ const isoDate = z
   .refine((value) => dateFromParam(value) != null, "That is not a real calendar date. Use YYYY-MM-DD.");
 
 const strict = z.strictObject;
+
+const CUSTOMER_TYPE_ALIASES = {
+  domestico: "household",
+  famiglia: "household",
+  casa: "household",
+  non_domestico: "business",
+  "non domestico": "business",
+  azienda: "business",
+  impresa: "business",
+  partita_iva: "business",
+} as const;
+const PRICE_TYPE_ALIASES = {
+  fisso: "fixed",
+  fissa: "fixed",
+  variabile: "variable",
+  indexed: "variable",
+  indicizzato: "variable",
+  indicizzata: "variable",
+  qualsiasi: "any",
+  tutti: "any",
+} as const;
+const BAND_ALIASES = {
+  monorario: "monoraria",
+  biorario: "bioraria",
+  trioraria: "fasce",
+  triorario: "fasce",
+  qualsiasi: "any",
+  tutti: "any",
+} as const;
+// "tutela"/"vulnerabili" are deliberately not mapped: regulated tutela is not the PLACET market.
+const MARKET_ALIASES = {
+  libero: "free",
+  mercato_libero: "free",
+  "mercato libero": "free",
+  liberi: "free",
+  qualsiasi: "any",
+  tutti: "any",
+} as const;
 
 const priceOutput = z.object({
   available: z.boolean(),
@@ -144,6 +183,7 @@ const priceOutput = z.object({
     })
     .nullable(),
   page_url: z.string().nullable(),
+  notes: z.array(z.string()).describe("Notes about how the request was resolved: the default zone/region used when none was passed, and whether tomorrow's prices are already available."),
 });
 
 const historyOutput = z.object({
@@ -183,6 +223,7 @@ const historyOutput = z.object({
     }),
   ),
   page_url: z.string().nullable(),
+  notes: z.array(z.string()).describe("Notes about how the request was resolved: the default zone/region used when none was passed."),
 });
 
 const requestOutput = z.object({
@@ -241,9 +282,9 @@ const PRICE_TOOL = `**Purpose:** Read one Italian day-ahead wholesale electricit
 - "What are the F1 / F2 / F3 prices right now?"
 - "Is today cheaper than last year?"
 
-**Workflow:** zone or region (+ tariff) → get_day_ahead_prices → get_day_ahead_history for the trend, or get_consumption_windows for when to run an appliance.
+**Workflow:** zone or region (+ tariff; with neither, region ${DEFAULT_REGION} / IT-North is used and notes[] says so) → get_day_ahead_prices → get_day_ahead_history for the trend, or get_consumption_windows for when to run an appliance.
 
-**Important:** if date is omitted, the day is chosen like the homepage: tomorrow after 22:00 Europe/Rome when already stored, otherwise today, otherwise the latest stored day; date_selection says which. hour_index follows the site's grouping of 15-minute slots: 23 or 25 values on a daylight-saving day. On a Sunday or an Italian electricity holiday every hour is F3, so F1 and F2 are null, not estimated. Use request_daily_price_email only if the person asked for the daily email. ${filterCatalog()}`;
+**Important:** if date is omitted, the day is chosen like the homepage: tomorrow after 22:00 Europe/Rome when already stored, otherwise today, otherwise the latest stored day; date_selection says which. If tomorrow is already stored but not chosen, notes[] says so (pass date to get it). hour_index follows the site's grouping of 15-minute slots: 23 or 25 values on a daylight-saving day. On a Sunday or an Italian electricity holiday every hour is F3, so F1 and F2 are null, not estimated. Use request_daily_price_email only if the person asked for the daily email. ${filterCatalog()}`;
 
 const HISTORY_TOOL = `**Purpose:** Read recent daily day-ahead wholesale prices for one zone, in c€/kWh with ISO dates: one point per stored delivery day.
 
@@ -256,7 +297,7 @@ const HISTORY_TOOL = `**Purpose:** Read recent daily day-ahead wholesale prices 
 - "Was last week cheaper than this one?"
 - "What was the average wholesale price over the last 3 months in Sicilia?"
 
-**Workflow:** zone or region (+ tariff, optional until) → get_day_ahead_history → get_day_ahead_prices for the detail of one day.
+**Workflow:** zone or region (+ tariff, optional until; with neither zone nor region, region ${DEFAULT_REGION} / IT-North is used and notes[] says so) → get_day_ahead_history → get_day_ahead_prices for the detail of one day.
 
 **Important:** wholesale c€/kWh is not the bill. Default 30 calendar days, maximum 366, ending at until, or at the latest stored day when until is omitted or later than the data. ${filterCatalog()}`;
 
@@ -302,7 +343,7 @@ const CONSUMPTION_TOOL = `**Purpose:** Advise when to run a household load in on
 - "Is it cheaper to do the laundry at night?"
 - "Which hours should I avoid?"
 
-**Workflow:** zone or region (+ tariff) → get_consumption_windows without profile (tariff advice and the list of appliances) → again with profile for that appliance's windows. Only if the person asks for the daily email: request_daily_price_email → verify_daily_price_email.
+**Workflow:** zone or region (+ tariff; with neither, region ${DEFAULT_REGION} / IT-North is used and notes[] says so) → get_consumption_windows without profile (tariff advice and the list of appliances) → again with profile for that appliance's windows. Only if the person asks for the daily email: request_daily_price_email → verify_daily_price_email.
 
 **Important:** the renewable share is national generation, not the zone. The day parameter is date, not delivery_date. Profiles: ${profileSummaries().map((item) => `${item.id} (${item.label}, ${item.kwh_per_day} kWh/day)`).join("; ")}. ${filterCatalog()}`;
 
@@ -519,7 +560,7 @@ export const mcpHandler = createMcpHandler(
             tariff: tariff ?? DEFAULT_TARIFF_PLAN,
             date,
           });
-          return toolResult(priceText(output), output, invalid);
+          return toolResult(withNotes(priceText(output), output.notes), output, invalid);
         } catch (error) {
           console.error("mcp get_day_ahead_prices", error);
           const output = emptyDayAheadPrice("Price data is temporarily unavailable. Nothing was estimated.");
@@ -560,7 +601,7 @@ export const mcpHandler = createMcpHandler(
             days: days ?? 30,
             until,
           });
-          return toolResult(historyText(output), output, invalid);
+          return toolResult(withNotes(historyText(output), output.notes), output, invalid);
         } catch (error) {
           console.error("mcp get_day_ahead_history", error);
           const output = emptyDayAheadHistory("Price history is temporarily unavailable. Nothing was estimated.");
@@ -659,7 +700,7 @@ export const mcpHandler = createMcpHandler(
             profile,
             date,
           });
-          return toolResult(consumptionText(output), output, invalid);
+          return toolResult(withNotes(consumptionText(output), output.notes), output, invalid);
         } catch (error) {
           console.error("mcp get_consumption_windows", error);
           const output = emptyConsumptionWindows("Consumption advice is temporarily unavailable. Nothing was estimated.");
@@ -673,13 +714,18 @@ export const mcpHandler = createMcpHandler(
       {
         title: "Trova le offerte luce migliori",
         description: OFFERS_TOOL,
-        inputSchema: strict({
+        inputSchema: z.looseObject({
           cap: z
-            .string()
-            .regex(/^\d{5}$/, "Use the 5-digit Italian postal code (CAP), e.g. 35121.")
+            .preprocess(
+              (value) =>
+                typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 99999
+                  ? String(value).padStart(5, "0")
+                  : value,
+              z.string().max(40),
+            )
             .optional()
             .describe(
-              "5-digit Italian postal code (CAP) of the supply address (the 'fornitura' address on the bill, not the billing address); if you do not have the bill, ask the user. Decides which local offers apply. Default if omitted: none, and only offers valid everywhere in Italy are compared (coverage = national_only).",
+              "5-digit Italian postal code (CAP) of the supply address (the 'fornitura' address on the bill, not the billing address); if you do not have the bill, ask the user. Decides which local offers apply. Default if omitted: none, and only offers valid everywhere in Italy are compared (coverage = national_only). Spaces and a 'CAP' prefix are ignored; it must still be 5 digits.",
             ),
           annual_consumption_kwh: z
             .number()
@@ -715,19 +761,19 @@ export const mcpHandler = createMcpHandler(
             .optional()
             .describe("Households only: true if the supply is the home where the user lives (abitazione di residenza), false for a second home (seconda casa); the bill says 'uso domestico residente' or 'non residente'. Changes charges, excise and eligible offers. If omitted: true. Ignored for customer_type business."),
           customer_type: z
-            .enum(["household", "business"])
+            .preprocess(aliasEnum(CUSTOMER_TYPE_ALIASES), z.enum(["household", "business"]))
             .optional()
             .describe("household = domestic supply (uso domestico); business = non-domestic low-voltage supply (altri usi: shop, office, workshop; P.IVA), up to 16.5 kW. The bill says 'uso domestico' or 'altri usi'. Business: always ask for kWh and contracted_power_kw (not mandatory: if missing, defaults 10,000 kWh/yr and 6 kW give only a rough estimate, declared in defaults_used and calculation_notice), costs excl. VAT (22% VAT shown apart), resident ignored. If omitted: household."),
           price_type: z
-            .enum(["fixed", "variable", "any"])
+            .preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"]))
             .optional()
             .describe("Preference: fixed = prezzo fisso, variable = indexed to PUN. Ask only if the user has a preference. If omitted: any."),
           band_structure: z
-            .enum(["monoraria", "bioraria", "fasce", "dinamica", "any"])
+            .preprocess(aliasEnum(BAND_ALIASES), z.enum(["monoraria", "bioraria", "fasce", "dinamica", "any"]))
             .optional()
             .describe("Preference: monoraria (single price), bioraria (F1/F23), fasce (F1/F2/F3), dinamica (hourly). Ask only if the user has a preference. If omitted: any."),
           market: z
-            .enum(["free", "placet", "any"])
+            .preprocess(aliasEnum(MARKET_ALIASES), z.enum(["free", "placet", "any"]))
             .optional()
             .describe("Preference: free = mercato libero offers, placet = standard ARERA PLACET offers. Ask only if the user has a preference. If omitted: any."),
           green_only: z
@@ -738,17 +784,24 @@ export const mcpHandler = createMcpHandler(
             .number()
             .int()
             .min(1)
-            .max(OFFERS_LIMIT_MAX)
             .optional()
-            .describe(`Number of offers returned, 1-${OFFERS_LIMIT_MAX}. If omitted: 5.`),
+            .describe(`Number of offers returned, 1-${OFFERS_LIMIT_MAX}; a larger value is clamped to ${OFFERS_LIMIT_MAX} (input_adjustments says so). If omitted: 5.`),
         }),
         outputSchema: bestOffersOutput,
         annotations: READ_ONLY,
       },
-      async (input) => {
+      async (rawInput) => {
+        const normalized = normalizeOffersArgs(rawInput as Record<string, unknown>, { limitMax: OFFERS_LIMIT_MAX });
+        const input = normalized.input;
+        if (normalized.errors.length > 0) {
+          const output = emptyBestOffers(`${normalized.errors.join(" ")} Nothing was estimated.`, input);
+          output.input_adjustments = normalized.adjustments;
+          return toolResult(bestOffersText(output), output, true);
+        }
         try {
           const started = Date.now();
           const { output, invalid } = await readBestElectricityOffers(input);
+          output.input_adjustments = normalized.adjustments;
           console.log("mcp find_best_electricity_offers", { ms: Date.now() - started, n: output.offers.length });
           return toolResult(bestOffersText(output), output, invalid);
         } catch (error) {
@@ -898,9 +951,23 @@ export const mcpHandler = createMcpHandler(
       },
     );
     registerFeedbackTool(server);
+    server.registerPrompt(
+      "collega_kwb",
+      {
+        title: "Collega KWB",
+        description:
+          "Come collegare e usare Kilowatt e Banane (KWB): confronto delle offerte luce, prezzi day-ahead e avvisi. Restituisce il testo di collegamento e le domande da fare all'utente.",
+      },
+      async () => ({
+        messages: [{ role: "user" as const, content: { type: "text" as const, text: MCP_CONNECT_PROMPT } }],
+      }),
+    );
   },
   {
     serverInfo: { name: "kilowattebanane", version: "1.1.0" },
+    // prompts and resources are declared so prompts/list, resources/list and resources/templates/list
+    // answer (resources are empty) instead of "method not found".
+    capabilities: { prompts: {}, resources: {} },
     instructions: "Kilowatt e Banane: we help Italian households and companies understand their electricity and pay less for it — compare offers, hourly prices, grid mix, better-offer alerts.",
   },
 );

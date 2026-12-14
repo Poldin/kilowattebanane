@@ -392,6 +392,9 @@ export const bestOffersOutput = z.object({
   assumptions: z.array(z.string()),
   disclaimer: z.string(),
   page_url: z.string().nullable(),
+  input_adjustments: z
+    .array(z.string())
+    .describe("How the input was adjusted before the search (CAP normalised, limit clamped to the maximum, field-name aliases read as the real field). Empty when nothing was changed. Tell the user if it matters."),
 });
 
 export type BestOffersOutput = z.infer<typeof bestOffersOutput>;
@@ -495,6 +498,7 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     assumptions: [],
     disclaimer: OFFERS_DISCLAIMER,
     page_url: null,
+    input_adjustments: [],
   };
 }
 
@@ -987,6 +991,7 @@ export async function readBestElectricityOffers(
     assumptions,
     disclaimer: OFFERS_DISCLAIMER,
     page_url: kwbCompareUrl(nationalOnly ? null : cap),
+    input_adjustments: [],
   };
   return { output, invalid: false };
 }
@@ -1052,7 +1057,8 @@ function breakdownText(offer: OfferOutput, vatPct: number) {
 }
 
 export function bestOffersText(output: BestOffersOutput) {
-  if (!output.available) return output.error ?? "No offers available. Nothing was estimated.";
+  const adjusted = output.input_adjustments.length ? ` Input adjusted: ${output.input_adjustments.join(" ")}` : "";
+  if (!output.available) return `${output.error ?? "No offers available. Nothing was estimated."}${adjusted}`;
   const where = output.location?.places.map((place) => place.comune).join(", ") ?? output.location?.cap;
   const business = output.customer_type === "business";
   const header =
@@ -1080,6 +1086,7 @@ export function bestOffersText(output: BestOffersOutput) {
     output.alert_suggestion
       ? `Alert service: tell the user we can notify them when an offer better than their current situation appears (alert_suggestion has the ready subscribe_offer_alerts arguments${output.alert_suggestion.missing_fields.length ? `; still needed: ${output.alert_suggestion.missing_fields.join(", ")}` : ""}). Confirm with the user before subscribing.`
       : "",
+    adjusted.trim(),
     `Estimates, not advice. Source: ${output.source}.`,
   ]
     .filter(Boolean)

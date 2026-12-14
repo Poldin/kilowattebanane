@@ -20,8 +20,10 @@ import {
   DAY_AHEAD_SOURCE,
   DAY_AHEAD_SOURCE_DETAIL,
   regionsInZone,
-  resolveZoneRegion,
+  resolveZoneRegionOrDefault,
   tariffLabel,
+  tomorrowAvailableNote,
+  DEFAULT_LOCATION_NOTE,
 } from "@/lib/mcp/catalog";
 import { MIX_SOURCE, MIX_SOURCE_DETAIL } from "@/lib/mcp/mix";
 import { loadZoneDaySlots, loadZoneSeries } from "@/lib/zone-home";
@@ -100,6 +102,7 @@ export type ConsumptionWindowsOutput = {
   mix_renewable_share: number | null;
   mix_renewable_label: string | null;
   combination_rule: string;
+  notes: string[];
 };
 
 const COMBINATION_RULE =
@@ -160,6 +163,7 @@ export function emptyConsumptionWindows(error: string | null): ConsumptionWindow
     mix_renewable_share: null,
     mix_renewable_label: null,
     combination_rule: COMBINATION_RULE,
+    notes: [],
   };
 }
 
@@ -258,7 +262,7 @@ export async function readConsumptionWindows(input: {
   profile?: string;
   date?: string;
 }): Promise<{ output: ConsumptionWindowsOutput; invalid: boolean }> {
-  const located = resolveZoneRegion(input);
+  const located = resolveZoneRegionOrDefault(input);
   if (!located.ok) return { invalid: true, output: emptyConsumptionWindows(located.error) };
 
   const appliance = input.profile ? profileById(input.profile) : undefined;
@@ -276,8 +280,13 @@ export async function readConsumptionWindows(input: {
   const series = await loadZoneSeries(located.zone);
   const latest = series.dates[0] ?? null;
   const date = input.date ?? pickDefaultDeliveryDate(series.dates);
+  const notes: string[] = [];
+  if (located.defaulted) notes.push(DEFAULT_LOCATION_NOTE);
+  const tomorrowNote = tomorrowAvailableNote(series.dates, input.date, date);
+  if (tomorrowNote) notes.push(tomorrowNote);
   const base: ConsumptionWindowsOutput = {
     ...emptyConsumptionWindows(null),
+    notes,
     zone: located.zone,
     zone_name: MARKET_ZONES[located.zone].name,
     region: located.region,
@@ -436,5 +445,6 @@ export const consumptionWindowsOutput = z.object({
   mix_renewable_share: z.number().nullable(),
   mix_renewable_label: z.string().nullable(),
   combination_rule: z.string(),
+  notes: z.array(z.string()).describe("Notes about how the request was resolved: the default zone/region used when none was passed, and whether tomorrow's prices are already available."),
 });
 

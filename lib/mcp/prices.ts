@@ -25,8 +25,10 @@ import {
   DAY_AHEAD_UNIT,
   DAY_AHEAD_UNIT_NOTE,
   regionsInZone,
-  resolveZoneRegion,
+  resolveZoneRegionOrDefault,
   tariffLabel,
+  tomorrowAvailableNote,
+  DEFAULT_LOCATION_NOTE,
 } from "@/lib/mcp/catalog";
 
 export type DayAheadHour = {
@@ -80,6 +82,7 @@ export type DayAheadPriceOutput = {
   comparisons: DayAheadComparison[];
   site_advice: { best: string | null; worst: string | null } | null;
   page_url: string | null;
+  notes: string[];
 };
 
 export type DayAheadHistoryPoint = {
@@ -117,6 +120,7 @@ export type DayAheadHistoryOutput = {
   } | null;
   points: DayAheadHistoryPoint[];
   page_url: string | null;
+  notes: string[];
 };
 
 function round4(value: number) {
@@ -167,6 +171,7 @@ export function emptyDayAheadPrice(error: string | null): DayAheadPriceOutput {
     comparisons: [],
     site_advice: null,
     page_url: null,
+    notes: [],
   };
 }
 
@@ -194,6 +199,7 @@ export function emptyDayAheadHistory(error: string | null): DayAheadHistoryOutpu
     window: null,
     points: [],
     page_url: null,
+    notes: [],
   };
 }
 
@@ -217,7 +223,7 @@ export async function readDayAheadPrices(input: {
   tariff: TariffPlanId;
   date?: string;
 }): Promise<{ output: DayAheadPriceOutput; invalid: boolean }> {
-  const located = resolveZoneRegion(input);
+  const located = resolveZoneRegionOrDefault(input);
   if (!located.ok) {
     return { invalid: true, output: emptyDayAheadPrice(located.error) };
   }
@@ -226,6 +232,10 @@ export async function readDayAheadPrices(input: {
   const latest = series.dates[0] ?? null;
   const dateSelection = input.date ? "requested" : "homepage_default";
   const date = input.date ?? pickDefaultDeliveryDate(series.dates);
+  const notes: string[] = [];
+  if (located.defaulted) notes.push(DEFAULT_LOCATION_NOTE);
+  const tomorrowNote = tomorrowAvailableNote(series.dates, input.date, date);
+  if (tomorrowNote) notes.push(tomorrowNote);
   const linkRegion = located.region ?? regionsInZone(located.zone)[0] ?? null;
   const base: DayAheadPriceOutput = {
     ...emptyDayAheadPrice(null),
@@ -239,6 +249,7 @@ export async function readDayAheadPrices(input: {
     delivery_date: date,
     date_selection: date ? dateSelection : null,
     page_url: linkRegion && date ? pageUrl(linkRegion, date) : directSiteUrl(),
+    notes,
   };
 
   if (!date) {
@@ -342,7 +353,7 @@ export async function readDayAheadHistory(input: {
   days: number;
   until?: string;
 }): Promise<{ output: DayAheadHistoryOutput; invalid: boolean }> {
-  const located = resolveZoneRegion(input);
+  const located = resolveZoneRegionOrDefault(input);
   if (!located.ok) {
     return { invalid: true, output: emptyDayAheadHistory(located.error) };
   }
@@ -362,6 +373,7 @@ export async function readDayAheadHistory(input: {
     days_requested: input.days,
     until: input.until ?? null,
     page_url: linkRegion && latest ? pageUrl(linkRegion, latest) : directSiteUrl(),
+    notes: located.defaulted ? [DEFAULT_LOCATION_NOTE] : [],
   };
 
   if (!latest) {

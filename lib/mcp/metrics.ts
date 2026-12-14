@@ -32,6 +32,10 @@ export type McpCallRow = {
   proto: string | null;
   country: string | null;
   sid: string | null;
+  /** Error text (truncated, emails/URLs/long tokens masked); null when the call succeeded. */
+  err_msg: string | null;
+  /** Our own test calls (audit UA, e2e client): kept in the table but left out of the usage views. */
+  is_internal_test: boolean;
 };
 
 /* ---------------------------------- sanitizing ---------------------------------- */
@@ -49,6 +53,53 @@ function scrubString(value: string) {
     .replace(URL_RE, "[url]")
     .trim();
   return clean.length > TEXT_MAX ? `${clean.slice(0, TEXT_MAX)}…(${clean.length})` : clean;
+}
+
+const ERR_MSG_MAX = 500;
+const TOKEN_RE = /\b[A-Za-z0-9_-]{32,}\b/g;
+
+/** Error text for the log: one line, emails and URLs masked, long token-like strings hidden, 500 chars at most. */
+export function scrubErrorText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const clean = value
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(EMAIL_RE, "[email]")
+    .replace(URL_RE, "[url]")
+    .replace(TOKEN_RE, "[redacted]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return null;
+  return clean.length > ERR_MSG_MAX ? `${clean.slice(0, ERR_MSG_MAX - 1)}…` : clean;
+}
+
+/** Message of a failed call: the JSON-RPC error text, or the first text of a tool result (before its JSON copy). */
+function errorMessageOf(
+  rpcError: { message?: unknown } | undefined,
+  result: { content?: unknown; structuredContent?: unknown } | undefined,
+): string | null {
+  if (rpcError) return scrubErrorText(rpcError.message);
+  const content = Array.isArray(result?.content) ? (result?.content as { text?: unknown }[]) : [];
+  const text = content.find((part) => typeof part?.text === "string")?.text as string | undefined;
+  if (text) return scrubErrorText(text.split("\n\n{")[0]);
+  const structured = result?.structuredContent as { error?: unknown; message?: unknown } | undefined;
+  return scrubErrorText(structured?.error ?? structured?.message);
+}
+
+const INTERNAL_UA_RE = /^kwb-audit/i;
+const INTERNAL_CLIENT_RE = /^kwb-(e2e|audit)/i;
+
+function metaClientName(message: RpcMessage) {
+  const meta = message.params?._meta as Record<string, unknown> | undefined;
+  const info = meta?.["io.modelcontextprotocol/clientInfo"] as { name?: unknown } | undefined;
+  return typeof info?.name === "string" ? info.name : "";
+}
+
+/** Our own test traffic: the audit user agent, or the e2e client name (initialize clientInfo or per-request _meta). */
+export function isInternalTest(ua: string, message: RpcMessage) {
+  if (INTERNAL_UA_RE.test(ua)) return true;
+  const info = message.params?.clientInfo as { name?: unknown } | undefined;
+  const initName = typeof info?.name === "string" ? info.name : "";
+  return INTERNAL_CLIENT_RE.test(initName) || INTERNAL_CLIENT_RE.test(metaClientName(message));
 }
 
 function sanitizeValue(key: string, value: unknown, depth: number): unknown {
@@ -154,29 +205,35 @@ export function buildRows(request: Request, messages: RpcMessage[], outcome: Out
     const isCall = method === "tools/call";
     const tool = isCall && typeof message.params?.name === "string" ? message.params.name.slice(0, 60) : null;
     const response = message.id != null ? byId.get(String(message.id)) : undefined;
-    const rpcError = response?.error as { code?: unknown } | undefined;
+    const rpcError = response?.error as { code?: unknown; message?: unknown } | undefined;
     const result = response?.result as { isError?: unknown; structuredContent?: unknown } | undefined;
 
     let ok = true;
     let err: string | null = null;
+    let errMsg: string | null = null;
     let n: number | null = null;
     if (outcome.rateLimited) {
       ok = false;
       err = "rate_limited";
+      errMsg = "Too many requests (rate limited).";
     } else if (outcome.originBlocked) {
       ok = false;
       err = "origin_blocked";
+      errMsg = "Origin not allowed.";
     } else if (rpcError) {
       ok = false;
       err = `rpc_${String(rpcError.code ?? "error")}`.slice(0, 30);
+      errMsg = errorMessageOf(rpcError, undefined);
     } else if (result?.isError) {
       ok = false;
+      errMsg = errorMessageOf(undefined, result);
       const status = (result.structuredContent as { status?: unknown } | undefined)?.status;
       err = typeof status === "string" ? status.slice(0, 30) : "tool_error";
       n = resultCount(result.structuredContent);
     } else if (outcome.status >= 400) {
       ok = false;
       err = `http_${outcome.status}`;
+      errMsg = `HTTP ${outcome.status}`;
     } else if (isCall) {
       n = resultCount(result?.structuredContent);
     }
@@ -197,6 +254,8 @@ export function buildRows(request: Request, messages: RpcMessage[], outcome: Out
           : headerProto,
       country,
       sid,
+      err_msg: errMsg,
+      is_internal_test: isInternalTest(ua, message),
     });
   }
   return rows;
