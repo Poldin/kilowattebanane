@@ -164,7 +164,7 @@ export default function McpPage() {
             <li>
               <span className="font-mono text-sm text-foreground">get_ready_answers</span>
               {" — "}risposte pronte, ricalcolate ogni notte, alle domande frequenti sulle offerte luce
-              (la più conveniente oggi, fisso o variabile, conviene Enel, conviene Octopus): gli stessi
+              (la più conveniente oggi per profilo, fisso o variabile, conviene Enel, Octopus, Edison, A2A, Hera, Iren o Plenitude, quando usare la lavatrice domani): gli stessi
               dati delle pagine <Link className="text-foreground underline" href="/domande">Domande frequenti</Link>.
             </li>
             <li>

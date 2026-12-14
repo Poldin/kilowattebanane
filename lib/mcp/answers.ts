@@ -11,12 +11,12 @@ type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 export const READY_ANSWERS_TOOL = "get_ready_answers";
 
 const DESCRIPTION = [
-  "**Purpose:** Read KWB's ready answers (risposte pronte) to recurring Italian questions about electricity offers, recomputed every night from the official Portale Offerte open data (ARERA / Acquirente Unico) with the same engine as find_best_electricity_offers, for a reference household (famiglia tipo: CAP " +
-    ANSWER_PROFILE.cap + ", " + ANSWER_PROFILE.annual_consumption_kwh + " kWh/yr, " + ANSWER_PROFILE.contracted_power_kw +
-    " kW, resident, free market). Annual costs are EUR/yr incl. 10% VAT, first 12 months.",
+  "**Purpose:** Read KWB's ready answers (risposte pronte) to recurring Italian questions about electricity. Offer questions are recomputed every night from the official Portale Offerte open data (ARERA / Acquirente Unico) with the same engine as find_best_electricity_offers, for stated reference profiles (CAP " +
+    ANSWER_PROFILE.cap + ", free market; default famiglia tipo " + ANSWER_PROFILE.annual_consumption_kwh + " kWh/yr, " + ANSWER_PROFILE.contracted_power_kw +
+    " kW, resident; the profile is in params). Annual costs are EUR/yr for the first 12 months, incl. 10% VAT for households, EXCLUDING VAT for the business question (result.vat = excluded). The washing-machine question is recomputed every afternoon from tomorrow's day-ahead wholesale prices, zone Nord (c€/kWh, result.delivery_date).",
   "**Questions (slug):** " + ANSWER_QUESTIONS.map((q) => q.slug + ' = "' + q.question + '"').join("; ") + ".",
   "**Returns:** without slug, every question with its page URL, answer_date and the Italian answer_text of the latest day. With slug, that question's latest answer: answer_text (Italian, starts with the date), answer_date (ISO, Europe/Rome), computed_at, is_today, params (profile), result (numbers, top offers with offer codes and seller links), source_note and page_url.",
-  "**When to use:** the user asks one of these general questions (\"qual è l'offerta luce più conveniente oggi?\", \"meglio fisso o variabile?\", \"conviene Enel?\", \"conviene Octopus?\") without giving their own consumption. Cite the page_url and the date.",
+  "**When to use:** the user asks one of these general questions (\"qual è l'offerta luce più conveniente oggi?\", \"per una seconda casa?\", \"meglio fisso o variabile?\", \"conviene Enel / Edison / A2A?\", \"quando uso la lavatrice domani?\") without giving their own consumption. Cite the page_url and the date.",
   "**NOT for:** the user's own consumption, CAP or preferences: use find_best_electricity_offers with their data, the ranking can change. Gas offers. Advice.",
   "**Important:** always say the answer_date. If is_today is false, today's computation is not stored yet and the latest day is returned: say so, never present it as today's. Read-only.",
 ].join("\n\n");
