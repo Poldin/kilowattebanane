@@ -4,6 +4,7 @@ import { BUSINESS_SEARCH_FIELD_SOURCES, SEARCH_FIELD_SOURCES } from "@/lib/mcp/p
 import { offerExpiry } from "@/lib/mcp/offer-expiry";
 import { conditionsDuration } from "@/lib/mcp/offer-duration";
 import { z } from "zod";
+import { effectiveEurKwh } from "@/lib/answers/effective";
 import { publicSiteUrl } from "@/lib/app-url";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
@@ -208,6 +209,9 @@ const offerSchema = z.object({
   annual_eur_incl_vat: money.describe("calcolato: same estimate incl. VAT (= breakdown.total_eur)."),
   annual_eur_excl_vat: money.describe("calcolato: same estimate excl. VAT (= breakdown.total_excl_vat_eur)."),
   monthly_eur: money.describe("calcolato: annual_eur / 12 (same VAT basis)."),
+  effective_eur_kwh: money
+    .nullable()
+    .describe("calcolato: effective all-in cost per kWh = annual_eur / annual kWh of the profile, 4 decimals, same VAT basis as annual_eur. Useful to compare offers across consumptions; the ranking stays by annual_eur."),
   breakdown: breakdownSchema.describe("calcolato: cost structure in EUR/yr whose parts add up to annual_eur."),
   energy_price: energyPriceSchema.describe("portale prices, plus calcolato average."),
   green_energy: z.boolean().describe("calcolato: true if the offer has a priced green-energy component or a green name."),
@@ -912,6 +916,7 @@ export async function readBestElectricityOffers(
       annual_eur_incl_vat: annualInclVat,
       annual_eur_excl_vat: breakdown.total_excl_vat_eur,
       monthly_eur: round2(annual / 12),
+      effective_eur_kwh: effectiveEurKwh(annual, annualKwh),
       breakdown,
       energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
       green_energy: hit.verde === true,

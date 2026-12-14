@@ -5,6 +5,7 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { ANSWER_GROUPS, ANSWER_QUESTIONS, answerPath, italianDate } from "@/lib/answers/questions";
+import { answerTextWithKwh } from "@/lib/answers/effective";
 import { latestAnswers } from "@/lib/answers/store";
 import { publicSiteUrl } from "@/lib/app-url";
 import { loadForPrerender } from "@/lib/build-fallback";
@@ -51,7 +52,7 @@ export default async function DomandePage() {
                       {row ? (
                         <>
                           <p className="mt-2 text-pretty text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-                            {row.answer_text}
+                            {answerTextWithKwh(row)}
                           </p>
                           <p className="mt-2 text-xs text-neutral-500">aggiornato al {italianDate(row.answer_date)}</p>
                         </>

@@ -17,6 +17,7 @@ import {
   isAnswerSlug,
   type AnswerQuestion,
 } from "@/lib/answers/questions";
+import { answerTextWithKwh, rowKwh } from "@/lib/answers/effective";
 import { answerWeekBefore, latestAnswer } from "@/lib/answers/store";
 import type { AnswerOffer, AnswerRow } from "@/lib/answers/types";
 import { answerFaq, resultOf, weekDelta } from "@/lib/answers/view";
@@ -53,6 +54,7 @@ async function loadPage(q: AnswerQuestion) {
 function AnswerBody({ row, q }: { row: AnswerRow; q: AnswerQuestion }) {
   const r = resultOf(row);
   const vatExcluded = r.vat === "excluded";
+  const kwh = rowKwh(row);
   if (q.kind === "cheapest") {
     const top = r.top ?? [];
     if (top.length === 0) return null;
@@ -61,6 +63,7 @@ function AnswerBody({ row, q }: { row: AnswerRow; q: AnswerQuestion }) {
         caption={"Le 5 offerte luce più convenienti: " + q.short}
         offers={top.map((offer) => ({ offer }))}
         vatExcluded={vatExcluded}
+        kwh={kwh}
         footnote={vatExcluded ? "Importi IVA esclusa (IVA 22% a parte), utenza non domestica in bassa tensione." : null}
       />
     );
@@ -73,7 +76,7 @@ function AnswerBody({ row, q }: { row: AnswerRow; q: AnswerQuestion }) {
     if (rows.length === 0) return null;
     return (
       <>
-        <OfferTable caption="Migliore offerta a prezzo fisso e a prezzo variabile" firstColumn="Tipo" offers={rows} />
+        <OfferTable caption="Migliore offerta a prezzo fisso e a prezzo variabile" firstColumn="Tipo" offers={rows} kwh={kwh} />
         {r.difference_eur != null && r.cheaper && r.cheaper !== "equal" ? (
           <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">
             Differenza: {euro(r.difference_eur)} € l&apos;anno a favore del {r.cheaper === "fixed" ? "fisso" : "variabile"}
@@ -123,14 +126,14 @@ function AnswerBody({ row, q }: { row: AnswerRow; q: AnswerQuestion }) {
   return (
     <>
       {rows.length > 0 ? (
-        <OfferTable caption={"Migliore offerta " + label + " e più conveniente del mercato"} firstColumn="" offers={rows} footnote={notes || null} />
+        <OfferTable caption={"Migliore offerta " + label + " e più conveniente del mercato"} firstColumn="" offers={rows} footnote={notes || null} kwh={kwh} />
       ) : r.supplier_note ? (
         <p className="mt-3 text-xs text-neutral-500">{r.supplier_note}</p>
       ) : null}
       {others.length > 0 ? (
         <>
           <h2 className="mt-10 text-xl font-semibold tracking-tight">Le altre offerte {label} più convenienti</h2>
-          <OfferTable caption={"Altre offerte " + label} offers={others.map((offer) => ({ offer }))} />
+          <OfferTable caption={"Altre offerte " + label} offers={others.map((offer) => ({ offer }))} kwh={kwh} />
         </>
       ) : null}
     </>
@@ -169,7 +172,7 @@ export default async function AnswerPage({ params }: Props) {
             "@type": "FAQPage",
             "@id": url + "#faq",
             dateModified: row.computed_at,
-            mainEntity: [{ q: q.question, a: row.answer_text }, ...faq].map((item) => ({
+            mainEntity: [{ q: q.question, a: answerTextWithKwh(row) }, ...faq].map((item) => ({
               "@type": "Question",
               name: item.q,
               acceptedAnswer: { "@type": "Answer", text: item.a },
@@ -202,7 +205,7 @@ export default async function AnswerPage({ params }: Props) {
 
           {row ? (
             <>
-              <p className="mt-6 text-pretty text-lg leading-relaxed text-foreground sm:text-xl">{row.answer_text}</p>
+              <p className="mt-6 text-pretty text-lg leading-relaxed text-foreground sm:text-xl">{answerTextWithKwh(row)}</p>
               {delta ? <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{delta}</p> : null}
               <AnswerBody row={row} q={q} />
               {q.kind === "washer" ? (
