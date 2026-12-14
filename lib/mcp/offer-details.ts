@@ -16,6 +16,7 @@ import {
   breakdownOf,
   discountsOf,
   energyPriceOf,
+  withGasOf,
   excludedConditionSource,
   excludedConditionText,
 } from "@/lib/mcp/offers";
@@ -201,6 +202,11 @@ const kwb = z
         discounts_excluded: z.array(z.record(z.string(), z.unknown())).describe("normalizzato: discounts NOT in annual_eur, with reason and condition_text."),
         annual_eur_without_conditional_discounts: z.number().describe("calcolato: annual_eur if the customer meets none of the conditions (same VAT basis)."),
         discount_conditions_summary: z.string().nullable(),
+        annual_eur_with_gas: z
+          .number()
+          .nullable()
+          .describe("calcolato: annual_eur also counting the discounts that hold only with a gas supply from the same seller (dual fuel), same VAT basis; null if none. Not used for ranking."),
+        with_gas_note: z.string().nullable().describe("Short Italian explanation of annual_eur_with_gas; null when it is null."),
       })
       .nullable()
       .describe("calcolato. Null when the offer cannot be priced for this profile (see cost_note)."),
@@ -570,6 +576,7 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
           discounts_excluded: d.discounts_excluded,
           annual_eur_without_conditional_discounts: d.annual_eur_without_conditional_discounts,
           discount_conditions_summary: d.discount_conditions_summary,
+          ...withGasOf(hit, annual, business),
         };
       }
     }

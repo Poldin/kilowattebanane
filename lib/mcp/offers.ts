@@ -270,6 +270,14 @@ const offerSchema = z.object({
     .string()
     .nullable()
     .describe("Short Italian sentence listing the conditional discounts and the price without them; null if none."),
+  annual_eur_with_gas: z
+    .number()
+    .nullable()
+    .describe("calcolato: annual_eur also counting the discounts that hold only if the customer also buys gas from the same seller (dual fuel), same VAT basis. Null when the offer has no such discount. Not used for the ranking."),
+  with_gas_note: z
+    .string()
+    .nullable()
+    .describe("Short Italian sentence explaining annual_eur_with_gas and naming the gas-linked discounts; null when annual_eur_with_gas is null."),
   supplier_flag: z
     .object({ piva: z.string(), notes: z.array(z.string()), details_tool: z.literal("lookup_supplier") })
     .nullable()
@@ -499,6 +507,28 @@ export function emptyBestOffers(error: string, input?: Partial<BestOffersInput>)
     disclaimer: OFFERS_DISCLAIMER,
     page_url: null,
     input_adjustments: [],
+  };
+}
+
+/**
+ * The "con gas" price: same total also counting the discounts that need a gas supply from the same seller.
+ * Business totals are excl. VAT: the gas saving is taken off net of VAT.
+ */
+export function withGasOf(
+  hit: Pick<OfferteSearchHit, "annualEur" | "annualEurConGas" | "scontiConGas">,
+  annual: number,
+  business: boolean,
+) {
+  if (hit.annualEur == null || hit.annualEurConGas == null) return { annual_eur_with_gas: null, with_gas_note: null };
+  const savingInclVat = hit.annualEur - hit.annualEurConGas;
+  const saving = business ? savingInclVat / (1 + BUSINESS_VAT_PCT / 100) : savingInclVat;
+  const withGas = round2(Math.max(0, annual - saving));
+  const names = hit.scontiConGas?.length ? " (" + hit.scontiConGas.join(", ") + ")" : "";
+  return {
+    annual_eur_with_gas: withGas,
+    with_gas_note:
+      "Se prendi anche il gas dallo stesso venditore, con gli sconti dual" + names + " la luce costa circa " + eurIt(withGas) +
+      " invece di " + eurIt(annual) + " (" + (business ? "IVA esclusa" : "IVA inclusa") + "). La classifica usa il prezzo della sola luce.",
   };
 }
 
@@ -877,6 +907,7 @@ export async function readBestElectricityOffers(
       highlights: [],
       withdrawal_fee: hit.dettaglio.onereRecesso ?? null,
       ...discountsOf(hit.dettaglio.sconti ?? [], annual, business ? { included: false, rate: BUSINESS_VAT_PCT / 100 } : undefined),
+      ...withGasOf(hit, annual, business),
       supplier_flag: null,
       links: {
         seller_offer_url: httpsUrl(hit.urlOfferta),
@@ -910,7 +941,7 @@ export async function readBestElectricityOffers(
     resident && powerKw <= 3
       ? "Accise: esenzione per l'abitazione di residenza fino a 3 kW sui primi 150 kWh al mese, ridotta oltre 220 kWh/mese (art. 52 D.Lgs. 504/1995)."
       : "Accise piene su tutti i kWh (l'esenzione vale solo per residenti fino a 3 kW).",
-    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Gli sconti condizionati (addebito diretto, bolletta via email, restare cliente N mesi, pagamento regolare) sono conteggiati, ma vanno dichiarati: vedi discounts_counted[].condition_text e discount_conditions_summary. Esclusi referral (porta un amico), sconti percentuali, quelli che maturano dopo i 12 mesi e quelli ad altre condizioni (es. dual fuel, acquisto di prodotti, soci): ogni offerta li elenca in discounts_excluded con il motivo. Gli sconti sono letti da una tabella normalizzata; se discounts_estimate è true almeno uno sconto conteggiato non è ancora normalizzato e il suo importo è una stima.",
+    "Sconti: solo quelli del primo anno. Quelli inclusi possono essere condizionati a fattura elettronica/bolletta web e/o addebito diretto in conto (domiciliazione), che si assumono accettati: se il cliente non li accetta, il costo reale sarà più alto. Gli sconti condizionati (addebito diretto, bolletta via email, restare cliente N mesi, pagamento regolare) sono conteggiati, ma vanno dichiarati: vedi discounts_counted[].condition_text e discount_conditions_summary. Gli sconti percentuali senza condizioni o legati ad addebito diretto/bolletta web sono convertiti in euro sulla loro base (energia, spread o quota fissa) e conteggiati. Esclusi referral (porta un amico), quelli che maturano dopo i 12 mesi e quelli ad altre condizioni (soci, età, altri servizi, acquisto di prodotti, condizioni da verificare): ogni offerta li elenca in discounts_excluded con il motivo. Gli sconti legati alla fornitura gas dello stesso venditore (dual fuel) non entrano in annual_eur né nella classifica: sono sommati a parte in annual_eur_with_gas, spiegato in with_gas_note. Gli sconti sono letti da una tabella normalizzata; se discounts_estimate è true almeno uno sconto conteggiato non è ancora normalizzato e il suo importo è una stima.",
     resident
       ? "Escluse le offerte riservate ai non residenti / seconde case."
       : "Escluse le offerte riservate ai residenti.",

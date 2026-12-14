@@ -35,10 +35,12 @@ import {
 } from "@/lib/offerte/compare-synthesis";
 import { billHorizon } from "@/lib/offerte/bill";
 import {
+  conGasShift,
   netRecurringEur,
   offerPotenzaKw,
   scontoAxisShift,
   scontoEnergyCut,
+  scontoEnergyPct,
 } from "@/lib/offerte/sconto-axis";
 import type { CompareScheda } from "@/lib/offerte/compare-scheda";
 import type { OfferteCompareProfile } from "@/lib/offerte/compare-profile";
@@ -3459,7 +3461,9 @@ function formatEuroAmount(value: number) {
 }
 
 function profileShift(profile: OfferteCompareProfile) {
-  return scontoAxisShift(profile.scheda.scontiRighe, offerPotenzaKw(profile.tipoCliente));
+  return scontoAxisShift(profile.scheda.scontiRighe, offerPotenzaKw(profile.tipoCliente), {
+    spreadEurKwh: profile.spreadEurKwh,
+  });
 }
 
 function monthCanoneEur(
@@ -3516,6 +3520,7 @@ function offerPricedOptions(
     monthShare: 1,
     carico: spend.includeMarket ? carico : null,
     scontoEurKwh: scontoEnergyCut(shift, monthIndex),
+    scontoPct: scontoEnergyPct(shift, monthIndex),
   };
 }
 
@@ -4328,6 +4333,8 @@ function priceLines(scheda: CompareScheda) {
       ),
     });
   }
+  const conGas = conGasLine(scheda);
+  if (conGas) rows.push({ label: "Con gas dallo stesso venditore (primo anno)", value: conGas });
   rows.push({ label: "Dispacciamento", value: scheda.dispacciamento });
   if (scheda.verde) rows.push({ label: "Energia verde", value: scheda.verde });
   return rows;
@@ -4380,6 +4387,31 @@ function contattoLines(dettaglio: OfferteHitDettaglio) {
     rows.push({ label: "Quando si attiva", value: dettaglio.tipologiaContratto.join(", ") });
   }
   return rows;
+}
+
+/** Price with the discounts that need a gas supply from the same seller (dual fuel): shown apart, never ranked. */
+function conGasLine(scheda: CompareScheda) {
+  const spread = scheda.variabile ? (scheda.energia[0]?.eurKwh ?? null) : null;
+  const gas = conGasShift(scheda.scontiRighe, offerPotenzaKw(scheda.cliente), spread);
+  if (!gas) return null;
+  const { shift, names } = gas;
+  const parts: string[] = [];
+  const pct = shift.energyPct ?? 0;
+  if (!scheda.variabile && scheda.energia.length > 0 && (pct > 0 || shift.energyEurKwh > 0)) {
+    parts.push(
+      "energia " +
+        scheda.energia
+          .map((band) => (band.label ? band.label + " " : "") + formatEnergyPhrase(Math.max(0, band.eurKwh * (1 - pct) - shift.energyEurKwh), scheda))
+          .join(", "),
+    );
+  } else {
+    if (pct > 0) parts.push("energia −" + formatAmount(pct * 100) + "%");
+    if (shift.energyEurKwh > 0) parts.push("energia −" + formatCentesimi(shift.energyEurKwh));
+  }
+  if ((shift.fixedPct ?? 0) > 0) parts.push("quota fissa −" + formatAmount((shift.fixedPct ?? 0) * 100) + "%");
+  if (shift.monthlyEur > 0) parts.push("sconti −" + formatAmount(shift.monthlyEur * 12) + " €/anno");
+  if (parts.length === 0) return null;
+  return parts.join(" · ") + " (" + names.join(", ") + "). Non usato per la classifica.";
 }
 
 function formatEnergyPhrase(eurKwh: number, scheda: CompareScheda) {

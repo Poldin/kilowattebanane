@@ -11,7 +11,7 @@ import { FORWARD_MONTH_HORIZON } from "@/lib/offerte/forward";
 import type { OfferKernel } from "@/lib/offerte/kernel";
 import type { OfferteConsumoProfilo } from "@/lib/offerte/public-types";
 import { accisaTaxableKwh, type RegulatedStack } from "@/lib/offerte/regulated";
-import { scontoByMonth, type ScontoInput } from "@/lib/offerte/sconto";
+import { pctScontoMonthEur, scontoByMonth, type ScontoInput, type ScontoPctItem } from "@/lib/offerte/sconto";
 import { fasciaFactors, type PunShape } from "@/lib/offerte/shape";
 
 export type BillBreakdown = {
@@ -45,6 +45,8 @@ export type BillEstimate = {
   months: BillMonth[];
   breakdown: BillBreakdown;
   punEurKwh: number | null;
+  /** First-12-month EUR (pre-VAT) of each percentage discount counted, by discount row. */
+  scontoPctEurByRow?: Map<ScontoInput, number>;
 };
 
 export function billHorizon(durataMesi: number | null | undefined) {
@@ -204,6 +206,8 @@ export function estimateOfferBill(
     durataMesi?: number | null;
     /** Share of the annual kWh by calendar month (January..December, sums to 1); default: standard seasonal profile. */
     calendarMonthShares?: readonly number[];
+    /** Also count discounts that hold only with a gas supply from the same seller (the "con gas" price). */
+    conGas?: boolean;
   },
 ): BillEstimate | null {
   if (kernel.needsForward && options.forward.punEurKwh == null) return null;
@@ -233,6 +237,7 @@ export function estimateOfferBill(
         potenzaKw: options.potenzaKw,
         months: n,
         kwhByMonth,
+        conGas: options.conGas,
       })
     : {
         eur: kernelScontoByMonth(kernel, {
@@ -243,6 +248,9 @@ export function estimateOfferBill(
         iva: kernel.scontoIva,
       };
   const scontoIva = valued.iva ?? kernel.scontoIva;
+  const pctByMonth: ScontoPctItem[][] | null = "pct" in valued ? valued.pct : null;
+  const spreadEurKwh = kernel.variabile ? Math.max(0, firstNumber(kernel.spreadF0, kernel.spreadF1, kernel.spreadF23)) : 0;
+  const pctEurByRow = new Map<ScontoInput, number>();
   const energyAt = (pun: number | null) =>
     annualEnergyAtPun(
       kernel,
@@ -282,7 +290,19 @@ export function estimateOfferBill(
     const reteM = reteFixedM + reteKwM + options.regulated.retePerKwh * kwhM;
     const oneriM = oneriFixedM + oneriKwM + options.regulated.oneriPerKwh * kwhM;
     const acciseM = options.regulated.accisaPerKwh * accisaTaxableKwh(kwhM, options.regulated);
-    const sconti = Math.min(valued.eur[i] ?? 0, energia);
+    let pctEur = 0;
+    const pctItems = pctByMonth?.[i];
+    if (pctItems && pctItems.length > 0) {
+      const pct = pctScontoMonthEur(pctItems, {
+        energia: materiaM,
+        spread: spreadEurKwh * (1 + options.regulated.lambda) * kwhM,
+        quotaFissa: quotaFissaM,
+        kwh: kwhM,
+      });
+      pctEur = pct.total;
+      if (i < 12) for (const [row, eur] of pct.byRow) pctEurByRow.set(row, (pctEurByRow.get(row) ?? 0) + eur);
+    }
+    const sconti = Math.min((valued.eur[i] ?? 0) + pctEur, energia);
     const scontiImponibile = scontoIva === false ? 0 : sconti;
     const scontiDopoIva = scontoIva === false ? sconti : 0;
     const imponibile = Math.max(0, energia + reteM + oneriM + acciseM - scontiImponibile);
@@ -318,6 +338,7 @@ export function estimateOfferBill(
     firstMonthEur: months[0]?.eur ?? null,
     months,
     punEurKwh: pun0,
+    scontoPctEurByRow: pctEurByRow,
     breakdown: {
       energia: energia12,
       rete: rete12,

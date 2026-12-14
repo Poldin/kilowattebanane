@@ -111,6 +111,8 @@ export type OfferteSconto = {
   nota?: string | null;
   /** Official condition text (descrizione_condizione). */
   condizioneTesto?: string | null;
+  /** easy = in the price; gas = only in the "con gas" price; real = note; dubbio = not counted (highlight). */
+  classe?: "easy" | "gas" | "real" | "dubbio";
 };
 
 export type OfferteHitDettaglio = {
@@ -156,6 +158,10 @@ export type OfferteSearchHit = {
   urlOfferta: string | null;
   urlVenditore: string | null;
   annualEur: number | null;
+  /** Same first-12-month total also counting the discounts that need a gas supply from the same seller. Not used for ranking. */
+  annualEurConGas?: number | null;
+  /** Names of those gas-linked discounts. */
+  scontiConGas?: string[];
   firstMonthEur: number | null;
   months: OfferteMonthPoint[] | null;
   breakdown: OfferteBillBreakdown | null;

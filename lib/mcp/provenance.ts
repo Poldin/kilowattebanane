@@ -26,7 +26,8 @@ export const SEARCH_FIELD_SOURCES = {
     "market, offer_code, name, seller, price_type, duration_months, conditions_duration_months, valid_from, valid_to, subscribable_until, withdrawal_fee, links": T,
     "days_left, expiring_soon": C,
     "rank, band_structure, green_energy, resident_eligibility, conditions_duration_label": I,
-    "annual_eur, annual_eur_incl_vat, annual_eur_excl_vat, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts": C,
+    "annual_eur, annual_eur_incl_vat, annual_eur_excl_vat, monthly_eur, breakdown, energy_price.avg_commodity_eur_kwh, conditional_discounts_eur, annual_eur_without_conditional_discounts, annual_eur_with_gas": C,
+    with_gas_note: I,
     "energy_price.bands, energy_price.index, energy_price.index_coefficient": T,
     highlights: I,
     "discounts_counted[]": {
@@ -71,7 +72,7 @@ export const DETAILS_FIELD_SOURCES = {
   "kwb.cost": {
     "*": C,
     "profile, defaults_used": S,
-    "discounts_counted[], discounts_excluded[], discount_conditions_summary": I,
+    "discounts_counted[], discounts_excluded[], discount_conditions_summary, with_gas_note": I,
     business: "customer_type business: new calculation, not yet validated on real bills; breakdown.energy_detail.dispatching_eur is stimato when the offer does not publish its own dispatching; the F1/F2/F3 split and monthly profile are household-type defaults (stimato)",
   },
   "kwb.discounts_normalized[]": { "name, original_value": T, "counted, first_year_eur": C, "reason, condition_text, requires, stay_months, conditional, norm": I, "estimate=true": S, condition_text_source: "per item" },

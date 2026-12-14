@@ -1,28 +1,102 @@
 import { POTENZA_STANDARD_CASA_KW } from "@/lib/offerte/potenza";
 import type { ScontoInput, ScontoNorm } from "@/lib/offerte/sconto";
+import {
+  isPercentSconto,
+  pctMislabelledEuroYear,
+  scontoClasse,
+  scontoPctBase,
+  scontoPctCap,
+  scontoPctValue,
+} from "@/lib/offerte/sconto-classe";
 
 export type ScontoAxisShift = {
   monthlyEur: number;
   energyEurKwh: number;
   notes: string[];
+  /** First-year share cut on the energy price (percentage discounts on energy). */
+  energyPct?: number;
+  /** First-year share cut on the vendor's fixed fee (percentage discounts on the fixed fee). */
+  fixedPct?: number;
 };
 
 const EMPTY_SHIFT: ScontoAxisShift = { monthlyEur: 0, energyEurKwh: 0, notes: [] };
 
+export type ScontoAxisOptions = {
+  /** Offer spread (EUR/kWh) for percentage discounts on the spread. */
+  spreadEurKwh?: number | null;
+  /** Also count discounts that hold only with a gas supply from the same seller. */
+  conGas?: boolean;
+};
+
 /** First-year discount as a cut on the monthly fee and on the energy price. Same axes as the Pareto board. */
-export function scontoAxisShift(rows: ScontoInput[] | undefined, potenzaKw: number): ScontoAxisShift {
+export function scontoAxisShift(
+  rows: ScontoInput[] | undefined,
+  potenzaKw: number,
+  options: ScontoAxisOptions = {},
+): ScontoAxisShift {
   if (!rows?.length) return EMPTY_SHIFT;
   let monthlyEur = 0;
   let energyEurKwh = 0;
+  let energyPct = 0;
+  let fixedPct = 0;
   const notes: string[] = [];
   for (const row of rows) {
-    const delta = scontoDelta(row, potenzaKw);
+    const pct = row.norm ? pctDelta(row, options) : null;
+    if (pct) {
+      energyPct += pct.energyPct;
+      fixedPct += pct.fixedPct;
+      energyEurKwh += pct.energyEurKwh;
+      notes.push(pct.nota);
+      continue;
+    }
+    const delta = scontoDelta(row, potenzaKw, options);
     if (!delta) continue;
     monthlyEur += delta.monthlyEur;
     energyEurKwh += delta.energyEurKwh;
     if (delta.nota) notes.push(delta.nota);
   }
-  return { monthlyEur, energyEurKwh, notes };
+  return { monthlyEur, energyEurKwh, notes, energyPct: Math.min(1, energyPct), fixedPct: Math.min(1, fixedPct) };
+}
+
+/** Percentage discounts (normalized rows): share cuts averaged over the first 12 months. */
+function pctDelta(row: ScontoInput, options: ScontoAxisOptions) {
+  const norm = row.norm;
+  if (!norm || !isPercentSconto(row)) return null;
+  const classe = scontoClasse(row);
+  if (!(classe === "easy" || (options.conGas === true && classe === "gas"))) return null;
+  const value = scontoPctValue(row);
+  if (value == null) return null;
+  const share = (norm.mesi ?? []).filter((month) => month >= 1 && month <= 12).length / 12;
+  if (!(share > 0)) return null;
+  const nota = row.nome?.replace(/\s+/g, " ").trim() || "sconto";
+  const cap = scontoPctCap(row);
+  const base = scontoPctBase(row);
+  if (base === "quota_fissa") return { energyPct: 0, fixedPct: value * share, energyEurKwh: 0, nota };
+  if (base === "spread") {
+    const spread = Math.max(0, options.spreadEurKwh ?? 0);
+    const cut = cap != null ? Math.min(cap, value * spread) : value * spread;
+    return { energyPct: 0, fixedPct: 0, energyEurKwh: cut * share, nota };
+  }
+  // Capped energy discount: the ceiling is the cut (it binds on any realistic energy price).
+  if (cap != null) return { energyPct: 0, fixedPct: 0, energyEurKwh: cap * share, nota };
+  return { energyPct: value * share, fixedPct: 0, energyEurKwh: 0, nota };
+}
+
+/** The extra a gas supply from the same seller unlocks (first year), or null when the offer has no gas-linked discount. */
+export function conGasShift(rows: ScontoInput[] | undefined, potenzaKw: number, spreadEurKwh?: number | null) {
+  const names = (rows ?? [])
+    .filter((row) => row.norm && scontoClasse(row) === "gas")
+    .map((row) => row.nome?.replace(/\s+/g, " ").trim() || "Sconto dual");
+  if (names.length === 0) return null;
+  const base = scontoAxisShift(rows, potenzaKw, { spreadEurKwh });
+  const gas = scontoAxisShift(rows, potenzaKw, { spreadEurKwh, conGas: true });
+  const same =
+    Math.abs(gas.monthlyEur - base.monthlyEur) < 1e-9 &&
+    Math.abs(gas.energyEurKwh - base.energyEurKwh) < 1e-12 &&
+    Math.abs((gas.energyPct ?? 0) - (base.energyPct ?? 0)) < 1e-12 &&
+    Math.abs((gas.fixedPct ?? 0) - (base.fixedPct ?? 0)) < 1e-12;
+  if (same) return null;
+  return { shift: gas, names: [...new Set(names)] };
 }
 
 export function offerPotenzaKw(tipoCliente: string | null | undefined) {
@@ -31,15 +105,32 @@ export function offerPotenzaKw(tipoCliente: string | null | undefined) {
 
 export function netRecurringEur(monthlyEur: number, shift: ScontoAxisShift, monthIndex: number) {
   if (monthIndex >= 12) return monthlyEur;
-  return Math.max(0, monthlyEur - shift.monthlyEur);
+  return Math.max(0, monthlyEur * (1 - (shift.fixedPct ?? 0)) - shift.monthlyEur);
+}
+
+/** Share cut on the energy price in a month (percentage discounts), first 12 months only. */
+export function scontoEnergyPct(shift: ScontoAxisShift, monthIndex: number) {
+  return monthIndex >= 12 ? 0 : (shift.energyPct ?? 0);
 }
 
 export function scontoEnergyCut(shift: ScontoAxisShift, monthIndex: number) {
   return monthIndex >= 12 ? 0 : shift.energyEurKwh;
 }
 
-function scontoDelta(row: ScontoInput, potenzaKw: number) {
-  if (row.norm) return normDelta(row.norm, potenzaKw, row.nome?.replace(/\s+/g, " ").trim() || "sconto");
+function scontoDelta(row: ScontoInput, potenzaKw: number, options: ScontoAxisOptions = {}) {
+  if (row.norm) {
+    const nota = row.nome?.replace(/\s+/g, " ").trim() || "sconto";
+    const euroYear = pctMislabelledEuroYear(row);
+    const classe = scontoClasse(row);
+    const counts = classe === "easy" || (options.conGas === true && classe === "gas");
+    if (euroYear != null) {
+      return row.norm.liquido || counts
+        ? normDelta({ ...row.norm, unita: "eur_anno", importo: euroYear, liquido: true }, potenzaKw, nota)
+        : null;
+    }
+    if (!counts) return null;
+    return normDelta(classe === "gas" ? { ...row.norm, liquido: true } : row.norm, potenzaKw, nota);
+  }
   const validita = padCode(row.validita);
   if (validita === "03") return null;
   const condizione = padCode(row.condizione_applicazione);

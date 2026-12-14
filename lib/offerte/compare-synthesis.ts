@@ -1,5 +1,5 @@
 import { billHorizon } from "@/lib/offerte/bill";
-import { netRecurringEur, offerPotenzaKw, scontoAxisShift, scontoEnergyCut } from "@/lib/offerte/sconto-axis";
+import { netRecurringEur, offerPotenzaKw, scontoAxisShift, scontoEnergyCut, scontoEnergyPct } from "@/lib/offerte/sconto-axis";
 import type { OfferteCompareProfile } from "@/lib/offerte/compare-profile";
 import {
   pricedMonth,
@@ -223,7 +223,9 @@ function recurringQuotaEur(profile: OfferteCompareProfile) {
 }
 
 function profileShift(profile: OfferteCompareProfile) {
-  return scontoAxisShift(profile.scheda.scontiRighe, offerPotenzaKw(profile.tipoCliente));
+  return scontoAxisShift(profile.scheda.scontiRighe, offerPotenzaKw(profile.tipoCliente), {
+    spreadEurKwh: profile.spreadEurKwh,
+  });
 }
 
 function monthCanoneEur(
@@ -272,6 +274,7 @@ function commodityEurKwh(
     monthShare: 1,
     carico: spend.includeMarket ? carico : null,
     scontoEurKwh: scontoEnergyCut(shift, monthIndex),
+    scontoPct: scontoEnergyPct(shift, monthIndex),
   });
   return priced?.eurKwh ?? null;
 }
@@ -305,6 +308,7 @@ function offerSpendEur(
       monthShare: 1,
       carico: spend.includeMarket ? carico : null,
       scontoEurKwh: scontoEnergyCut(shift, monthIndex),
+      scontoPct: scontoEnergyPct(shift, monthIndex),
     })?.spendEur ?? null
   );
 }

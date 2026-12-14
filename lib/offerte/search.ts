@@ -36,7 +36,8 @@ import { loadParametriAsOf, loadParametriMap, regulatedStack } from "@/lib/offer
 import { offerResidenza, residenzaAllows } from "@/lib/offerte/residenza";
 import { OFFERTE_CACHE_TAG } from "@/lib/offerte/revalidate";
 import { loadLatestPunShape, type PunShape } from "@/lib/offerte/shape";
-import { describeSconti, type ScontoNorm } from "@/lib/offerte/sconto";
+import { describeSconti, type ScontoInput, type ScontoNorm } from "@/lib/offerte/sconto";
+import { hasGasSconto, scontoClasse } from "@/lib/offerte/sconto-classe";
 import { readDatasetSnapshot, readGeoSnapshot } from "@/lib/offerte/search-snapshot";
 
 export type {
@@ -514,6 +515,7 @@ export async function searchOfferteUncached(
   const scontiByOffer = formatScontiMap(
     ranked.flatMap((hit) => (hit.mlOfferId != null ? (byScontoRaw.get(hit.mlOfferId) ?? []) : [])),
     { consumoKwh: query.consumoKwh, potenzaKw: query.potenzaKw },
+    mergePctEur(ranked),
   );
 
   return {
@@ -525,7 +527,7 @@ export async function searchOfferteUncached(
     offersAsOf: dataset.offersAsOf,
     regulatedAsOf: dataset.regulatedAsOf,
     totalMatched: filtered.length,
-    hits: ranked.map(({ mlOfferId, offerKey: _key, kernel, scontiRaw: _sconti, ...hit }) => ({
+    hits: ranked.map(({ mlOfferId, offerKey: _key, kernel, scontiRaw: _sconti, scontoPctEurByRow: _pct, ...hit }) => ({
       ...hit,
       prezzi: hit.breakdown
         ? {
@@ -564,6 +566,8 @@ export type ScannedOffer = OfferteSearchHit & {
   mlOfferId?: number;
   kernel: OfferKernel;
   scontiRaw: MlScontoRow[];
+  /** Percentage discounts counted, first-year EUR by row (internal: feeds the discount list). */
+  scontoPctEurByRow?: Map<ScontoInput, number>;
 };
 
 export type OfferScan = {
@@ -736,7 +740,8 @@ export async function scanOffers(
           sconti: byScontoRaw.get(row.id) ?? [],
         });
       const durataMesi = normalizeDurata(row.durata);
-      const bill = options.skipBill || !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, {
+      const scontiRow = byScontoRaw.get(row.id) ?? [];
+      const billOptions = {
         consumoKwh: query.consumoKwh,
         potenzaKw: query.potenzaKw,
         shares,
@@ -744,10 +749,14 @@ export async function scanOffers(
         regulated,
         forward,
         shape,
-        sconti: byScontoRaw.get(row.id) ?? [],
+        sconti: scontiRow,
         durataMesi,
         calendarMonthShares: query.monthShares,
-      });
+      };
+      const bill = options.skipBill || !kernelPricesEnergy(kernel) ? null : estimateOfferBill(kernel, billOptions);
+      // Second pass with the discounts that need a gas supply from the same seller: shown apart, never ranked.
+      const gasBill = bill && hasGasSconto(scontiRow) ? estimateOfferBill(kernel, { ...billOptions, conGas: true }) : null;
+      const annualEurConGas = bill && gasBill && gasBill.annualEur < bill.annualEur - 0.005 ? gasBill.annualEur : null;
       return {
         offerKey: `ml:${row.id}`,
         kernel,
@@ -769,6 +778,9 @@ export async function scanOffers(
         urlOfferta: row.url_offerta,
         urlVenditore: row.url_sito_venditore,
         annualEur: bill?.annualEur ?? null,
+        annualEurConGas,
+        scontiConGas: annualEurConGas != null ? gasScontoNames(scontiRow) : undefined,
+        scontoPctEurByRow: bill?.scontoPctEurByRow,
         firstMonthEur: bill?.firstMonthEur ?? null,
         months: bill?.months.map(({ index, start, label, eur }) => ({
           index,
@@ -1001,13 +1013,32 @@ function groupByOffer<T extends { offer_id: number }>(rows: T[]) {
   return map;
 }
 
-function formatScontiMap(rows: MlScontoRow[], profile: { consumoKwh: number; potenzaKw: number }) {
+function mergePctEur(hits: ScannedOffer[]) {
+  const out = new Map<ScontoInput, number>();
+  for (const hit of hits) for (const [row, eur] of hit.scontoPctEurByRow ?? []) out.set(row, eur);
+  return out;
+}
+
+/** Names of the discounts that need a gas supply from the same seller (for the "con gas" note). */
+function gasScontoNames(rows: MlScontoRow[]) {
+  const names = new Set<string>();
+  for (const row of rows) {
+    if (scontoClasse(row as ScontoInput) === "gas") names.add(row.nome?.replace(/\s+/g, " ").trim() || "Sconto dual");
+  }
+  return [...names];
+}
+
+function formatScontiMap(
+  rows: MlScontoRow[],
+  profile: { consumoKwh: number; potenzaKw: number },
+  pctEur?: Map<ScontoInput, number>,
+) {
   const byOffer = new Map<number, OfferteSconto[]>();
   for (const row of rows) {
     const list = byOffer.get(row.offer_id) ?? [];
     const nome = row.nome?.replace(/\s+/g, " ").trim() || "Sconto";
     const descrizione = row.descrizione?.replace(/\s+/g, " ").trim() || null;
-    const [valutato] = describeSconti([row], profile);
+    const [valutato] = describeSconti([row], profile, pctEur);
     list.push({
       nome,
       descrizione: descrizione && descrizione !== nome ? descrizione : null,
@@ -1020,6 +1051,7 @@ function formatScontiMap(rows: MlScontoRow[], profile: { consumoKwh: number; pot
       requires: valutato?.requires,
       stayMonths: valutato?.stayMonths ?? null,
       nota: valutato?.nota ?? null,
+      classe: valutato?.classe,
       condizioneTesto: row.descrizione_condizione?.replace(/\s+/g, " ").trim() || null,
     });
     byOffer.set(row.offer_id, list);
