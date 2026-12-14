@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
@@ -159,6 +160,12 @@ export default function McpPage() {
               {" "}li elencano, rinnovano e cancellano.{" "}
               <span className="font-mono text-sm text-foreground">verify_offer_alert_email</span>
               {" "}attiva l&apos;email con il codice ricevuto.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">get_ready_answers</span>
+              {" — "}risposte pronte, ricalcolate ogni notte, alle domande frequenti sulle offerte luce
+              (la più conveniente oggi, fisso o variabile, conviene Enel, conviene Octopus): gli stessi
+              dati delle pagine <Link className="text-foreground underline" href="/domande">Domande frequenti</Link>.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">request_daily_price_email</span>

@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 import { publicSiteUrl } from "@/lib/app-url";
+import { ANSWER_QUESTIONS, answerPath } from "@/lib/answers/questions";
+import { latestAnswers } from "@/lib/answers/store";
 import { campaignPath, listCampaigns } from "@/lib/crowd/campaigns";
 import { romeToday } from "@/lib/day-ahead-query";
 import { listLearnChapters } from "@/lib/learn/db";
@@ -11,6 +13,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = publicSiteUrl();
   const today = romeToday();
   const chapters = await listLearnChapters(false).catch(() => []);
+  const answers = await latestAnswers().catch(() => []);
+  const answerDate = new Map(answers.map((row) => [row.question_slug, row.answer_date]));
 
   return [
     {
@@ -25,6 +29,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.85,
     },
+    {
+      url: `${base}/domande`,
+      lastModified: answers[0]?.answer_date ?? today,
+      changeFrequency: "daily",
+      priority: 0.8,
+    },
+    ...ANSWER_QUESTIONS.map((q) => ({
+      url: `${base}${answerPath(q.slug)}`,
+      lastModified: answerDate.get(q.slug) ?? today,
+      changeFrequency: "daily" as const,
+      priority: 0.8,
+    })),
     {
       url: `${base}/comunita-energetiche`,
       lastModified: today,

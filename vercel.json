@@ -9,6 +9,10 @@
     {
       "path": "/api/offerte/warm?rebuild=1",
       "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/answers/compute",
+      "schedule": "30 3 * * *"
     }
   ]
 }

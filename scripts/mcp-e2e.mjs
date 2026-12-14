@@ -87,7 +87,7 @@ async function main() {
   const names = tools.map((tool) => tool.name);
   assert(
     names.join(",") ===
-      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,get_offer_details,subscribe_offer_alerts,verify_offer_alert_email,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,lookup_supplier,request_daily_price_email,verify_daily_price_email,send_feedback",
+      "get_day_ahead_prices,get_day_ahead_history,get_italy_generation_mix,get_italy_generation_period,get_consumption_windows,find_best_electricity_offers,get_offer_details,subscribe_offer_alerts,verify_offer_alert_email,list_offer_alerts,unsubscribe_offer_alerts,check_offer_alerts,lookup_supplier,get_ready_answers,request_daily_price_email,verify_daily_price_email,send_feedback",
     `tool order ${names.join(",")}`,
   );
   const isWrite = (tool) => /^(request_|verify_|send_feedback$)|_offer_alerts$/.test(tool.name);
@@ -102,7 +102,7 @@ async function main() {
       assert(tool.description?.includes("Energy-Charts"), `${tool.name} description`);
     } else if (tool.name === "find_best_electricity_offers" || tool.name === "subscribe_offer_alerts") {
       assert(tool.description?.includes("Portale Offerte"), `${tool.name} description`);
-    } else if (tool.name.endsWith("_offer_alerts") || tool.name === "send_feedback" || tool.name === "get_offer_details" || tool.name === "lookup_supplier") {
+    } else if (tool.name.endsWith("_offer_alerts") || tool.name === "send_feedback" || tool.name === "get_offer_details" || tool.name === "lookup_supplier" || tool.name === "get_ready_answers") {
       assert(tool.description?.length > 80, `${tool.name} description`);
     } else if (!tool.name.startsWith("verify")) {
       assert(tool.description?.includes("c€/kWh"), `${tool.name} description`);
