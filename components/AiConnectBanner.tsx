@@ -182,7 +182,7 @@ export function AiConnectBanner({
           {copied ? (
             "Copiato!"
           ) : (
-            "Copia istruzioni per la tua&nbsp;AI"
+            "Copia istruzioni per la tua\u00A0AI"
           )}
         </span>
       </button>
