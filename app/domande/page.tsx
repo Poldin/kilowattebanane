@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -63,6 +64,7 @@ export default async function DomandePage() {
               </ul>
             </section>
           ))}
+          <AnswersMcpBlock />
         </main>
         <Footer />
       </div>
