@@ -169,6 +169,8 @@ export type PricedMonthOptions = {
   monthShare: number;
   carico: CompareCaricoRates | null;
   scontoEurKwh?: number;
+  /** Share cut on the commodity price (percentage discounts), applied before scontoEurKwh. */
+  scontoPct?: number;
 };
 
 export function monthSpendBreakdown(options: PricedMonthOptions): MonthSpendBreakdown | null {
@@ -205,9 +207,11 @@ export function monthSpendBreakdown(options: PricedMonthOptions): MonthSpendBrea
 function netCommodityEurKwh(options: PricedMonthOptions) {
   const commodity = effectiveCommodityEurKwh(options);
   if (commodity == null) return null;
+  const pct = Math.min(1, Math.max(0, options.scontoPct ?? 0));
   const cut = options.scontoEurKwh ?? 0;
-  if (!(cut > 0)) return commodity;
-  return Math.max(0, commodity - cut);
+  const afterPct = commodity * (1 - pct);
+  if (!(cut > 0)) return afterPct;
+  return Math.max(0, afterPct - cut);
 }
 
 export function pricedMonth(options: PricedMonthOptions) {

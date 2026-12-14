@@ -1,3 +1,14 @@
+import {
+  isPercentSconto,
+  pctMislabelledEuroYear,
+  scontoClasse,
+  scontoPctBase,
+  scontoPctCap,
+  scontoPctValue,
+  type ScontoClasse,
+  type ScontoPctBase,
+} from "@/lib/offerte/sconto-classe";
+
 export type ScontoInput = {
   nome?: string | null;
   descrizione?: string | null;
@@ -42,6 +53,20 @@ export type ScontoNorm = {
   /** Conditions the customer must meet for the discount to hold (kwb_offer_sconti_norm.requires). */
   requires?: string[] | null;
   stay_months?: number | null;
+  /** easy | gas | real | dubbio (kwb_offer_sconti_norm.classe_condizione); null = read from the text. */
+  classe_condizione?: ScontoClasse | null;
+  /** Base of a percentage discount: energia | spread | quota_fissa. */
+  pct_base?: ScontoPctBase | null;
+  /** EUR/kWh ceiling of a percentage discount. */
+  pct_cap_eur_kwh?: number | null;
+};
+
+/** One percentage discount active in a month: the bill applies it to its base. */
+export type ScontoPctItem = {
+  row: ScontoInput;
+  pct: number;
+  base: ScontoPctBase;
+  capEurKwh: number | null;
 };
 
 export type ScontoRequisito =
@@ -209,11 +234,14 @@ export function scontoByMonth(
     potenzaKw: number;
     months: number;
     kwhByMonth?: number[];
+    /** Also count discounts that hold only with a gas supply from the same seller ("con gas" price). */
+    conGas?: boolean;
   },
 ) {
   const n = Math.max(1, options.months);
   const monthRate = Array.from({ length: n }, () => 0);
   const lumps = Array.from({ length: n }, () => 0);
+  const pct: ScontoPctItem[][] = Array.from({ length: n }, () => []);
   let iva: boolean | null = null;
   const consumo = Math.max(0, options.consumoKwh);
   const flatKwh = consumo / 12;
@@ -223,7 +251,25 @@ export function scontoByMonth(
   for (const row of sconti) {
     if (row.norm) {
       if (row.iva_sconto) iva = /si|1|true/i.test(row.iva_sconto);
-      applyNorm(row.norm, { n, consumo, potenzaKw: options.potenzaKw, monthRate, lumps });
+      const ctx = { n, consumo, potenzaKw: options.potenzaKw, monthRate, lumps };
+      const classe = scontoClasse(row);
+      const counts = classe === "easy" || (options.conGas === true && classe === "gas");
+      const euroYear = pctMislabelledEuroYear(row);
+      if (euroYear != null) {
+        if (row.norm.liquido || counts) applyNorm({ ...row.norm, unita: "eur_anno", importo: euroYear, liquido: true }, ctx);
+        continue;
+      }
+      if (isPercentSconto(row)) {
+        const value = scontoPctValue(row);
+        if (!counts || value == null) continue;
+        const item: ScontoPctItem = { row, pct: value, base: scontoPctBase(row), capEurKwh: scontoPctCap(row) };
+        for (const month of row.norm.mesi ?? []) if (month >= 1 && month <= n) pct[month - 1]!.push(item);
+        continue;
+      }
+      // Euro rows: the normalizer's liquido still decides, but only for conditions anyone can meet;
+      // gas-linked ones enter only the "con gas" pass, real and doubtful ones never.
+      if (!counts) continue;
+      applyNorm(classe === "gas" ? { ...row.norm, liquido: true } : row.norm, ctx);
       continue;
     }
     if (!isLiquidSconto(row)) continue;
@@ -265,7 +311,39 @@ export function scontoByMonth(
   }
 
   const eur = monthRate.map((rate, i) => rate * kwhAt(i) + lumps[i]!);
-  return { eur, iva, stima };
+  return { eur, iva, stima, pct };
+}
+
+/**
+ * EUR of the percentage discounts in one month, on their bases (pre-VAT). Rows on the same base add up
+ * (Enel: 10% dual + 5% direct debit = 15% of the list price), capped at 100%; a row with an EUR/kWh ceiling is capped alone.
+ */
+export function pctScontoMonthEur(
+  items: ScontoPctItem[],
+  bases: { energia: number; spread: number; quotaFissa: number; kwh: number },
+) {
+  const byRow = new Map<ScontoInput, number>();
+  const groups: Record<ScontoPctBase, ScontoPctItem[]> = { energia: [], spread: [], quota_fissa: [] };
+  for (const item of items) groups[item.base].push(item);
+  const baseEur: Record<ScontoPctBase, number> = { energia: bases.energia, spread: bases.spread, quota_fissa: bases.quotaFissa };
+  let total = 0;
+  for (const key of Object.keys(groups) as ScontoPctBase[]) {
+    const list = groups[key];
+    const base = Math.max(0, baseEur[key]);
+    if (list.length === 0 || !(base > 0)) continue;
+    const sum = list.reduce((acc, item) => acc + item.pct, 0);
+    const scale = sum > 1 ? 1 / sum : 1;
+    let left = base;
+    for (const item of list) {
+      let eur = item.pct * scale * base;
+      if (item.capEurKwh != null) eur = Math.min(eur, item.capEurKwh * bases.kwh);
+      eur = Math.min(eur, left);
+      left -= eur;
+      total += eur;
+      byRow.set(item.row, (byRow.get(item.row) ?? 0) + eur);
+    }
+  }
+  return { total, byRow };
 }
 
 function applyNorm(
@@ -317,29 +395,58 @@ export type ScontoValutato = {
   /** Conditions the customer must meet (machine-readable). */
   requires: string[];
   stayMonths: number | null;
+  /** Condition class: easy (in the price), gas (only in the "con gas" price), real (note), dubbio (highlight only). */
+  classe?: ScontoClasse;
 };
+
+const MOTIVO_GAS = "vale solo se prendi anche il gas dallo stesso venditore: conteggiato solo nel prezzo «con gas»";
+const MOTIVO_DUBBIO = "condizione da verificare: non conteggiato (vedi i punti salienti dell'offerta)";
+const MOTIVO_REAL_PCT = "richiede una condizione particolare (es. socio, età, altri servizi): non conteggiato";
+
+function excludedMotivo(classe: ScontoClasse, fallback: string | null | undefined, percent: boolean) {
+  if (classe === "gas") return MOTIVO_GAS;
+  if (classe === "dubbio") return MOTIVO_DUBBIO;
+  if (percent && classe === "real") return MOTIVO_REAL_PCT;
+  return fallback ?? "nessun effetto nei primi 12 mesi";
+}
 
 /** Per-discount status for outputs (MCP, UI): counted with first-year value, or excluded with a reason. */
 export function describeSconti(
   sconti: ScontoInput[],
   options: { consumoKwh: number; potenzaKw: number },
+  /** First-year EUR of each percentage discount from the bill (estimateOfferBill scontoPctEurByRow). */
+  pctEur?: Map<ScontoInput, number>,
 ): ScontoValutato[] {
   return sconti.map((row) => {
     const nome = row.nome?.replace(/\s+/g, " ").trim() || "Sconto";
     const one = scontoByMonth([row], { ...options, months: 12 });
     const eur = Math.round(one.eur.reduce((sum, value) => sum + value, 0) * 100) / 100;
     if (row.norm) {
-      const counted = row.norm.liquido && eur > 0;
+      const classe = scontoClasse(row);
+      const percent = isPercentSconto(row);
+      let counted: boolean;
+      let eurPrimoAnno: number | null;
+      if (percent) {
+        counted =
+          classe === "easy" && scontoPctValue(row) != null && (row.norm.mesi ?? []).some((month) => month >= 1 && month <= 12);
+        const fromBill = pctEur?.get(row);
+        eurPrimoAnno = counted && fromBill != null && fromBill > 0 ? Math.round(fromBill * 100) / 100 : null;
+      } else {
+        const euroYear = pctMislabelledEuroYear(row);
+        counted = (row.norm.liquido || euroYear != null) && classe === "easy" && eur > 0;
+        eurPrimoAnno = counted ? eur : null;
+      }
       return {
         nome,
         conteggiato: counted,
-        eurPrimoAnno: counted ? eur : null,
-        motivo: counted ? null : (row.norm.motivo_esclusione ?? "nessun effetto nei primi 12 mesi"),
+        eurPrimoAnno,
+        motivo: counted ? null : excludedMotivo(classe, row.norm.motivo_esclusione, percent),
         stima: false,
         condizioni: row.norm.condizioni ?? [],
         nota: row.norm.nota ?? null,
         requires: counted ? normRequires(row.norm) : [],
         stayMonths: counted ? (row.norm.stay_months ?? null) : null,
+        classe,
       };
     }
     const counted = eur > 0;
@@ -358,7 +465,7 @@ export function describeSconti(
 
 /** Normalized requires; falls back to the older condizioni list for rows normalized before requires existed. */
 function normRequires(norm: ScontoNorm) {
-  if (norm.requires) return norm.requires;
+  if (norm.requires?.length) return norm.requires;
   const out: string[] = [];
   for (const c of norm.condizioni ?? []) {
     if (c === "domiciliazione") out.push("direct_debit");
