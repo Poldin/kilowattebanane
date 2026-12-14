@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
+import { AnswersMcpBanner, AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -29,6 +29,7 @@ export default async function DomandePage() {
         <Header />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Domande frequenti sulle offerte luce</h1>
+          <AnswersMcpBanner />
           <p className="mt-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
             Ricalcoliamo le risposte ogni giorno: le offerte ogni notte con i dati ufficiali del Portale Offerte, per
             profili tipo dichiarati in ogni pagina; le ore migliori per consumare ogni pomeriggio, quando escono i prezzi

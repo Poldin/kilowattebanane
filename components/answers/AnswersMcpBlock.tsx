@@ -2,7 +2,7 @@ import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { MCP_ENDPOINT_URL } from "@/lib/mcp/connect-prompt";
 
 /**
- * Below the answer: a crawlable line about the MCP server, then the same MCP banner as the home page.
+ * Below the answer: a crawlable line about the MCP server. The MCP banner itself sits at the top (AnswersMcpBanner).
  */
 export function AnswersMcpBlock() {
   return (
@@ -14,7 +14,11 @@ export function AnswersMcpBlock() {
           {MCP_ENDPOINT_URL}
         </a>
       </p>
-      <AiConnectBanner className="mt-4" />
     </div>
   );
+}
+
+/** Top of the page, right under the H1: the same MCP banner as the home page. */
+export function AnswersMcpBanner() {
+  return <AiConnectBanner className="mt-5" />;
 }

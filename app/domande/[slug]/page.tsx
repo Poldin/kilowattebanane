@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OfferTable, WindowTable } from "@/components/answers/AnswerTables";
-import { AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
+import { AnswersMcpBanner, AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -194,6 +194,7 @@ export default async function AnswerPage({ params }: Props) {
             </Link>
           </p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{q.question}</h1>
+          <AnswersMcpBanner />
           {row ? (
             <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
               aggiornato al <time dateTime={row.computed_at}>{italianDate(row.answer_date)}</time>
