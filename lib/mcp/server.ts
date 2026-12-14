@@ -1,3 +1,4 @@
+import { registerReadyAnswersTool } from "@/lib/mcp/answers";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { DEFAULT_TARIFF_PLAN, MAIL_DEFAULT_TARIFF_PLAN, type TariffPlanId } from "@/lib/fasce";
@@ -815,6 +816,7 @@ export const mcpHandler = createMcpHandler(
     registerOfferDetailsTool(server);
     registerOfferAlertTools(server);
     registerSupplierTool(server);
+    registerReadyAnswersTool(server);
 
     server.registerTool(
       "request_daily_price_email",

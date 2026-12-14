@@ -62,6 +62,7 @@ In Claude, you can also add a custom connector with the endpoint URL and choose 
 | `list_offer_alerts` | List the alerts linked to a token, and optionally renew them. |
 | `check_offer_alerts` | Pull new matches for a token's alerts. |
 | `unsubscribe_offer_alerts` | Delete alerts linked to a token. |
+| `get_ready_answers` | Ready answers to recurring Italian questions (cheapest offer today, fixed or variable, is Enel / Octopus worth it), recomputed nightly for a reference household; same data as the /domande pages. |
 | `request_daily_price_email` | Send a 6-digit code to an email address for the daily wholesale price email (does not subscribe). |
 | `verify_daily_price_email` | Subscribe the address to the daily price email only after the person provides the code. |
 | `lookup_supplier` | Check an electricity seller by P.IVA or name: MASE authorisation (decree), active offers, official events (MASE list changes, AGCM/ARERA sanctions) with links, Trustpilot and Google Maps links. |

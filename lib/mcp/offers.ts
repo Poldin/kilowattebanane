@@ -729,6 +729,12 @@ function priceTypeOf(hit: OfferteSearchHit): "fixed" | "variable" {
 
 export async function readBestElectricityOffers(
   input: BestOffersInput,
+  /**
+   * Internal callers only (e.g. the nightly ready answers): limit (up to the engine page size) and
+   * offset page through the whole ranking beyond the MCP cap of OFFERS_LIMIT_MAX, with rank counted
+   * from offset; enrich false skips highlights and supplier flags.
+   */
+  opts: { limit?: number; offset?: number; enrich?: boolean } = {},
 ): Promise<{ output: BestOffersOutput; invalid: boolean }> {
   const rawCap = (input.cap ?? "").trim();
   const cap = rawCap.replace(/\D/g, "");
@@ -861,7 +867,13 @@ export async function readBestElectricityOffers(
 
   const normalized = { ...input, cap: capInput, customer_type: business ? ("business" as const) : ("household" as const) };
 
-  const main = await searchOfferte(queryFor(normalized, annualKwh, powerKw, monthShares ? { monthShares } : {}));
+  const main = await searchOfferte(
+    queryFor(normalized, annualKwh, powerKw, {
+      ...(monthShares ? { monthShares } : {}),
+      ...(opts.limit ? { limit: Math.max(1, Math.floor(opts.limit)) } : {}),
+      ...(opts.offset ? { offset: Math.max(0, Math.floor(opts.offset)) } : {}),
+    }),
+  );
 
   if (!nationalOnly && main.places.length === 0) {
     return {
@@ -880,7 +892,7 @@ export async function readBestElectricityOffers(
     if (!breakdown) continue;
     const annual = business ? breakdown.total_excl_vat_eur : annualInclVat;
     offers.push({
-      rank: offers.length + 1,
+      rank: (opts.offset ?? 0) + offers.length + 1,
       market: hit.source === "ml" ? "free" : "placet",
       offer_code: hit.codOfferta,
       name: hit.nome,
@@ -919,7 +931,7 @@ export async function readBestElectricityOffers(
     if (hit.piva) offerPivas.set(offers[offers.length - 1], hit.piva);
   }
 
-  await Promise.all([attachSupplierFlags(offers, offerPivas), attachHighlights(offers)]);
+  if (opts.enrich !== false) await Promise.all([attachSupplierFlags(offers, offerPivas), attachHighlights(offers)]);
 
   const pun = main.punEurKwh;
   const householdAssumptions = [
