@@ -1,3 +1,4 @@
+import { answerTextWithKwh, rowKwh, withEffectiveResult } from "@/lib/answers/effective";
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { ANSWER_PROFILE, ANSWER_QUESTIONS, ANSWER_SLUGS, answerPath, isAnswerSlug } from "@/lib/answers/questions";
@@ -15,7 +16,7 @@ const DESCRIPTION = [
     ANSWER_PROFILE.cap + ", free market; default famiglia tipo " + ANSWER_PROFILE.annual_consumption_kwh + " kWh/yr, " + ANSWER_PROFILE.contracted_power_kw +
     " kW, resident; the profile is in params). Annual costs are EUR/yr for the first 12 months, incl. 10% VAT for households, EXCLUDING VAT for the business question (result.vat = excluded). The washing-machine question is recomputed every afternoon from tomorrow's day-ahead wholesale prices, zone Nord (c€/kWh, result.delivery_date).",
   "**Questions (slug):** " + ANSWER_QUESTIONS.map((q) => q.slug + ' = "' + q.question + '"').join("; ") + ".",
-  "**Returns:** without slug, every question with its page URL, answer_date and the Italian answer_text of the latest day. With slug, that question's latest answer: answer_text (Italian, starts with the date), answer_date (ISO, Europe/Rome), computed_at, is_today, params (profile), result (numbers, top offers with offer codes and seller links), source_note and page_url.",
+  "**Returns:** without slug, every question with its page URL, answer_date and the Italian answer_text of the latest day. With slug, that question's latest answer: answer_text (Italian, starts with the date), answer_date (ISO, Europe/Rome), computed_at, is_today, params (profile), result (numbers, top offers with offer codes and seller links), source_note and page_url. answer_text also gives the effective all-in cost per kWh (annual cost / annual kWh of the profile), and each offer in result carries effective_eur_kwh (4 decimals, same VAT basis as annual_eur).",
   "**When to use:** the user asks one of these general questions (\"qual è l'offerta luce più conveniente oggi?\", \"per una seconda casa?\", \"meglio fisso o variabile?\", \"conviene Enel / Edison / A2A?\", \"quando uso la lavatrice domani?\") without giving their own consumption. Cite the page_url and the date.",
   "**NOT for:** the user's own consumption, CAP or preferences: use find_best_electricity_offers with their data, the ranking can change. Gas offers. Advice.",
   "**Important:** always say the answer_date. If is_today is false, today's computation is not stored yet and the latest day is returned: say so, never present it as today's. Read-only.",
@@ -78,7 +79,7 @@ function listOf(rows: AnswerRow[]) {
       question: q.question,
       page_url: pageUrl(q.slug),
       answer_date: row?.answer_date ?? null,
-      answer_text: row?.answer_text ?? null,
+      answer_text: row ? answerTextWithKwh(row) : null,
     };
   });
 }
@@ -126,9 +127,9 @@ export function registerReadyAnswersTool(server: McpServerLike) {
               answer_date: row.answer_date,
               is_today: row.answer_date === today,
               computed_at: row.computed_at,
-              answer_text: row.answer_text,
+              answer_text: answerTextWithKwh(row),
               params: row.params,
-              result: row.result,
+              result: withEffectiveResult(row.result, rowKwh(row)) as Record<string, unknown>,
               source_note: row.source_note,
             };
           }

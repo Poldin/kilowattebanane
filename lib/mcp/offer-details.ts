@@ -1,3 +1,4 @@
+import { effectiveEurKwh } from "@/lib/answers/effective";
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { offerteReadClient } from "@/lib/offerte/db";
@@ -196,6 +197,10 @@ const kwb = z
         annual_eur_incl_vat: z.number().describe("calcolato: same estimate incl. VAT (= breakdown.total_eur)."),
         annual_eur_excl_vat: z.number().describe("calcolato: same estimate excl. VAT (= breakdown.total_excl_vat_eur)."),
         monthly_eur: z.number().describe("calcolato: annual_eur / 12 (same VAT basis)."),
+        effective_eur_kwh: z
+          .number()
+          .nullable()
+          .describe("calcolato: effective all-in cost per kWh = annual_eur / profile annual_kwh, 4 decimals, same VAT basis as annual_eur."),
         breakdown: z.record(z.string(), z.unknown()).describe("calcolato: same cost structure as find_best_electricity_offers.breakdown (EUR/yr)."),
         energy_price: z.record(z.string(), z.unknown()).describe("calcolato from portale prices: seller energy price per band, EUR/kWh excl. losses; avg incl. losses."),
         discounts_counted: z.array(z.record(z.string(), z.unknown())).describe("normalizzato: discounts counted in annual_eur, with requires/condition_text."),
@@ -570,6 +575,7 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
           annual_eur_incl_vat: annualInclVat,
           annual_eur_excl_vat: breakdown.total_excl_vat_eur,
           monthly_eur: Math.round((annual / 12) * 100) / 100,
+          effective_eur_kwh: effectiveEurKwh(annual, annualKwh),
           breakdown,
           energy_price: energyPriceOf(hit, breakdown.energy_detail.commodity_eur, annualKwh),
           discounts_counted: d.discounts_counted,
@@ -690,7 +696,7 @@ const DESCRIPTION = `**Purpose:** Study ONE electricity offer in full: everythin
 
 **NOT for:** finding or ranking offers (use find_best_electricity_offers first, then pass offers[].offer_code here). Gas. Signing up.
 
-**Returns:** official {source, market, status, offer, price_components[], contract_conditions[], discounts[], dispatching[], price_indices[], coverage, placet}; kwb {cost (annual_eur, breakdown, energy_price, discounts_counted/excluded for the profile; null with cost_note if not priceable), discounts_normalized[] (counted or excluded, reason, condition_text, requires, norm with affidabilita), highlights[] (0-3 short points), supplier (MASE list, sanctions flag, review links)}; price_lock {conditions_duration_months (months the economic conditions last from activation, from the official DURATA: -1 = indeterminata, shown as null with label 'no set duration'; PLACET = 12, conditions renew every 12 months) and conditions_duration_label. For fixed-price offers the price stays fixed only for that duration; at the end the seller must communicate new conditions in advance and the customer can switch freely. Between two similar fixed-price offers, a longer lock is worth more. How switching supplier works, official ARERA consumer rules: https://www.arera.it/atlante-per-il-consumatore/elettricita/il-mercato-dellenergia/il-mercato-libero/cosa-occorre-fare-per-cambiare-venditore.}; subscription_window {subscribable_until (last day the offer can be signed, Europe/Rome date; null = the Portale Offerte publishes no end), days_left (days from today to that date, 0 = last day is today) and expiring_soon (true when days_left is 0-7). The date only limits when one can subscribe: whoever has already signed keeps the contract conditions. Many sellers republish the same offer every month, so a near expiry does not mean the offer will disappear. When expiring_soon is true, tell the user to act soon.}; notes[].
+**Returns:** official {source, market, status, offer, price_components[], contract_conditions[], discounts[], dispatching[], price_indices[], coverage, placet}; kwb {cost (annual_eur, effective_eur_kwh = annual_eur / annual kWh, same VAT basis, energy_price, discounts_counted/excluded for the profile; null with cost_note if not priceable), discounts_normalized[] (counted or excluded, reason, condition_text, requires, norm with affidabilita), highlights[] (0-3 short points), supplier (MASE list, sanctions flag, review links)}; price_lock {conditions_duration_months (months the economic conditions last from activation, from the official DURATA: -1 = indeterminata, shown as null with label 'no set duration'; PLACET = 12, conditions renew every 12 months) and conditions_duration_label. For fixed-price offers the price stays fixed only for that duration; at the end the seller must communicate new conditions in advance and the customer can switch freely. Between two similar fixed-price offers, a longer lock is worth more. How switching supplier works, official ARERA consumer rules: https://www.arera.it/atlante-per-il-consumatore/elettricita/il-mercato-dellenergia/il-mercato-libero/cosa-occorre-fare-per-cambiare-venditore.}; subscription_window {subscribable_until (last day the offer can be signed, Europe/Rome date; null = the Portale Offerte publishes no end), days_left (days from today to that date, 0 = last day is today) and expiring_soon (true when days_left is 0-7). The date only limits when one can subscribe: whoever has already signed keeps the contract conditions. Many sellers republish the same offer every month, so a near expiry does not mean the offer will disappear. When expiring_soon is true, tell the user to act soon.}; notes[].
 
 **When to use:**
 - "Tell me more about this offer" / "What are the conditions?" / "Is there an exit fee?"

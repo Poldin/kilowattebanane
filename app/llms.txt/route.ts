@@ -1,4 +1,5 @@
 import { ANSWER_QUESTIONS, answerPath, italianDate } from "@/lib/answers/questions";
+import { answerTextWithKwh } from "@/lib/answers/effective";
 import { latestAnswers } from "@/lib/answers/store";
 import type { AnswerRow } from "@/lib/answers/types";
 import { directSiteUrl, publicSiteUrl } from "@/lib/app-url";
@@ -12,7 +13,7 @@ export async function GET() {
   const answerBySlug = new Map(answers.map((row) => [row.question_slug, row]));
   const answerLines = ANSWER_QUESTIONS.map((q) => {
     const row = answerBySlug.get(q.slug);
-    const latest = row ? " Ultima risposta (" + italianDate(row.answer_date) + "): " + row.answer_text : "";
+    const latest = row ? " Ultima risposta (" + italianDate(row.answer_date) + "): " + answerTextWithKwh(row) : "";
     return "- [" + q.question + "](" + base + answerPath(q.slug) + ")" + latest;
   }).join("\n");
 

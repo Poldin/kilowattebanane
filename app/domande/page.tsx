@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
+import { AnswersMcpBanner, AnswersMcpBlock } from "@/components/answers/AnswersMcpBlock";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { ANSWER_GROUPS, ANSWER_QUESTIONS, answerPath, italianDate } from "@/lib/answers/questions";
+import { answerTextWithKwh } from "@/lib/answers/effective";
 import { latestAnswers } from "@/lib/answers/store";
 import { publicSiteUrl } from "@/lib/app-url";
 import { loadForPrerender } from "@/lib/build-fallback";
@@ -28,6 +29,7 @@ export default async function DomandePage() {
         <Header />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Domande frequenti sulle offerte luce</h1>
+          <AnswersMcpBanner />
           <p className="mt-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
             Ricalcoliamo le risposte ogni giorno: le offerte ogni notte con i dati ufficiali del Portale Offerte, per
             profili tipo dichiarati in ogni pagina; le ore migliori per consumare ogni pomeriggio, quando escono i prezzi
@@ -51,7 +53,7 @@ export default async function DomandePage() {
                       {row ? (
                         <>
                           <p className="mt-2 text-pretty text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-                            {row.answer_text}
+                            {answerTextWithKwh(row)}
                           </p>
                           <p className="mt-2 text-xs text-neutral-500">aggiornato al {italianDate(row.answer_date)}</p>
                         </>

@@ -1,4 +1,5 @@
 import { decimal, euro } from "@/lib/answers/questions";
+import { effectiveEurKwh, kwh3 } from "@/lib/answers/effective";
 import { priceLabel } from "@/lib/answers/labels";
 import type { AnswerOffer, PriceWindow } from "@/lib/answers/types";
 
@@ -22,12 +23,15 @@ export function OfferTable({
   firstColumn,
   vatExcluded = false,
   footnote,
+  kwh,
 }: {
   offers: { label?: string; offer: AnswerOffer; eur?: number }[];
   caption: string;
   firstColumn?: string;
   vatExcluded?: boolean;
   footnote?: string | null;
+  /** Profile annual kWh: adds the effective all-in EUR/kWh column. */
+  kwh?: number | null;
 }) {
   const unit = vatExcluded ? " (IVA escl.)" : "";
   return (
@@ -43,6 +47,7 @@ export function OfferTable({
               <th className={th}>Prezzo</th>
               <th className={th + " text-right"}>€/anno{unit}</th>
               <th className={th + " text-right"}>€/mese</th>
+              {kwh ? <th className={th + " text-right"}>€/kWh{unit}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -58,6 +63,14 @@ export function OfferTable({
                   <td className={td}>{priceLabel(offer)}</td>
                   <td className={td + " text-right font-medium tabular-nums text-foreground"}>{euro(annual)}</td>
                   <td className={td + " text-right tabular-nums"}>{euro(annual / 12)}</td>
+                {kwh ? (
+                  <td className={td + " text-right tabular-nums"}>
+                    {(() => {
+                      const eff = effectiveEurKwh(annual, kwh);
+                      return eff == null ? "" : kwh3(eff);
+                    })()}
+                  </td>
+                ) : null}
                 </tr>
               );
             })}
