@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AiConnectBanner } from "@/components/AiConnectBanner";
+import { Footer } from "@/components/Footer";
+import { SignupProvider } from "@/components/SignupForm";
 import { loadForPrerender } from "@/lib/build-fallback";
 import { publicSiteUrl } from "@/lib/app-url";
 import { getPlatformStats, italianLongDate, type PlatformStats } from "@/lib/stats/platform";
@@ -12,72 +15,123 @@ export const metadata: Metadata = {
   alternates: { canonical: publicSiteUrl() + "/numeri" },
 };
 
+
 const nf = new Intl.NumberFormat("it-IT");
 
-type Item = { value: string; label: string };
+type Row = { label: string; value: string };
 
-function sections(s: PlatformStats): { title: string; items: Item[] }[] {
+function sections(s: PlatformStats): { title: string; rows: Row[] }[] {
   return [
     {
       title: "Copertura",
-      items: [
-        { value: nf.format(s.offers_live), label: "offerte luce monitorate oggi" },
-        { value: nf.format(s.suppliers), label: "fornitori" },
-        { value: s.last_import_date ? italianLongDate(s.last_import_date + "T12:00:00Z") : "—", label: "ultimo import ARERA" },
+      rows: [
+        { label: "Offerte luce monitorate oggi", value: nf.format(s.offers_live) },
+        { label: "Fornitori", value: nf.format(s.suppliers) },
+        { label: "Ultimo import ARERA", value: s.last_import_date ? italianLongDate(s.last_import_date + "T12:00:00Z") : "—" },
       ],
     },
     {
       title: "Lavoro fatto",
-      items: [
-        { value: nf.format(s.answers_total), label: "risposte calcolate" },
-        { value: nf.format(s.answers_days), label: "giorni coperti dalle risposte" },
-        { value: nf.format(s.discounts_analyzed), label: "sconti analizzati" },
-        { value: nf.format(s.update_streak_days), label: "giorni consecutivi di aggiornamento" },
+      rows: [
+        { label: "Risposte calcolate", value: nf.format(s.answers_total) },
+        { label: "Giorni coperti", value: nf.format(s.answers_days) },
+        { label: "Sconti analizzati", value: nf.format(s.discounts_analyzed) },
+        { label: "Giorni di aggiornamento consecutivi", value: nf.format(s.update_streak_days) },
       ],
     },
     {
-      title: "Uso MCP · ultimi 30 giorni",
-      items: [
-        { value: nf.format(s.mcp_requests_30d), label: "richieste, test nostri esclusi" },
-        { value: nf.format(s.mcp_tool_calls_30d), label: "chiamate agli strumenti" },
-        { value: nf.format(s.mcp_clients_30d), label: "client AI che li hanno usati" },
-        { value: nf.format(s.active_alerts), label: "avvisi attivi" },
+      title: "Uso MCP · 30 giorni",
+      rows: [
+        { label: "Richieste (test nostri esclusi)", value: nf.format(s.mcp_requests_30d) },
+        { label: "Chiamate agli strumenti", value: nf.format(s.mcp_tool_calls_30d) },
+        { label: "Client AI che li usano", value: nf.format(s.mcp_clients_30d) },
+        { label: "Avvisi attivi", value: nf.format(s.active_alerts) },
       ],
     },
   ];
 }
 
+/** Terminal look: pure black, monospace, 14px, white at 30/50% for lines and secondary text, 8px grid. CSS-only motion, off with prefers-reduced-motion. */
+const CSS = `
+.nm-dots{background-image:conic-gradient(at 1px 1px,transparent 75%,rgb(255 255 255/.3) 0);background-size:2px 2px}
+.nm-sweep{animation:nm-sweep 2200ms linear infinite alternate}
+.nm-cursor{animation:nm-blink 1.1s steps(1) infinite}
+@keyframes nm-sweep{from{width:0}to{width:100%}}
+@keyframes nm-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.nm-sweep{animation:none;width:100%}.nm-cursor{animation:none}}
+`;
+
 export default async function NumeriPage() {
   const stats = await loadForPrerender("numeri", getPlatformStats);
 
   return (
-    <div className="min-h-full flex-1 bg-black font-sans text-neutral-100">
-      <main className="mx-auto w-full max-w-4xl px-6 py-14 sm:py-20">
-        <Link href="/" className="text-sm text-neutral-500 transition-colors hover:text-neutral-200">
-          kilowatt e banane
+    <SignupProvider>
+    <div className="flex min-h-dvh flex-1 flex-col bg-background">
+    <div className="-mx-1 flex flex-1 flex-col bg-black font-mono text-sm leading-4 text-white selection:bg-white/30 selection:text-black sm:mx-0">
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
+      <header className="flex flex-row justify-between bg-white/30 pl-2 text-black">
+        <div className="py-1.5">kilowatt e banane · numeri</div>
+        <Link href="/" className="flex items-center whitespace-nowrap bg-white px-2 text-black hover:bg-black hover:text-white focus-visible:bg-black focus-visible:text-white focus-visible:outline-none">
+          Vai al sito
         </Link>
-        <h1 className="mt-10 text-sm font-medium text-neutral-400">Numeri</h1>
+      </header>
+
+      <main className="mt-4 flex flex-1 flex-col gap-8 px-2 pb-4">
+        <AiConnectBanner variant="terminal" />
         {stats ? (
           <>
-            {sections(stats).map((section) => (
-              <section key={section.title} className="mt-14" aria-label={section.title}>
-                <h2 className="border-b border-neutral-800 pb-3 text-xs uppercase tracking-widest text-neutral-500">{section.title}</h2>
-                <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3">
-                  {section.items.map((item) => (
-                    <div key={item.label}>
-                      <dd className="text-4xl font-semibold tabular-nums tracking-tight text-white sm:text-5xl">{item.value}</dd>
-                      <dt className="mt-2 text-sm text-neutral-500">{item.label}</dt>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-            <p className="mt-16 text-xs text-neutral-600">aggiornato al {italianLongDate(stats.generated_at)}</p>
+            <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-8 md:gap-y-2">
+              <div aria-hidden="true" className="nm-dots relative col-span-2 overflow-hidden before:block before:pt-[75%] md:col-span-2">
+                <div className="absolute inset-0 [container-type:size]">
+                  <div className="absolute left-1/2 top-1/2 size-[min(88cqh,88cqw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black" />
+                  <div className="absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 bg-white" />
+                </div>
+              </div>
+              {sections(stats).map((section, i) => (
+                <section key={section.title} aria-label={section.title} className={"col-span-2 grid content-start gap-y-4 " + (i === 0 ? "md:col-start-3" : "")}>
+                  <h2 className="flex flex-row items-center gap-1 font-normal text-white/50">
+                    <span aria-hidden="true" className="size-2 translate-y-px bg-current" />
+                    {section.title}
+                  </h2>
+                  <dl className="grid grid-cols-2 gap-x-2 gap-y-2">
+                    {section.rows.map((row) => (
+                      <div key={row.label} className="col-span-2 grid grid-cols-subgrid">
+                        <dt>{row.label}</dt>
+                        <dd className="tabular-nums">{row.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
+
+            <div aria-hidden="true" className="flex flex-col gap-3">
+              <div className="relative h-2 text-white">
+                <div className="nm-sweep absolute inset-y-0 left-0">
+                  <div className="absolute inset-x-0 top-1/2 right-1 h-px -translate-y-1/2 bg-current" />
+                  <div className="absolute right-0 top-0 size-2 translate-x-1/2 bg-current" />
+                </div>
+              </div>
+              <div className="relative h-2.5 border-b border-white/50">
+                {[0, 25, 50, 75].map((p) => (
+                  <div key={p} className="absolute bottom-0 h-full border-l border-white/50" style={{ left: p + "%" }} />
+                ))}
+                <div className="absolute bottom-0 h-full border-l border-white/50" style={{ left: "calc(100% - 1px)" }} />
+              </div>
+            </div>
+
+            <p className="text-white/50 tabular-nums">
+              aggiornato al {italianLongDate(stats.generated_at)}
+              <span aria-hidden="true" className="nm-cursor"> _</span>
+            </p>
           </>
         ) : (
-          <p className="mt-14 text-neutral-500">Numeri non disponibili al momento.</p>
+          <p className="text-white/50">Numeri non disponibili al momento.</p>
         )}
       </main>
     </div>
+    <Footer />
+    </div>
+    </SignupProvider>
   );
 }
