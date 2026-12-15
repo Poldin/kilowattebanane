@@ -17,7 +17,15 @@ export type PlatformStats = {
   mcp_tool_calls_30d: number;
   mcp_clients_30d: number;
   active_alerts: number;
+  /** All time, from the first day with MCP data (Rome dates). */
+  mcp_since_date: string | null;
+  mcp_requests_all: number;
+  mcp_tool_calls_all: number;
+  mcp_clients_all: number;
+  daily: PlatformDaily[];
 };
+
+export type PlatformDaily = { d: string; requests: number; tool_calls: number };
 
 async function loadPlatformStats(): Promise<PlatformStats> {
   const { data, error } = await createSecretClient().rpc("kwb_platform_stats");

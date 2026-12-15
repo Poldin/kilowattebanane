@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NumeriHero } from "@/components/numeri/NumeriHero";
+import { McpDailyChart } from "@/components/numeri/McpDailyChart";
 import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { Footer } from "@/components/Footer";
 import { SignupProvider } from "@/components/SignupForm";
@@ -20,6 +21,8 @@ export const metadata: Metadata = {
 const nf = new Intl.NumberFormat("it-IT");
 
 type Row = { label: string; value: string };
+
+const shortIt = (d: string) => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
 
 function sections(s: PlatformStats): { title: string; rows: Row[] }[] {
   return [
@@ -41,11 +44,11 @@ function sections(s: PlatformStats): { title: string; rows: Row[] }[] {
       ],
     },
     {
-      title: "Uso MCP · 30 giorni",
+      title: s.mcp_since_date ? "Uso MCP · dal " + shortIt(s.mcp_since_date) : "Uso MCP · da sempre",
       rows: [
-        { label: "Richieste (test nostri esclusi)", value: nf.format(s.mcp_requests_30d) },
-        { label: "Chiamate agli strumenti", value: nf.format(s.mcp_tool_calls_30d) },
-        { label: "Client AI che li usano", value: nf.format(s.mcp_clients_30d) },
+        { label: "Richieste (test nostri esclusi)", value: nf.format(s.mcp_requests_all ?? s.mcp_requests_30d) },
+        { label: "Chiamate agli strumenti", value: nf.format(s.mcp_tool_calls_all ?? s.mcp_tool_calls_30d) },
+        { label: "Client AI che li usano", value: nf.format(s.mcp_clients_all ?? s.mcp_clients_30d) },
         { label: "Avvisi attivi", value: nf.format(s.active_alerts) },
       ],
     },
@@ -61,11 +64,9 @@ const CSS = `
 @keyframes nm-on{from{opacity:0}to{opacity:1}}
 @keyframes nm-bolt-in{from{opacity:0}to{opacity:1}}
 @keyframes nm-bolt-flash{0%,86%,100%{opacity:1}89%{opacity:.15}92%{opacity:1}94%{opacity:.35}96%{opacity:1}}
-.nm-sweep{animation:nm-sweep 2200ms linear infinite alternate}
 .nm-cursor{animation:nm-blink 1.1s steps(1) infinite}
-@keyframes nm-sweep{from{width:0}to{width:100%}}
 @keyframes nm-blink{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.nm-sweep{animation:none;width:100%}.nm-cursor{animation:none}.nm-dot{animation:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.nm-cursor{animation:none}.nm-dot{animation:none;opacity:1}}
 `;
 
 export default async function NumeriPage() {
@@ -109,20 +110,7 @@ export default async function NumeriPage() {
               ))}
             </div>
 
-            <div aria-hidden="true" className="flex flex-col gap-3">
-              <div className="relative h-2 text-white">
-                <div className="nm-sweep absolute inset-y-0 left-0">
-                  <div className="absolute inset-x-0 top-1/2 right-1 h-px -translate-y-1/2 bg-current" />
-                  <div className="absolute right-0 top-0 size-2 translate-x-1/2 bg-current" />
-                </div>
-              </div>
-              <div className="relative h-2.5 border-b border-white/50">
-                {[0, 25, 50, 75].map((p) => (
-                  <div key={p} className="absolute bottom-0 h-full border-l border-white/50" style={{ left: p + "%" }} />
-                ))}
-                <div className="absolute bottom-0 h-full border-l border-white/50" style={{ left: "calc(100% - 1px)" }} />
-              </div>
-            </div>
+            <McpDailyChart daily={stats.daily ?? []} />
 
             <p className="text-white/50 tabular-nums">
               aggiornato al {italianLongDate(stats.generated_at)}
