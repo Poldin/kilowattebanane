@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NumeriHero } from "@/components/numeri/NumeriHero";
 import { AiConnectBanner } from "@/components/AiConnectBanner";
 import { Footer } from "@/components/Footer";
 import { SignupProvider } from "@/components/SignupForm";
@@ -53,12 +54,18 @@ function sections(s: PlatformStats): { title: string; rows: Row[] }[] {
 
 /** Terminal look: pure black, monospace, 14px, white at 30/50% for lines and secondary text, 8px grid. CSS-only motion, off with prefers-reduced-motion. */
 const CSS = `
-.nm-dots{background-image:conic-gradient(at 1px 1px,transparent 75%,rgb(255 255 255/.3) 0);background-size:2px 2px}
+.nm-off{fill:rgb(255 255 255/.14)}
+.nm-dot{fill:#f5d547;animation-fill-mode:both}
+.nm-bolt{animation:nm-bolt-in .25s ease-out both,nm-bolt-flash 5s ease-in-out 2.8s infinite;animation-delay:var(--d),2.8s;filter:drop-shadow(0 0 1.2px rgb(245 213 71/.55))}
+.nm-banana{animation:nm-on .5s ease-out both;animation-delay:var(--d)}
+@keyframes nm-on{from{opacity:0}to{opacity:1}}
+@keyframes nm-bolt-in{from{opacity:0}to{opacity:1}}
+@keyframes nm-bolt-flash{0%,86%,100%{opacity:1}89%{opacity:.15}92%{opacity:1}94%{opacity:.35}96%{opacity:1}}
 .nm-sweep{animation:nm-sweep 2200ms linear infinite alternate}
 .nm-cursor{animation:nm-blink 1.1s steps(1) infinite}
 @keyframes nm-sweep{from{width:0}to{width:100%}}
 @keyframes nm-blink{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.nm-sweep{animation:none;width:100%}.nm-cursor{animation:none}}
+@media (prefers-reduced-motion:reduce){.nm-sweep{animation:none;width:100%}.nm-cursor{animation:none}.nm-dot{animation:none;opacity:1}}
 `;
 
 export default async function NumeriPage() {
@@ -81,11 +88,8 @@ export default async function NumeriPage() {
         {stats ? (
           <>
             <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-8 md:gap-y-2">
-              <div aria-hidden="true" className="nm-dots relative col-span-2 overflow-hidden before:block before:pt-[75%] md:col-span-2">
-                <div className="absolute inset-0 [container-type:size]">
-                  <div className="absolute left-1/2 top-1/2 size-[min(88cqh,88cqw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black" />
-                  <div className="absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 bg-white" />
-                </div>
+              <div className="relative col-span-2 overflow-hidden before:block before:pt-[75%] md:col-span-2">
+                <NumeriHero className="absolute inset-0 h-full w-full" />
               </div>
               {sections(stats).map((section, i) => (
                 <section key={section.title} aria-label={section.title} className={"col-span-2 grid content-start gap-y-4 " + (i === 0 ? "md:col-start-3" : "")}>
