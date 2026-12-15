@@ -27,6 +27,21 @@ export function Footer() {
 
   return (
     <footer className="mt-auto border-t border-neutral-200 dark:border-neutral-800">
+      <div className="flex justify-center px-1 pt-8">
+        <a
+          href="https://www.buymeacoffee.com/poldo"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20beer&emoji=%F0%9F%8D%BA&slug=poldo&button_colour=FFDD00&font_colour=000000&font_family=Cookie&outline_colour=000000&coffee_colour=ffffff"
+            alt="Buy me a beer"
+            height={45}
+            className="h-[45px] w-auto"
+          />
+        </a>
+      </div>
       <div className="mx-auto grid w-full max-w-3xl gap-8 px-1 py-8 sm:px-6 md:grid-cols-3 md:items-start md:gap-6 md:py-10">
         <div>
           <Link
