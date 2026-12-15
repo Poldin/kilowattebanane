@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AiConnectBanner } from "@/components/AiConnectBanner";
+import { Footer } from "@/components/Footer";
+import { SignupProvider } from "@/components/SignupForm";
 import { loadForPrerender } from "@/lib/build-fallback";
 import { publicSiteUrl } from "@/lib/app-url";
 import { getPlatformStats, italianLongDate, type PlatformStats } from "@/lib/stats/platform";
@@ -62,7 +65,9 @@ export default async function NumeriPage() {
   const stats = await loadForPrerender("numeri", getPlatformStats);
 
   return (
-    <div className="-mx-1 flex min-h-dvh flex-1 flex-col bg-black font-mono text-sm leading-4 text-white selection:bg-white/30 selection:text-black sm:mx-0">
+    <SignupProvider>
+    <div className="flex min-h-dvh flex-1 flex-col bg-background">
+    <div className="-mx-1 flex flex-1 flex-col bg-black font-mono text-sm leading-4 text-white selection:bg-white/30 selection:text-black sm:mx-0">
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <header className="flex flex-row justify-between bg-white/30 pl-2 text-black">
         <div className="py-1.5">kilowatt e banane · numeri</div>
@@ -72,6 +77,7 @@ export default async function NumeriPage() {
       </header>
 
       <main className="mt-4 flex flex-1 flex-col gap-8 px-2 pb-4">
+        <AiConnectBanner variant="terminal" />
         {stats ? (
           <>
             <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-8 md:gap-y-2">
@@ -124,5 +130,8 @@ export default async function NumeriPage() {
         )}
       </main>
     </div>
+    <Footer />
+    </div>
+    </SignupProvider>
   );
 }

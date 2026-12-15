@@ -94,11 +94,15 @@ async function copyText(text: string) {
 export function AiConnectBanner({
   className,
   linkToMcp = true,
+  variant = "default",
 }: {
   className?: string;
   /** Set false on /mcp itself: row 1 is then a plain, non-interactive heading row. */
   linkToMcp?: boolean;
+  /** "terminal": dark, thin borders, square corners, monospace (used on /numeri); same brand green and copy logic. */
+  variant?: "default" | "terminal";
 }) {
+  const t = variant === "terminal";
   const picked = useSyncExternalStore(subscribe, pickOnClient, pickOnServer);
   const slots = picked ?? Array.from({ length: STACK }, () => null);
   const [copied, setCopied] = useState(false);
@@ -125,7 +129,7 @@ export function AiConnectBanner({
         {slots.map((mark, index) => (
           <span
             key={mark?.name ?? `slot-${index}`}
-            className="-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-[#165B44] first:ml-0 dark:ring-[#1F7A58]"
+            className={`-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 first:ml-0 ${t ? "ring-[#1F7A58]" : "ring-[#165B44] dark:ring-[#1F7A58]"}`}
             style={{ zIndex: STACK - index }}
           >
             {mark ? <Mark mark={mark} /> : null}
@@ -138,12 +142,14 @@ export function AiConnectBanner({
 
   return (
     <div
-      className={`flex w-full flex-col gap-2 rounded-2xl bg-[#165B44] p-2 text-white sm:w-fit sm:min-w-[22rem] sm:max-w-md dark:bg-[#1F7A58]${className ? ` ${className}` : ""}`}
+      className={`flex w-full flex-col gap-2 p-2 text-white sm:w-fit sm:min-w-[22rem] sm:max-w-md ${
+        t ? "border border-white/30 bg-black font-mono" : "rounded-2xl bg-[#165B44] dark:bg-[#1F7A58]"
+      }${className ? ` ${className}` : ""}`}
     >
       {linkToMcp ? (
         <Link
           href="/mcp"
-          className="flex items-center gap-2.5 rounded-xl py-0.5 pl-0.5 pr-2 text-sm font-semibold transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:text-base"
+          className={`flex items-center gap-2.5 py-0.5 pl-0.5 pr-2 transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${t ? "text-sm" : "rounded-xl text-sm font-semibold sm:text-base"}`}
         >
           {row1}
           <ArrowRight
@@ -153,7 +159,7 @@ export function AiConnectBanner({
           />
         </Link>
       ) : (
-        <div className="flex items-center gap-2.5 py-0.5 pl-0.5 pr-2 text-sm font-semibold sm:text-base">
+        <div className={`flex items-center gap-2.5 py-0.5 pl-0.5 pr-2 ${t ? "text-sm" : "text-sm font-semibold sm:text-base"}`}>
           {row1}
         </div>
       )}
@@ -161,10 +167,12 @@ export function AiConnectBanner({
       <button
         type="button"
         onClick={onCopy}
-        className={`flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98] motion-reduce:transition-none ${
+        className={`flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm transition-colors ${t ? "" : "rounded-xl font-semibold"} duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white active:scale-[0.98] motion-reduce:transition-none ${
           copied
             ? "bg-[#D6F3E4] text-[#0E3D2D]"
-            : "bg-white text-[#165B44] hover:bg-neutral-100"
+            : t
+              ? "bg-[#1F7A58] text-white hover:bg-[#165B44]"
+              : "bg-white text-[#165B44] hover:bg-neutral-100"
         }`}
       >
         <span
