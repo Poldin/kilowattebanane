@@ -50,6 +50,7 @@ import { SIM_APPLIANCES } from "@/lib/load-shift";
 import { registerOfferAlertTools } from "@/lib/mcp/alerts";
 import { registerFeedbackTool } from "@/lib/mcp/feedback";
 import { registerSupplierTool } from "@/lib/mcp/suppliers";
+import { registerPlatformStatsTool } from "@/lib/mcp/platform-stats";
 import { registerOfferDetailsTool } from "@/lib/mcp/offer-details";
 import { PROVENANCE_INFO } from "@/lib/mcp/provenance";
 
@@ -817,6 +818,7 @@ export const mcpHandler = createMcpHandler(
     registerOfferAlertTools(server);
     registerSupplierTool(server);
     registerReadyAnswersTool(server);
+    registerPlatformStatsTool(server);
 
     server.registerTool(
       "request_daily_price_email",
