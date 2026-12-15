@@ -98,6 +98,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/numeri" className={itemClass}>
+                Numeri
+              </Link>
+            </li>
+            <li>
               <span className="text-sm text-neutral-500 dark:text-neutral-400">
                 Privacy
               </span>
