@@ -71,6 +71,7 @@ In Claude, you can also add a custom connector with the endpoint URL and choose 
 | `get_italy_foreign_flow` | Physical electricity imports/exports with neighbouring countries for the latest stored day, by country. Source: Terna. |
 | `get_italy_wind_forecast` | Terna wind production forecast for today and tomorrow. |
 | `get_italy_installed_capacity` | Installed capacity in Italy (GW) by source, latest year and growth vs previous year. Source: Terna. |
+| `get_italy_grid_balance` | Cost of balancing the grid (MSD up/down costs) for the latest stored day, plus the latest definitive macrozonal imbalance (long/short) and average imbalance price. Source: Terna. |
 | `send_feedback` | Let an agent report wrong data, calculation issues, confusing output, missing features or bugs to the team. |
 
 Wholesale prices are in c€/kWh (1 c€/kWh = 10 EUR/MWh) and are not the retail bill. Offer comparisons and alerts are estimates for households, not advice. Missing days are never estimated.

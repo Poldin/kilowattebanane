@@ -4,6 +4,7 @@ import {
   getForeignFlow,
   getInstalledCapacity,
   getTotalLoad,
+  getGridBalance,
   getWindForecast,
 } from "@/lib/terna/data";
 
@@ -23,6 +24,15 @@ function pct(value: number) {
   return `${sign}${nf(1).format(value)}%`;
 }
 
+function mln(eur: number) {
+  const m = eur / 1_000_000;
+  return `${nf(Math.abs(m) >= 10 ? 0 : 1).format(m)} milioni di €`;
+}
+
+function eurMwh(v: number) {
+  return `${nf(0).format(v)} €/MWh`;
+}
+
 function joinIt(items: string[]) {
   if (items.length <= 1) return items.join("");
   return `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
@@ -39,11 +49,12 @@ function Strong({ children }: { children: ReactNode }) {
 type Block = { key: string; title: string; body: React.ReactNode };
 
 export async function TernaStats() {
-  const [flow, capacity, wind, load] = await Promise.all([
+  const [flow, capacity, wind, load, balance] = await Promise.all([
     getForeignFlow(),
     getInstalledCapacity(),
     getWindForecast(),
     getTotalLoad(),
+    getGridBalance(),
   ]);
 
   const blocks: Block[] = [];
@@ -119,6 +130,56 @@ export async function TernaStats() {
             </>
           ) : null}
           .
+        </>
+      ),
+    });
+  }
+
+  if (balance && (balance.costs || balance.imbalance)) {
+    const c = balance.costs;
+    const im = balance.imbalance;
+    blocks.push({
+      key: "balance",
+      title: "Equilibrio della rete",
+      body: (
+        <>
+          {c ? (
+            <>
+              {capitalize(formatMixDate(c.date))} bilanciare la rete è costato{" "}
+              <Strong>{mln(c.net_cost_eur)}</Strong> netti (far salire le centrali{" "}
+              <Strong>{mln(c.up_cost_eur)}</Strong>, farle scendere <Strong>{mln(c.down_cost_eur)}</Strong>):
+              sono i costi che finiscono in bolletta come oneri di dispacciamento.{" "}
+            </>
+          ) : null}
+          {im ? (
+            <>
+              Il {formatMixDate(im.date)} (ultimo dato definitivo) gli operatori nel complesso hanno{" "}
+              {im.sign === "lunga" ? (
+                <>
+                  prodotto più (o consumato meno) del previsto: rete <Strong>lunga</Strong>
+                </>
+              ) : im.sign === "corta" ? (
+                <>
+                  prelevato più del previsto: rete <Strong>corta</Strong>
+                </>
+              ) : (
+                <>chiuso in pareggio</>
+              )}
+              {im.sign !== "equilibrata" ? (
+                <>
+                  {" "}
+                  per <Strong>{nf(0).format(Math.abs(im.net_unbalance_mwh))} MWh</Strong>
+                </>
+              ) : null}
+              {im.avg_price_eur_mwh != null ? (
+                <>
+                  ; lo sbilanciamento è stato regolato in media a{" "}
+                  <Strong>{eurMwh(im.avg_price_eur_mwh)}</Strong>
+                </>
+              ) : null}
+              .
+            </>
+          ) : null}
         </>
       ),
     });

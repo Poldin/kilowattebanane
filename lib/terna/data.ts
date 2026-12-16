@@ -337,3 +337,160 @@ export const getInstalledCapacity = () =>
   unstable_cache(() => safe(loadInstalledCapacity), ["terna-installed-capacity"], CACHE)();
 export const getWindForecast = () => unstable_cache(() => safe(loadWindForecast), ["terna-wind-forecast"], CACHE)();
 export const getTotalLoad = () => unstable_cache(() => safe(loadTotalLoad), ["terna-total-load"], CACHE)();
+
+export type GridBalance = {
+  costs: {
+    date: string;
+    up_cost_eur: number;
+    down_cost_eur: number;
+    net_cost_eur: number;
+    sessions: string[];
+    by_session: { session_type: string; up_cost_eur: number; down_cost_eur: number }[];
+  } | null;
+  imbalance: {
+    date: string;
+    net_unbalance_mwh: number;
+    sign: "lunga" | "corta" | "equilibrata";
+    hours_long: number;
+    hours_short: number;
+    macrozones: { macrozone: string; unbalance_mwh: number; hours_long: number; hours_short: number }[];
+    avg_price_eur_mwh: number | null;
+    min_price_eur_mwh: number | null;
+    max_price_eur_mwh: number | null;
+    prices_by_macrozone: { macrozone: string; avg_price_eur_mwh: number }[];
+  } | null;
+};
+
+async function loadMsdCosts(): Promise<GridBalance["costs"]> {
+  const supabase = createAdminClient();
+  const { data: latest, error: e1 } = await supabase
+    .from("terna_msd_costs")
+    .select("delivery_date")
+    .lte("delivery_date", addCalendarDays(romeToday(), -1))
+    .order("delivery_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!latest?.delivery_date) return null;
+  const day = String(latest.delivery_date);
+  const { data, error } = await supabase
+    .from("terna_msd_costs")
+    .select("zone, session_type, direction, cost_euro")
+    .eq("delivery_date", day);
+  if (error) throw new Error(error.message);
+  if (!data?.length) return null;
+  const bySession = new Map<string, { up: number; down: number }>();
+  for (const row of data) {
+    const dir = String(row.direction).toUpperCase();
+    if (dir !== "UP" && dir !== "DOWN") continue; // TOTAL = UP - DOWN, non si somma
+    const s = String(row.session_type);
+    const acc = bySession.get(s) ?? { up: 0, down: 0 };
+    if (dir === "UP") acc.up += num(row.cost_euro) ?? 0;
+    else acc.down += num(row.cost_euro) ?? 0;
+    bySession.set(s, acc);
+  }
+  if (bySession.size === 0) return null;
+  const list = [...bySession.entries()]
+    .map(([session_type, v]) => ({ session_type, up_cost_eur: Math.round(v.up), down_cost_eur: Math.round(v.down) }))
+    .sort((a, b) => a.session_type.localeCompare(b.session_type));
+  const up = list.reduce((s, r) => s + r.up_cost_eur, 0);
+  const down = list.reduce((s, r) => s + r.down_cost_eur, 0);
+  return {
+    date: day,
+    up_cost_eur: up,
+    down_cost_eur: down,
+    net_cost_eur: up - down,
+    sessions: list.map((r) => r.session_type),
+    by_session: list,
+  };
+}
+
+function signOf(row: { sign: unknown; unbalance_mwh: unknown }) {
+  const s = typeof row.sign === "string" ? row.sign.trim() : "";
+  if (s === "+") return 1;
+  if (s === "-" || s === "−") return -1;
+  const v = num(row.unbalance_mwh);
+  return v == null ? 0 : Math.sign(v);
+}
+
+async function loadImbalance(): Promise<GridBalance["imbalance"]> {
+  const supabase = createAdminClient();
+  const { data: latest, error: e1 } = await supabase
+    .from("terna_macrozonal_imbalance")
+    .select("delivery_date")
+    .order("delivery_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!latest?.delivery_date) return null;
+  const day = String(latest.delivery_date);
+  const [{ data, error }, prices] = await Promise.all([
+    supabase
+      .from("terna_macrozonal_imbalance")
+      .select("reference_at, macrozone, unbalance_mwh, sign")
+      .eq("delivery_date", day),
+    supabase
+      .from("terna_imbalance_prices")
+      .select("reference_at, macrozone, unbalance_price_eur_mwh")
+      .eq("delivery_date", day),
+  ]);
+  if (error) throw new Error(error.message);
+  if (!data?.length) return null;
+
+  // Nazionale per ora: somma delle macrozone. Segno "+" = aggregato positivo = sistema lungo.
+  const byHour = new Map<string, number>();
+  const byZone = new Map<string, { mwh: number; long: number; short: number }>();
+  for (const row of data) {
+    const v = num(row.unbalance_mwh) ?? 0;
+    const sg = signOf(row);
+    const signed = sg < 0 ? -Math.abs(v) : Math.abs(v);
+    const h = String(row.reference_at);
+    byHour.set(h, (byHour.get(h) ?? 0) + signed);
+    const z = String(row.macrozone);
+    const acc = byZone.get(z) ?? { mwh: 0, long: 0, short: 0 };
+    acc.mwh += signed;
+    if (sg > 0) acc.long += 1;
+    else if (sg < 0) acc.short += 1;
+    byZone.set(z, acc);
+  }
+  const hours = [...byHour.values()];
+  const net = hours.reduce((s, v) => s + v, 0);
+
+  const priceRows = (prices.error ? [] : prices.data ?? []).filter((r) => num(r.unbalance_price_eur_mwh) != null);
+  const values = priceRows.map((r) => num(r.unbalance_price_eur_mwh) as number);
+  const avg = values.length ? values.reduce((s, v) => s + v, 0) / values.length : null;
+  const zoneP = new Map<string, number[]>();
+  for (const r of priceRows) {
+    const z = String(r.macrozone);
+    zoneP.set(z, [...(zoneP.get(z) ?? []), num(r.unbalance_price_eur_mwh) as number]);
+  }
+
+  return {
+    date: day,
+    net_unbalance_mwh: Math.round(net),
+    sign: net > 0 ? "lunga" : net < 0 ? "corta" : "equilibrata",
+    hours_long: hours.filter((v) => v > 0).length,
+    hours_short: hours.filter((v) => v < 0).length,
+    macrozones: [...byZone.entries()]
+      .map(([macrozone, v]) => ({
+        macrozone,
+        unbalance_mwh: Math.round(v.mwh),
+        hours_long: v.long,
+        hours_short: v.short,
+      }))
+      .sort((a, b) => a.macrozone.localeCompare(b.macrozone)),
+    avg_price_eur_mwh: avg == null ? null : round2(avg),
+    min_price_eur_mwh: values.length ? round2(Math.min(...values)) : null,
+    max_price_eur_mwh: values.length ? round2(Math.max(...values)) : null,
+    prices_by_macrozone: [...zoneP.entries()]
+      .map(([macrozone, vs]) => ({ macrozone, avg_price_eur_mwh: round2(vs.reduce((s, v) => s + v, 0) / vs.length) }))
+      .sort((a, b) => a.macrozone.localeCompare(b.macrozone)),
+  };
+}
+
+async function loadGridBalance(): Promise<GridBalance | null> {
+  const [costs, imbalance] = await Promise.all([safe(loadMsdCosts), safe(loadImbalance)]);
+  return costs || imbalance ? { costs, imbalance } : null;
+}
+
+export const getGridBalance = () => unstable_cache(loadGridBalance, ["terna-grid-balance"], CACHE)();

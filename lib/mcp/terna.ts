@@ -5,6 +5,7 @@ import {
   getForeignFlow,
   getInstalledCapacity,
   getTotalLoad,
+  getGridBalance,
   getWindForecast,
 } from "@/lib/terna/data";
 
@@ -217,6 +218,73 @@ export function registerTernaTools(server: McpServerLike) {
         `Italy installed capacity in ${d.year}: ${fmt(d.total_gw)} GW${growth}; ${d.sources.map((s) => `${s.source} ${fmt(s.gw)} GW`).join(", ")}. Source: Terna.`,
         data,
       );
+    },
+  );
+
+  server.registerTool(
+    "get_italy_grid_balance",
+    {
+      title: "Equilibrio della rete: costi MSD e sbilanciamenti (Terna)",
+      description: `**Purpose:** How Italy's grid was kept in balance, from Terna. (1) MSD/balancing costs: what Terna paid to make plants go up (UP) and what it received from plants going down (DOWN) in the dispatching market sessions, latest stored day (normally yesterday); the net cost ends up in bills as dispatching charges. (2) Macrozonal imbalance, latest definitive day (published with a few days of delay): net aggregate imbalance in MWh and its sign (positive = system "lungo"/long, operators overall produced more or consumed less than scheduled; negative = "corto"/short), hours long vs short, and the average final imbalance price in EUR/MWh. Same data as the "Equilibrio della rete" block on the KWB homepage.
+
+**NOT for:** day-ahead prices (use get_day_ahead_prices) or household bills.
+
+**Returns:** available, error, source ("Terna"), costs ({date, up_cost_eur, down_cost_eur, net_cost_eur = up - down, sessions, by_session}) or null, imbalance ({date, net_unbalance_mwh, sign, hours_long, hours_short, macrozones, avg_price_eur_mwh, min_price_eur_mwh, max_price_eur_mwh, prices_by_macrozone}) or null, page_url. Updated once a day.
+
+**Important:** if available is false the data is not stored yet; say so and never estimate. Read-only.`,
+      inputSchema,
+      outputSchema: z.object({
+        available: z.boolean(),
+        error: z.string().nullable(),
+        source: SOURCE,
+        costs: z
+          .object({
+            date: z.string(),
+            up_cost_eur: z.number(),
+            down_cost_eur: z.number(),
+            net_cost_eur: z.number(),
+            sessions: z.array(z.string()),
+            by_session: z.array(z.object({ session_type: z.string(), up_cost_eur: z.number(), down_cost_eur: z.number() })),
+          })
+          .nullable(),
+        imbalance: z
+          .object({
+            date: z.string(),
+            net_unbalance_mwh: z.number(),
+            sign: z.enum(["lunga", "corta", "equilibrata"]),
+            hours_long: z.number().int(),
+            hours_short: z.number().int(),
+            macrozones: z.array(
+              z.object({ macrozone: z.string(), unbalance_mwh: z.number(), hours_long: z.number().int(), hours_short: z.number().int() }),
+            ),
+            avg_price_eur_mwh: z.number().nullable(),
+            min_price_eur_mwh: z.number().nullable(),
+            max_price_eur_mwh: z.number().nullable(),
+            prices_by_macrozone: z.array(z.object({ macrozone: z.string(), avg_price_eur_mwh: z.number() })),
+          })
+          .nullable(),
+        page_url: z.string(),
+      }),
+      annotations: READ_ONLY,
+    },
+    async () => {
+      const base = { source: "Terna" as const, page_url: home() };
+      const d = await getGridBalance();
+      if (!d) return result(NOT_READY, { available: false, error: NOT_READY, ...base, costs: null, imbalance: null });
+      const data = { available: true, error: null, ...base, costs: d.costs, imbalance: d.imbalance };
+      const parts: string[] = [];
+      if (d.costs) {
+        parts.push(
+          `On ${d.costs.date} balancing the grid cost a net ${fmt(d.costs.net_cost_eur / 1e6, 2)} million EUR (up ${fmt(d.costs.up_cost_eur / 1e6, 2)}M, down ${fmt(d.costs.down_cost_eur / 1e6, 2)}M)`,
+        );
+      }
+      if (d.imbalance) {
+        const im = d.imbalance;
+        parts.push(
+          `On ${im.date} (latest definitive data) the system was net ${im.sign === "lunga" ? "long" : im.sign === "corta" ? "short" : "balanced"} by ${fmt(Math.abs(im.net_unbalance_mwh), 0)} MWh (${im.hours_long} h long, ${im.hours_short} h short)${im.avg_price_eur_mwh != null ? `, average imbalance price ${fmt(im.avg_price_eur_mwh)} EUR/MWh` : ""}`,
+        );
+      }
+      return result(`${parts.join(". ")}. Source: Terna.`, data);
     },
   );
 }

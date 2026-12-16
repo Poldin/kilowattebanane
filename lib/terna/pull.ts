@@ -206,7 +206,15 @@ export async function pullTernaDaily(): Promise<TernaPullSummary> {
     token = await getTernaToken();
   } catch (error) {
     const message = errMsg(error);
-    for (const key of ["foreign_flow", "installed_capacity", "wind_forecast", "total_load"]) {
+    for (const key of [
+      "foreign_flow",
+      "installed_capacity",
+      "wind_forecast",
+      "total_load",
+      "msd_costs",
+      "macrozonal_imbalance",
+      "imbalance_prices",
+    ]) {
       datasets[key] = { ok: false, rows: 0, error: message };
     }
     return { configured: true, today, calls: 1, datasets };
@@ -218,6 +226,16 @@ export async function pullTernaDaily(): Promise<TernaPullSummary> {
     ["installed_capacity", () => pullInstalledCapacity(caller, today)],
     ["wind_forecast", () => pullWindForecast(caller, today)],
     ["total_load", () => pullTotalLoad(caller, today)],
+    ["msd_costs", () => pullMsdCosts(caller, today)],
+    [
+      "macrozonal_imbalance",
+      () =>
+        pullDaily(caller, today, "/fees/v1.0/daily-macrozonal-imbalance", imbalanceRows, "terna_macrozonal_imbalance", "reference_at,macrozone,data_type"),
+    ],
+    [
+      "imbalance_prices",
+      () => pullDaily(caller, today, "/fees/v1.0/daily-prices", priceRows, "terna_imbalance_prices", "reference_at,macrozone,data_type"),
+    ],
   ];
   for (const [key, step] of steps) {
     try {
@@ -227,4 +245,129 @@ export async function pullTernaDaily(): Promise<TernaPullSummary> {
     }
   }
   return { configured: true, today, calls: caller.calls + 1, datasets };
+}
+
+const MSD_SESSIONS = ["MSD1", "MSD2", "MSD3", "MSD4", "MSD5", "MSD6", "MB"];
+
+function costRows(json: Record<string, unknown>, day: string) {
+  return rowsOf(json, "costs")
+    .map((row) => {
+      const date = ternaLocalDate(row.reference_date);
+      if (!date) return null;
+      return {
+        delivery_date: date,
+        zone: str(row.zone) || "Italia",
+        session_type: str(row.session_type) || "-",
+        direction: (str(row.direction) || "-").toUpperCase(),
+        cost_euro: ternaNumber(row.cost_euro),
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date === day);
+}
+
+async function pullMsdCosts(caller: Caller, today: string): Promise<TernaDatasetResult> {
+  let lastNote = "";
+  for (const back of [1, 2, 3]) {
+    const day = addCalendarDays(today, -back);
+    const range = { dateFrom: toTernaDate(day), dateTo: toTernaDate(day) };
+    let rows: ReturnType<typeof costRows> = [];
+    // sessionType è obbligatorio (1..1): proviamo prima una sessione sola; se non basta, le altre.
+    try {
+      rows = costRows(await caller.get("/market/v1.0/output/costs", { ...range, sessionType: "MSD1" }), day);
+    } catch (error) {
+      lastNote = errMsg(error);
+      if ((error as { status?: number | null }).status === 401) throw error;
+    }
+    if (rows.length === 0) {
+      lastNote = `nessun dato per ${day}`;
+      continue;
+    }
+    for (const session of MSD_SESSIONS.slice(1)) {
+      try {
+        rows.push(...costRows(await caller.get("/market/v1.0/output/costs", { ...range, sessionType: session }), day));
+      } catch (error) {
+        if ((error as { status?: number | null }).status === 401) throw error;
+        // sessione inesistente o senza dati: si ignora
+      }
+    }
+    const unique = new Map(rows.map((r) => [`${r.delivery_date}|${r.zone}|${r.session_type}|${r.direction}`, r]));
+    const n = await upsert("terna_msd_costs", [...unique.values()], "delivery_date,zone,session_type,direction");
+    return { ok: true, rows: n, note: `${day}; sessioni ${[...new Set(rows.map((r) => r.session_type))].join(",")}` };
+  }
+  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
+}
+
+/** I dati definitivi di sbilanciamento escono con qualche giorno di ritardo: cerchiamo indietro fino a 10 giorni. */
+async function pullDaily<T extends { delivery_date: string }>(
+  caller: Caller,
+  today: string,
+  path: string,
+  parse: (json: Record<string, unknown>) => T[],
+  table: string,
+  onConflict: string,
+): Promise<TernaDatasetResult> {
+  let lastNote = "";
+  for (let back = 1; back <= 10; back++) {
+    const day = addCalendarDays(today, -back);
+    let rows: T[] = [];
+    try {
+      rows = parse(
+        await caller.get(path, { dateFrom: toTernaDate(day), dateTo: toTernaDate(day), dataType: "Orario" }),
+      ).filter((r) => r.delivery_date === day);
+    } catch (error) {
+      lastNote = errMsg(error);
+      if ((error as { status?: number | null }).status === 401) throw error;
+      continue;
+    }
+    if (rows.length === 0) {
+      lastNote = `nessun dato per ${day}`;
+      continue;
+    }
+    const n = await upsert(table, rows as unknown as Record<string, unknown>[], onConflict);
+    return { ok: true, rows: n, note: day };
+  }
+  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
+}
+
+function imbalanceRows(json: Record<string, unknown>) {
+  return rowsOf(json, "daily_macrozonal_imbalance")
+    .map((row) => {
+      const ref = ternaTimestamp(row.reference_date, undefined);
+      const date = ternaLocalDate(row.reference_date);
+      const macrozone = str(row.macrozone);
+      if (!ref || !date || !macrozone) return null;
+      return {
+        reference_at: ref,
+        delivery_date: date,
+        macrozone,
+        data_type: str(row.data_type) || "Orario",
+        unbalance_mwh: ternaNumber(row.zonal_aggregate_unbalance_MWh),
+        sign: str(row.zonal_aggregate_sign) || null,
+        exchanges_mwh: ternaNumber(row.exchanges_MWh),
+        foreign_mwh: ternaNumber(row.foreign_MWh),
+        publication_at: ternaTimestamp(row.publication_date, undefined),
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null);
+}
+
+function priceRows(json: Record<string, unknown>) {
+  return rowsOf(json, "daily_prices")
+    .map((row) => {
+      const ref = ternaTimestamp(row.reference_date, undefined);
+      const date = ternaLocalDate(row.reference_date);
+      const macrozone = str(row.macrozone);
+      if (!ref || !date || !macrozone) return null;
+      return {
+        reference_at: ref,
+        delivery_date: date,
+        macrozone,
+        data_type: str(row.data_type) || "Orario",
+        base_price_eur_mwh: ternaNumber(row.base_price_EURxMWh),
+        incentive_eur_mwh: ternaNumber(row.incentive_component_EURxMWh),
+        unbalance_price_eur_mwh: ternaNumber(row.unbalance_price_EURxMWh),
+        publication_at: ternaTimestamp(row.publication_date, undefined),
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null);
 }
