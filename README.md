@@ -67,6 +67,10 @@ In Claude, you can also add a custom connector with the endpoint URL and choose 
 | `verify_daily_price_email` | Subscribe the address to the daily price email only after the person provides the code. |
 | `lookup_supplier` | Check an electricity seller by P.IVA or name: MASE authorisation (decree), active offers, official events (MASE list changes, AGCM/ARERA sanctions) with links, Trustpilot and Google Maps links. |
 | `get_platform_stats` | Public platform numbers (offers and sellers monitored, last ARERA import, ready answers, MCP usage in the last 30 days); same data as the /numeri page, cached one day. |
+| `get_italy_total_load` | Italy's electricity consumption for the latest stored day (normally yesterday), with peak and minimum demand and times. Source: Terna. |
+| `get_italy_foreign_flow` | Physical electricity imports/exports with neighbouring countries for the latest stored day, by country. Source: Terna. |
+| `get_italy_wind_forecast` | Terna wind production forecast for today and tomorrow. |
+| `get_italy_installed_capacity` | Installed capacity in Italy (GW) by source, latest year and growth vs previous year. Source: Terna. |
 | `send_feedback` | Let an agent report wrong data, calculation issues, confusing output, missing features or bugs to the team. |
 
 Wholesale prices are in c€/kWh (1 c€/kWh = 10 EUR/MWh) and are not the retail bill. Offer comparisons and alerts are estimates for households, not advice. Missing days are never estimated.

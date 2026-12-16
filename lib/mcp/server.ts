@@ -1,4 +1,5 @@
 import { registerReadyAnswersTool } from "@/lib/mcp/answers";
+import { registerTernaTools } from "@/lib/mcp/terna";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { DEFAULT_TARIFF_PLAN, MAIL_DEFAULT_TARIFF_PLAN, type TariffPlanId } from "@/lib/fasce";
@@ -819,6 +820,7 @@ export const mcpHandler = createMcpHandler(
     registerSupplierTool(server);
     registerReadyAnswersTool(server);
     registerPlatformStatsTool(server);
+    registerTernaTools(server);
 
     server.registerTool(
       "request_daily_price_email",

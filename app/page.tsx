@@ -8,6 +8,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { DailyInsight } from "@/components/DailyInsight";
 import { Faq, FAQ_TOMORROW_ID, FAQ_TOMORROW_Q } from "@/components/Faq";
 import { Footer } from "@/components/Footer";
+import { TernaStats } from "@/components/TernaStats";
 import { loadZoneAvgSeries, loadZoneHome } from "@/lib/zone-home";
 import type { ZoneAvgSeries } from "@/lib/zone-home-types";
 import { loadItalyMix, loadItalyMixDays } from "@/lib/generation/load";
@@ -126,6 +127,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
           <div className="mt-16 hidden w-full sm:mt-20">
             <OfferteModule />
+          </div>
+
+          <div className="mt-16 empty:hidden sm:mt-20">
+            <TernaStats />
           </div>
 
           <div className="mt-16 sm:mt-20">
