@@ -188,8 +188,10 @@ async function pullInstalledCapacity(caller: Caller, today: string): Promise<Ter
   const currentYear = Number(today.slice(0, 4));
   let total = 0;
   const years: number[] = [];
-  // L'anno in corso spesso non è ancora pubblicato (Terna risponde con errore): si prova e si va indietro.
-  for (const year of [currentYear, currentYear - 1, currentYear - 2, currentYear - 3]) {
+  // Gli anni non pubblicati rispondono 200 con "No results found": si va indietro fino a trovare dati.
+  // Dal vivo (dic 2026) l'ultimo anno pubblicato è il 2022: la documentazione ammette fino a 6 anni indietro.
+  for (let back = 0; back <= 6; back++) {
+    const year = currentYear - back;
     const json = await tryGet(caller, "/generation/v2.0/installed-capacity", { year: String(year) }, "installed_capacity");
     if (!json) continue;
     const rows = rowsOf(json, "installed_capacity")
@@ -214,7 +216,8 @@ async function pullInstalledCapacity(caller: Caller, today: string): Promise<Ter
 
 /** Valore MW del vento: nomi documentati, poi qualunque campo *_MW / wind / forecast (senza distinzione maiuscole). */
 function windValue(row: Record<string, unknown>): number | null {
-  for (const k of ["wind_MW", "wind_forecast_MW", "load_MW", "forecast_MW"]) {
+  // Dal vivo il valore arriva nel campo "forecast" (la documentazione dice "load_MW").
+  for (const k of ["forecast", "wind_MW", "wind_forecast_MW", "load_MW", "forecast_MW"]) {
     const v = ternaNumber(row[k]);
     if (v != null) return v;
   }
@@ -238,7 +241,7 @@ async function pullWindForecast(caller: Caller, today: string): Promise<TernaDat
   const json = await caller.get(
     "/generation/v2.0/wind-production-forecast",
     { dateFrom: toTernaDate(today), dateTo: toTernaDate(tomorrow) },
-    "forecast_load",
+    "wind_production_forecast",
   );
   // La documentazione usa la struttura "forecast_load" con "load_MW" (nomi copiati da un altro endpoint).
   const arrayKey = Object.keys(json).find((k) => Array.isArray(json[k]));
@@ -262,7 +265,8 @@ async function pullWindForecast(caller: Caller, today: string): Promise<TernaDat
         session_type: str(field(row, "session_type", "sessionType")) || "-",
         zone: str(field(row, "zone", "bidding_zone")) || "Italia",
         publication_date: ternaLocalDate(field(row, "publication_date")),
-        prevision_at: ternaTimestamp(field(row, "prevision_date", "forecast_date"), undefined),
+        // Dal vivo non c'è "prevision_date": l'istante della previsione è la data di pubblicazione (es. 2026-12-17T16:04:41).
+        prevision_at: ternaTimestamp(field(row, "prevision_date", "forecast_date", "publication_date"), undefined),
         wind_mw: wind,
       };
     })
@@ -329,12 +333,22 @@ async function pullMsdCosts(caller: Caller, today: string): Promise<TernaDataset
   }
   const { latest, rows } = latestOnly(all);
   if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
-  const unique = new Map(rows.map((r) => [r.delivery_date + "|" + r.zone + "|" + r.session_type + "|" + r.direction, r]));
+  // Dal vivo i costi arrivano a 15 minuti (reference_date con ora): si sommano per giorno, zona, sessione e direzione.
+  const unique = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) {
+    const key = r.delivery_date + "|" + r.zone + "|" + r.session_type + "|" + r.direction;
+    const acc = unique.get(key);
+    if (!acc) unique.set(key, { ...r });
+    else if (r.cost_euro != null) acc.cost_euro = (acc.cost_euro ?? 0) + r.cost_euro;
+  }
   const n = await upsert("terna_msd_costs", [...unique.values()], "delivery_date,zone,session_type,direction");
   return { ok: true, rows: n, note: latest + "; sessioni " + [...new Set(rows.map((r) => r.session_type))].join(",") };
 }
 
-/** I dati definitivi di sbilanciamento escono con qualche giorno di ritardo: una sola chiamata sugli ultimi 10 giorni. */
+/**
+ * I dati definitivi di sbilanciamento escono con qualche giorno di ritardo: una sola chiamata sugli ultimi 10 giorni.
+ * Senza dataType: con "Orario" Terna risponde "No results found", i dati dal vivo sono "Quarto Orario".
+ */
 async function pullDaily<T extends { delivery_date: string }>(
   caller: Caller,
   today: string,
@@ -344,7 +358,7 @@ async function pullDaily<T extends { delivery_date: string }>(
   table: string,
   onConflict: string,
 ): Promise<TernaDatasetResult> {
-  const json = await tryGet(caller, path, { ...range(today, 10, 1), dataType: "Orario" }, arrayKey);
+  const json = await tryGet(caller, path, range(today, 10, 1), arrayKey);
   if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
   const { latest, rows } = latestOnly(parse(json).filter((r) => r.delivery_date < today));
   if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 10 giorni" };
@@ -415,7 +429,7 @@ function imbalanceRows(json: Record<string, unknown>) {
         reference_at: ref,
         delivery_date: date,
         macrozone,
-        data_type: str(row.data_type) || "Orario",
+        data_type: str(row.data_type) || "Quarto Orario",
         unbalance_mwh: ternaNumber(row.zonal_aggregate_unbalance_MWh),
         sign: str(row.zonal_aggregate_sign) || null,
         exchanges_mwh: ternaNumber(row.exchanges_MWh),
@@ -437,7 +451,7 @@ function priceRows(json: Record<string, unknown>) {
         reference_at: ref,
         delivery_date: date,
         macrozone,
-        data_type: str(row.data_type) || "Orario",
+        data_type: str(row.data_type) || "Quarto Orario",
         base_price_eur_mwh: ternaNumber(row.base_price_EURxMWh),
         incentive_eur_mwh: ternaNumber(row.incentive_component_EURxMWh),
         unbalance_price_eur_mwh: ternaNumber(row.unbalance_price_EURxMWh),

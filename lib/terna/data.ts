@@ -477,6 +477,9 @@ async function loadImbalance(): Promise<GridBalance["imbalance"]> {
     byZone.set(z, acc);
   }
   const hours = [...byHour.values()];
+  // Dal 2025 Terna pubblica a 15 minuti: le "ore" lunghe/corte si contano in ore vere, non in punti.
+  const slotH = slotHours([...byHour.keys()]);
+  const toHours = (n: number) => Math.round(n * slotH * 100) / 100;
   const net = hours.reduce((s, v) => s + v, 0);
 
   const priceRows = (prices.error ? [] : prices.data ?? []).filter((r) => num(r.unbalance_price_eur_mwh) != null);
@@ -492,8 +495,8 @@ async function loadImbalance(): Promise<GridBalance["imbalance"]> {
     date: day,
     net_unbalance_mwh: Math.round(net),
     sign: net > 0 ? "lunga" : net < 0 ? "corta" : "equilibrata",
-    hours_long: hours.filter((v) => v > 0).length,
-    hours_short: hours.filter((v) => v < 0).length,
+    hours_long: toHours(hours.filter((v) => v > 0).length),
+    hours_short: toHours(hours.filter((v) => v < 0).length),
     macrozones: [...byZone.entries()]
       .map(([macrozone, v]) => ({
         macrozone,
