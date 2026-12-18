@@ -274,6 +274,189 @@ export function PriceDigestBody({
         </>
       ) : null}
 
+      {model.terna ? (
+        <Section style={styles.ternaSection}>
+          <Text style={styles.mixTitle}>Il sistema elettrico italiano (Terna)</Text>
+
+          {model.terna.load ? (
+            <Section style={styles.ternaCard}>
+              <Text style={styles.ternaLabel}>Consumi</Text>
+              <Text style={styles.ternaText}>
+                {model.terna.load.dateLabel} l&apos;Italia ha consumato{" "}
+                <span style={styles.mixStrong}>{model.terna.load.consumption}</span>, con un
+                picco di <span style={styles.mixStrong}>{model.terna.load.peak}</span> alle{" "}
+                <span style={styles.mixStrong}>{model.terna.load.peakTime}</span>.
+              </Text>
+            </Section>
+          ) : null}
+
+          {model.terna.flow ? (
+            <Section style={styles.ternaCard}>
+              <Text style={styles.ternaLabel}>Scambi con l&apos;estero</Text>
+              <Text style={styles.ternaText}>
+                {model.terna.flow.dateLabel} abbiamo {model.terna.flow.direction}{" "}
+                <span style={styles.mixStrong}>{model.terna.flow.netEnergy}</span> netti{" "}
+                {model.terna.flow.direction === "importato"
+                  ? "dall'estero"
+                  : "verso l'estero"}
+                .
+              </Text>
+              {model.terna.flow.rows.length > 0 ? (
+                <table style={styles.ternaTable} cellPadding={0} cellSpacing={0}>
+                  <thead>
+                    <tr>
+                      <th style={styles.ternaThLeft}>Paese</th>
+                      <th style={styles.ternaThLeft}>Flusso</th>
+                      <th style={styles.ternaThRight}>Energia</th>
+                      <th style={styles.ternaThRight}>Quota</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {model.terna.flow.rows.map((row, index) => {
+                      const isLast = index === model.terna!.flow!.rows.length - 1;
+                      const tdLeft = isLast ? styles.ternaTdLeftLast : styles.ternaTdLeft;
+                      const tdRight = isLast ? styles.ternaTdRightLast : styles.ternaTdRight;
+                      return (
+                        <tr key={row.country}>
+                          <td style={tdLeft}>{row.countryIt}</td>
+                          <td style={tdLeft}>{row.direction}</td>
+                          <td style={tdRight}>{row.energy}</td>
+                          <td style={tdRight}>{row.share}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : null}
+            </Section>
+          ) : null}
+
+          {model.terna.wind ? (
+            <Section style={styles.ternaCard}>
+              <Text style={styles.ternaLabel}>Vento previsto</Text>
+              <Text style={styles.ternaText}>
+                Produzione eolica prevista:{" "}
+                {model.terna.wind.days.map((d, i) => (
+                  <span key={d.label}>
+                    {i > 0
+                      ? i === model.terna!.wind!.days.length - 1
+                        ? " e "
+                        : ", "
+                      : ""}
+                    {d.label} <span style={styles.mixStrong}>{d.energy}</span>
+                  </span>
+                ))}
+                .
+              </Text>
+            </Section>
+          ) : null}
+
+          {model.terna.balance &&
+          (model.terna.balance.costs || model.terna.balance.imbalance) ? (
+            <Section style={styles.ternaCard}>
+              <Text style={styles.ternaLabel}>Equilibrio della rete</Text>
+              {model.terna.balance.costs ? (
+                <Text
+                  style={
+                    model.terna.balance.imbalance
+                      ? styles.ternaTextSpaced
+                      : styles.ternaText
+                  }
+                >
+                  <span style={styles.mixStrong}>Costi di bilanciamento:</span>{" "}
+                  {model.terna.balance.costs.isCost ? (
+                    <>
+                      {model.terna.balance.costs.dateLabel} tenere in equilibrio la rete è
+                      costato{" "}
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.net}</span>{" "}
+                      netti
+                    </>
+                  ) : (
+                    <>
+                      {model.terna.balance.costs.dateLabel} il bilanciamento della rete ha
+                      generato un saldo positivo di{" "}
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.net}</span>{" "}
+                      netti
+                    </>
+                  )}{" "}
+                  (
+                  {model.terna.balance.costs.upIsPaid ? (
+                    <>
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.up}</span>{" "}
+                      pagati per far produrre di più le centrali
+                    </>
+                  ) : (
+                    <>
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.up}</span>{" "}
+                      incassati sulle centrali a salire
+                    </>
+                  )}
+                  ,{" "}
+                  {model.terna.balance.costs.downIsRecovered ? (
+                    <>
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.down}</span>{" "}
+                      recuperati facendole scendere
+                    </>
+                  ) : (
+                    <>
+                      <span style={styles.mixStrong}>{model.terna.balance.costs.down}</span>{" "}
+                      pagati per farle scendere
+                    </>
+                  )}
+                  ): è la voce che entra in bolletta negli oneri di dispacciamento.
+                </Text>
+              ) : null}
+              {model.terna.balance.imbalance ? (
+                <Text style={styles.ternaText}>
+                  <span style={styles.mixStrong}>Sbilanciamento:</span>{" "}
+                  {model.terna.balance.imbalance.dateLabel}{" "}
+                  {model.terna.balance.imbalance.sign === "lunga" ? (
+                    <>
+                      in rete c&apos;è stata più energia del previsto (rete lunga per{" "}
+                      <span style={styles.mixStrong}>
+                        {model.terna.balance.imbalance.netMwh}
+                      </span>
+                      )
+                    </>
+                  ) : model.terna.balance.imbalance.sign === "corta" ? (
+                    <>
+                      si è consumato più del previsto (rete corta per{" "}
+                      <span style={styles.mixStrong}>
+                        {model.terna.balance.imbalance.netMwh}
+                      </span>
+                      )
+                    </>
+                  ) : (
+                    <>il sistema ha chiuso in pareggio</>
+                  )}
+                  {model.terna.balance.imbalance.avgPrice == null ? (
+                    "."
+                  ) : model.terna.balance.imbalance.avgPriceIsCredit ? (
+                    <>
+                      , con un prezzo medio di sbilanciamento a credito di{" "}
+                      <span style={styles.mixStrong}>
+                        {model.terna.balance.imbalance.avgPrice}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      , regolato in media a{" "}
+                      <span style={styles.mixStrong}>
+                        {model.terna.balance.imbalance.avgPrice}
+                      </span>
+                      .
+                    </>
+                  )}
+                </Text>
+              ) : null}
+            </Section>
+          ) : null}
+
+          <Text style={styles.ternaSource}>Fonte: Terna</Text>
+        </Section>
+      ) : null}
+
       <Button href={model.ctaUrl} style={styles.button}>
         Vedi il grafico interattivo
       </Button>
@@ -455,6 +638,89 @@ const styles = {
   mixStrong: {
     fontVariantNumeric: "tabular-nums",
     fontWeight: 600,
+  },
+  ternaSection: {
+    margin: "4px 0 18px",
+  },
+  ternaCard: {
+    border: "1px solid #e5e5e5",
+    borderRadius: "8px",
+    margin: "0 0 10px",
+    padding: "10px 12px",
+  },
+  ternaLabel: {
+    color: "#737373",
+    fontSize: "11px",
+    fontWeight: 600,
+    letterSpacing: "0.06em",
+    margin: "0 0 4px",
+    textTransform: "uppercase" as const,
+  },
+  ternaText: {
+    color: "#111111",
+    fontSize: "14px",
+    lineHeight: "20px",
+    margin: "0",
+  },
+  ternaTextSpaced: {
+    color: "#111111",
+    fontSize: "14px",
+    lineHeight: "20px",
+    margin: "0 0 8px",
+  },
+  ternaTable: {
+    borderCollapse: "collapse" as const,
+    marginTop: "8px",
+    width: "100%",
+  },
+  ternaThLeft: {
+    borderBottom: "1px solid #e5e5e5",
+    color: "#737373",
+    fontSize: "11px",
+    fontWeight: 500,
+    padding: "4px 8px 4px 0",
+    textAlign: "left" as const,
+  },
+  ternaThRight: {
+    borderBottom: "1px solid #e5e5e5",
+    color: "#737373",
+    fontSize: "11px",
+    fontWeight: 500,
+    padding: "4px 0 4px 8px",
+    textAlign: "right" as const,
+  },
+  ternaTdLeft: {
+    borderBottom: "1px solid #f5f5f5",
+    color: "#111111",
+    fontSize: "13px",
+    padding: "4px 8px 4px 0",
+    textAlign: "left" as const,
+  },
+  ternaTdLeftLast: {
+    color: "#111111",
+    fontSize: "13px",
+    padding: "4px 8px 0 0",
+    textAlign: "left" as const,
+  },
+  ternaTdRight: {
+    borderBottom: "1px solid #f5f5f5",
+    color: "#111111",
+    fontSize: "13px",
+    fontVariantNumeric: "tabular-nums",
+    padding: "4px 0 4px 8px",
+    textAlign: "right" as const,
+  },
+  ternaTdRightLast: {
+    color: "#111111",
+    fontSize: "13px",
+    fontVariantNumeric: "tabular-nums",
+    padding: "4px 0 0 8px",
+    textAlign: "right" as const,
+  },
+  ternaSource: {
+    color: "#737373",
+    fontSize: "11px",
+    margin: "2px 0 0",
   },
   button: {
     backgroundColor: "#111111",

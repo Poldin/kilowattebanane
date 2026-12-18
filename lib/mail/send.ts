@@ -14,6 +14,7 @@ import {
 } from "@/lib/app-url";
 import { cerSignupSummary, type CerSignupRequest } from "@/lib/cer/signup";
 import { loadMailItalyMix } from "@/lib/generation/load";
+import { loadMailTernaStats, type MailTernaBlock } from "@/lib/mail/terna";
 import {
   digestSubjectLine,
   loadZoneMailHistory,
@@ -84,18 +85,20 @@ export async function sendZoneDigest(
   zone: MarketZoneId,
   recipients: Subscriber[],
   day: ZoneMailDay,
+  preloadedTerna?: MailTernaBlock | null,
 ) {
   const blocked = await permanentlySuppressedSet(recipients.map((row) => row.email));
   if (blocked.size > 0) throw new SuppressedEmailError();
   const resend = getResend();
-  const [history, mix] = await Promise.all([
+  const [history, mix, terna] = await Promise.all([
     loadZoneMailHistory(zone, deliveryDate),
     loadMailItalyMix(),
+    preloadedTerna === undefined ? loadMailTernaStats() : Promise.resolve(preloadedTerna),
   ]);
   const payload = [];
 
   for (const subscriber of recipients) {
-    const content = zoneMailContentFromDay(day, subscriber.tariff, history, mix);
+    const content = zoneMailContentFromDay(day, subscriber.tariff, history, mix, terna);
     const model = priceMailModelForRegion(content, subscriber.region);
     const pageUrl = unsubscribePageUrl(subscriber.unsubscribe_token);
     const html = await render(

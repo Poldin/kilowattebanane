@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { formatMixDate } from "@/lib/generation/time";
 import {
   getForeignFlow,
-  getInstalledCapacity,
   getTotalLoad,
   getGridBalance,
   getWindForecast,
@@ -19,11 +18,6 @@ function gw(value: number) {
   return `${nf(value >= 100 ? 0 : 1).format(value)} GW`;
 }
 
-function pct(value: number) {
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${nf(1).format(value)}%`;
-}
-
 function mln(eur: number) {
   const m = eur / 1_000_000;
   return `${nf(Math.abs(m) >= 10 ? 0 : 1).format(m)} milioni di €`;
@@ -38,8 +32,7 @@ function capitalize(text: string) {
 }
 
 function dateLabel(date: string) {
-  const d = formatMixDate(date);
-  return d === "ieri" || d === "oggi" ? capitalize(d) : "Il " + d;
+  return capitalize(formatMixDate(date));
 }
 
 function Strong({ children }: { children: ReactNode }) {
@@ -49,9 +42,8 @@ function Strong({ children }: { children: ReactNode }) {
 type Block = { key: string; title: string; body: React.ReactNode; wide?: boolean };
 
 export async function TernaStats() {
-  const [flow, capacity, wind, load, balance] = await Promise.all([
+  const [flow, wind, load, balance] = await Promise.all([
     getForeignFlow(),
-    getInstalledCapacity(),
     getWindForecast(),
     getTotalLoad(),
     getGridBalance(),
@@ -65,7 +57,7 @@ export async function TernaStats() {
       title: "Consumi",
       body: (
         <>
-          {capitalize(formatMixDate(load.date))} l&apos;Italia ha consumato <Strong>{gwh(load.consumption_gwh)}</Strong>,
+          {dateLabel(load.date)} l&apos;Italia ha consumato <Strong>{gwh(load.consumption_gwh)}</Strong>,
           con un picco di <Strong>{gw(load.peak_gw)}</Strong> alle <Strong>{load.peak_time}</Strong>.
         </>
       ),
@@ -146,28 +138,6 @@ export async function TernaStats() {
     });
   }
 
-  if (capacity) {
-    const solar = capacity.sources.find((s) => s.source === "Photovoltaic");
-    blocks.push({
-      key: "capacity",
-      title: "Potenza installata",
-      body: (
-        <>
-          Nel {capacity.year} in Italia c&apos;erano <Strong>{gw(capacity.total_gw)}</Strong> di potenza
-          installata
-          {capacity.growth_pct != null ? <> ({pct(capacity.growth_pct)} sul {capacity.previous_year})</> : null}
-          {solar ? (
-            <>
-              , di cui <Strong>{gw(solar.gw)}</Strong> di fotovoltaico
-              {solar.growth_pct != null ? <> ({pct(solar.growth_pct)})</> : null}
-            </>
-          ) : null}
-          .
-        </>
-      ),
-    });
-  }
-
   if (balance && (balance.costs || balance.imbalance)) {
     const c = balance.costs;
     const im = balance.imbalance;
@@ -210,7 +180,7 @@ export async function TernaStats() {
                   <Strong>{mln(Math.abs(c.down_cost_eur))}</Strong> pagati per farle scendere
                 </>
               )}
-              ): è la voce che finisce in bolletta come dispacciamento.
+              ): è la voce che entra in bolletta negli oneri di dispacciamento.
             </p>
           ) : null}
           {im ? (
@@ -233,7 +203,7 @@ export async function TernaStats() {
                 "."
               ) : im.avg_price_eur_mwh >= 0 ? (
                 <>
-                  , regolata in media a <Strong>{eurMwh(im.avg_price_eur_mwh)}</Strong>.
+                  , regolato in media a <Strong>{eurMwh(im.avg_price_eur_mwh)}</Strong>.
                 </>
               ) : (
                 <>
