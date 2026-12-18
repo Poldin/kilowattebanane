@@ -66,6 +66,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     {
+      url: `${base}/home-assistant`,
+      lastModified: today,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
       url: `${base}/mcp`,
       lastModified: today,
       changeFrequency: "monthly",
