@@ -20,6 +20,12 @@ function num(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Terna usa "Italy" (a volte "Italia") per il totale nazionale accanto alle zone: non va sommato alle zone. */
+export function isNationalZone(zone: unknown) {
+  const z = String(zone ?? "").trim().toLowerCase();
+  return z === "italy" || z === "italia";
+}
+
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -227,15 +233,17 @@ async function loadWindForecast(): Promise<WindForecast | null> {
     if (!prev || stamp(row) >= stamp(prev)) best.set(key, row);
   }
 
-  const byDay = new Map<string, Map<string, { mw: number; sessions: Set<string> }>>();
+  const byDay = new Map<string, Map<string, { mw: number; national: number | null; sessions: Set<string> }>>();
   let fetched: string | null = null;
   for (const row of best.values()) {
     const mw = num(row.wind_mw);
     if (mw == null) continue;
     const day = String(row.delivery_date);
     const slots = byDay.get(day) ?? new Map();
-    const slot = slots.get(String(row.reference_at)) ?? { mw: 0, sessions: new Set<string>() };
-    slot.mw += mw;
+    const slot = slots.get(String(row.reference_at)) ?? { mw: 0, national: null, sessions: new Set<string>() };
+    // Totale nazionale se presente, altrimenti somma delle zone.
+    if (isNationalZone(row.zone)) slot.national = mw;
+    else slot.mw += mw;
     slot.sessions.add(String(row.session_type));
     slots.set(String(row.reference_at), slot);
     byDay.set(day, slots);
@@ -245,7 +253,9 @@ async function loadWindForecast(): Promise<WindForecast | null> {
   const days: WindForecastDay[] = [...byDay.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([day, slots]) => {
-      const entries = [...slots.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const entries = [...slots.entries()]
+        .map(([t, v]) => [t, { mw: v.national ?? v.mw, sessions: v.sessions }] as const)
+        .sort((a, b) => a[0].localeCompare(b[0]));
       const h = slotHours(entries.map(([t]) => t));
       const energy = entries.reduce((s, [, v]) => s + v.mw * h, 0) / 1000;
       const peak = entries.reduce((bestPeak, cur) => (cur[1].mw > bestPeak[1].mw ? cur : bestPeak), entries[0]);
@@ -285,27 +295,31 @@ async function loadTotalLoad(): Promise<TotalLoadDay | null> {
     .order("slot_start", { ascending: true });
   if (error) throw new Error(error.message);
   if (!data?.length) return null;
-  const zones = new Set(data.map((r) => String(r.bidding_zone)));
-  const skipItalia = zones.has("Italia") && zones.size > 1;
-  const bySlot = new Map<string, { mw: number; zones: Set<string> }>();
+  const bySlot = new Map<string, { mw: number; national: number | null; zones: Set<string> }>();
   let fetched: string | null = null;
   for (const row of data) {
     const zone = String(row.bidding_zone);
-    if (skipItalia && zone === "Italia") continue;
     const mw = num(row.load_mw);
     if (mw == null) continue;
     const key = String(row.slot_start);
-    const slot = bySlot.get(key) ?? { mw: 0, zones: new Set<string>() };
-    slot.mw += mw;
-    slot.zones.add(zone);
+    const slot = bySlot.get(key) ?? { mw: 0, national: null, zones: new Set<string>() };
+    // Totale nazionale se presente, altrimenti somma delle zone.
+    if (isNationalZone(zone)) slot.national = mw;
+    else {
+      slot.mw += mw;
+      slot.zones.add(zone);
+    }
     bySlot.set(key, slot);
     if (row.fetched_at && (!fetched || String(row.fetched_at) > fetched)) fetched = String(row.fetched_at);
   }
-  const entries = [...bySlot.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  if (!entries.length) return null;
-  // Scarta gli istanti a cui manca qualche zona, per non sottostimare.
-  const maxZones = Math.max(...entries.map(([, v]) => v.zones.size));
-  const complete = entries.filter(([, v]) => v.zones.size === maxZones);
+  const all = [...bySlot.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  if (!all.length) return null;
+  // Scarta gli istanti senza totale nazionale a cui manca qualche zona, per non sottostimare.
+  const maxZones = Math.max(...all.map(([, v]) => v.zones.size));
+  const complete = all
+    .filter(([, v]) => v.national != null || v.zones.size === maxZones)
+    .map(([t, v]) => [t, { mw: v.national ?? v.mw }] as const);
+  if (!complete.length) return null;
   const h = slotHours(complete.map(([t]) => t));
   const consumption = complete.reduce((s, [, v]) => s + v.mw * h, 0) / 1000;
   const peak = complete.reduce((b, cur) => (cur[1].mw > b[1].mw ? cur : b), complete[0]);
@@ -379,19 +393,28 @@ async function loadMsdCosts(): Promise<GridBalance["costs"]> {
     .eq("delivery_date", day);
   if (error) throw new Error(error.message);
   if (!data?.length) return null;
-  const bySession = new Map<string, { up: number; down: number }>();
+  const bySession = new Map<string, { up: number; down: number; natUp: number | null; natDown: number | null }>();
   for (const row of data) {
     const dir = String(row.direction).toUpperCase();
     if (dir !== "UP" && dir !== "DOWN") continue; // TOTAL = UP - DOWN, non si somma
     const s = String(row.session_type);
-    const acc = bySession.get(s) ?? { up: 0, down: 0 };
-    if (dir === "UP") acc.up += num(row.cost_euro) ?? 0;
-    else acc.down += num(row.cost_euro) ?? 0;
+    const acc = bySession.get(s) ?? { up: 0, down: 0, natUp: null, natDown: null };
+    const cost = num(row.cost_euro) ?? 0;
+    // Totale nazionale se presente, altrimenti somma delle zone.
+    if (isNationalZone(row.zone)) {
+      if (dir === "UP") acc.natUp = (acc.natUp ?? 0) + cost;
+      else acc.natDown = (acc.natDown ?? 0) + cost;
+    } else if (dir === "UP") acc.up += cost;
+    else acc.down += cost;
     bySession.set(s, acc);
   }
   if (bySession.size === 0) return null;
   const list = [...bySession.entries()]
-    .map(([session_type, v]) => ({ session_type, up_cost_eur: Math.round(v.up), down_cost_eur: Math.round(v.down) }))
+    .map(([session_type, v]) => ({
+      session_type,
+      up_cost_eur: Math.round(v.natUp ?? v.up),
+      down_cost_eur: Math.round(v.natDown ?? v.down),
+    }))
     .sort((a, b) => a.session_type.localeCompare(b.session_type));
   const up = list.reduce((s, r) => s + r.up_cost_eur, 0);
   const down = list.reduce((s, r) => s + r.down_cost_eur, 0);
@@ -454,6 +477,9 @@ async function loadImbalance(): Promise<GridBalance["imbalance"]> {
     byZone.set(z, acc);
   }
   const hours = [...byHour.values()];
+  // Dal 2025 Terna pubblica a 15 minuti: le "ore" lunghe/corte si contano in ore vere, non in punti.
+  const slotH = slotHours([...byHour.keys()]);
+  const toHours = (n: number) => Math.round(n * slotH * 100) / 100;
   const net = hours.reduce((s, v) => s + v, 0);
 
   const priceRows = (prices.error ? [] : prices.data ?? []).filter((r) => num(r.unbalance_price_eur_mwh) != null);
@@ -469,8 +495,8 @@ async function loadImbalance(): Promise<GridBalance["imbalance"]> {
     date: day,
     net_unbalance_mwh: Math.round(net),
     sign: net > 0 ? "lunga" : net < 0 ? "corta" : "equilibrata",
-    hours_long: hours.filter((v) => v > 0).length,
-    hours_short: hours.filter((v) => v < 0).length,
+    hours_long: toHours(hours.filter((v) => v > 0).length),
+    hours_short: toHours(hours.filter((v) => v < 0).length),
     macrozones: [...byZone.entries()]
       .map(([macrozone, v]) => ({
         macrozone,

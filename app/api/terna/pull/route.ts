@@ -4,12 +4,13 @@ import { withCronRoute } from "@/lib/cron-route";
 import { pullTernaDaily } from "@/lib/terna/pull";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(request: NextRequest) {
   return withCronRoute("terna/pull", request, async () => {
     try {
-      const summary = await pullTernaDaily();
+      const dataset = request.nextUrl.searchParams.get("dataset")?.trim() || undefined;
+      const summary = await pullTernaDaily({ dataset });
       console.log("terna pull", summary);
       if (Object.values(summary.datasets).some((d) => d.rows > 0)) {
         revalidateTag("terna", "max");
