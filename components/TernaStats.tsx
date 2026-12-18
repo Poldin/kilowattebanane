@@ -33,20 +33,20 @@ function eurMwh(v: number) {
   return `${nf(0).format(v)} €/MWh`;
 }
 
-function joinIt(items: string[]) {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}`;
-}
-
 function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function dateLabel(date: string) {
+  const d = formatMixDate(date);
+  return d === "ieri" || d === "oggi" ? capitalize(d) : "Il " + d;
 }
 
 function Strong({ children }: { children: ReactNode }) {
   return <span className="font-semibold tabular-nums">{children}</span>;
 }
 
-type Block = { key: string; title: string; body: React.ReactNode };
+type Block = { key: string; title: string; body: React.ReactNode; wide?: boolean };
 
 export async function TernaStats() {
   const [flow, capacity, wind, load, balance] = await Promise.all([
@@ -74,22 +74,55 @@ export async function TernaStats() {
 
   if (flow) {
     const net = flow.net_import_gwh;
-    const tops = flow.top_import_countries;
+    const rows = flow.countries
+      .filter((c) => Math.abs(c.net_import_gwh) > 0)
+      .sort((x, y) => Math.abs(y.net_import_gwh) - Math.abs(x.net_import_gwh));
+    const totalAbs = rows.reduce((s, r) => s + Math.abs(r.net_import_gwh), 0);
     blocks.push({
       key: "flow",
       title: "Scambi con l'estero",
-      body:
-        net >= 0 ? (
-          <>
-            {capitalize(formatMixDate(flow.date))} abbiamo importato <Strong>{gwh(net)}</Strong> netti
-            dall&apos;estero{tops.length ? <>, soprattutto da {joinIt(tops)}</> : null}.
-          </>
-        ) : (
-          <>
-            {capitalize(formatMixDate(flow.date))} abbiamo esportato <Strong>{gwh(-net)}</Strong> netti
-            verso l&apos;estero.
-          </>
-        ),
+      wide: true,
+      body: (
+        <>
+          <p>
+            {net >= 0 ? (
+              <>
+                {dateLabel(flow.date)} abbiamo importato <Strong>{gwh(net)}</Strong> netti dall&apos;estero.
+              </>
+            ) : (
+              <>
+                {dateLabel(flow.date)} abbiamo esportato <Strong>{gwh(-net)}</Strong> netti verso l&apos;estero.
+              </>
+            )}
+          </p>
+          {rows.length > 0 && totalAbs > 0 ? (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
+                    <th className="py-1.5 pr-3 font-medium">Paese</th>
+                    <th className="py-1.5 pr-3 font-medium">Flusso</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Energia</th>
+                    <th className="py-1.5 text-right font-medium">Quota</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c) => (
+                    <tr key={c.country} className="border-b border-neutral-100 last:border-0 dark:border-neutral-900">
+                      <td className="py-1.5 pr-3">{c.country_it}</td>
+                      <td className="py-1.5 pr-3">{c.net_import_gwh >= 0 ? "Importato" : "Esportato"}</td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{gwh(Math.abs(c.net_import_gwh))}</td>
+                      <td className="py-1.5 text-right tabular-nums">
+                        {nf(1).format((Math.abs(c.net_import_gwh) / totalAbs) * 100)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ),
     });
   }
 
@@ -141,46 +174,76 @@ export async function TernaStats() {
     blocks.push({
       key: "balance",
       title: "Equilibrio della rete",
+      wide: true,
       body: (
-        <>
+        <div className="space-y-2">
           {c ? (
-            <>
-              {capitalize(formatMixDate(c.date))} bilanciare la rete è costato{" "}
-              <Strong>{mln(c.net_cost_eur)}</Strong> netti (far salire le centrali{" "}
-              <Strong>{mln(c.up_cost_eur)}</Strong>, farle scendere <Strong>{mln(c.down_cost_eur)}</Strong>):
-              sono i costi che finiscono in bolletta come oneri di dispacciamento.{" "}
-            </>
+            <p>
+              <span className="font-medium">Costi di bilanciamento:</span>{" "}
+              {c.net_cost_eur >= 0 ? (
+                <>
+                  {dateLabel(c.date)} tenere in equilibrio la rete è costato <Strong>{mln(c.net_cost_eur)}</Strong> netti
+                </>
+              ) : (
+                <>
+                  {dateLabel(c.date)} il bilanciamento della rete ha generato un saldo positivo di{" "}
+                  <Strong>{mln(Math.abs(c.net_cost_eur))}</Strong> netti
+                </>
+              )}{" "}
+              (
+              {c.up_cost_eur >= 0 ? (
+                <>
+                  <Strong>{mln(c.up_cost_eur)}</Strong> pagati per far produrre di più le centrali
+                </>
+              ) : (
+                <>
+                  <Strong>{mln(Math.abs(c.up_cost_eur))}</Strong> incassati sulle centrali a salire
+                </>
+              )}
+              ,{" "}
+              {c.down_cost_eur >= 0 ? (
+                <>
+                  <Strong>{mln(c.down_cost_eur)}</Strong> recuperati facendole scendere
+                </>
+              ) : (
+                <>
+                  <Strong>{mln(Math.abs(c.down_cost_eur))}</Strong> pagati per farle scendere
+                </>
+              )}
+              ): è la voce che finisce in bolletta come dispacciamento.
+            </p>
           ) : null}
           {im ? (
-            <>
-              Il {formatMixDate(im.date)} (ultimo dato definitivo) gli operatori nel complesso hanno{" "}
+            <p>
+              <span className="font-medium">Sbilanciamento:</span> {dateLabel(im.date)}{" "}
               {im.sign === "lunga" ? (
                 <>
-                  prodotto più (o consumato meno) del previsto: rete <Strong>lunga</Strong>
+                  in rete c&apos;è stata più energia del previsto (rete lunga per{" "}
+                  <Strong>{nf(0).format(Math.abs(im.net_unbalance_mwh))} MWh</Strong>)
                 </>
               ) : im.sign === "corta" ? (
                 <>
-                  prelevato più del previsto: rete <Strong>corta</Strong>
+                  si è consumato più del previsto (rete corta per{" "}
+                  <Strong>{nf(0).format(Math.abs(im.net_unbalance_mwh))} MWh</Strong>)
                 </>
               ) : (
-                <>chiuso in pareggio</>
+                <>il sistema ha chiuso in pareggio</>
               )}
-              {im.sign !== "equilibrata" ? (
+              {im.avg_price_eur_mwh == null ? (
+                "."
+              ) : im.avg_price_eur_mwh >= 0 ? (
                 <>
-                  {" "}
-                  per <Strong>{nf(0).format(Math.abs(im.net_unbalance_mwh))} MWh</Strong>
+                  , regolata in media a <Strong>{eurMwh(im.avg_price_eur_mwh)}</Strong>.
                 </>
-              ) : null}
-              {im.avg_price_eur_mwh != null ? (
+              ) : (
                 <>
-                  ; lo sbilanciamento è stato regolato in media a{" "}
-                  <Strong>{eurMwh(im.avg_price_eur_mwh)}</Strong>
+                  , con un prezzo medio di sbilanciamento a credito di{" "}
+                  <Strong>{eurMwh(Math.abs(im.avg_price_eur_mwh))}</Strong>.
                 </>
-              ) : null}
-              .
-            </>
+              )}
+            </p>
           ) : null}
-        </>
+        </div>
       ),
     });
   }
@@ -196,12 +259,12 @@ export async function TernaStats() {
         {blocks.map((block) => (
           <div
             key={block.key}
-            className="rounded-md border border-neutral-200 p-4 dark:border-neutral-800"
+            className={`rounded-md border border-neutral-200 p-4 dark:border-neutral-800${block.wide ? " sm:col-span-2" : ""}`}
           >
             <p className="text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {block.title}
             </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-foreground">{block.body}</p>
+            <div className="mt-1.5 text-sm leading-relaxed text-foreground">{block.body}</div>
           </div>
         ))}
       </div>
