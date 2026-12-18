@@ -113,6 +113,11 @@ export function Footer() {
               </Link>
             </li>
             <li>
+              <Link href="/home-assistant" className={itemClass}>
+                Home Assistant
+              </Link>
+            </li>
+            <li>
               <Link href="/numeri" className={itemClass}>
                 Numeri
               </Link>
