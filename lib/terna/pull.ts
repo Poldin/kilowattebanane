@@ -14,12 +14,39 @@ import {
 
 const MIN_GAP_MS = 1_150; // limite Terna: 1 chiamata al secondo
 const UPSERT_CHUNK = 500;
+/** Oltre questo tempo non si iniziano nuove chiamate (maxDuration della route = 300 s). */
+const TIME_BUDGET_MS = 240_000;
+
+export const TERNA_DATASETS = [
+  "foreign_flow",
+  "installed_capacity",
+  "wind_forecast",
+  "total_load",
+  "msd_costs",
+  "macrozonal_imbalance",
+  "imbalance_prices",
+] as const;
+export type TernaDatasetKey = (typeof TERNA_DATASETS)[number];
+
+/** Diagnostica di una chiamata: mai token, header o credenziali. */
+export type TernaCallDiag = {
+  params: string;
+  http?: number | null;
+  error?: string;
+  result_status?: string;
+  result_message?: string;
+  keys?: string[];
+  array?: string;
+  length?: number;
+  first_row_keys?: string[];
+};
 
 export type TernaDatasetResult = {
   ok: boolean;
   rows: number;
   note?: string;
   error?: string;
+  calls?: TernaCallDiag[];
 };
 
 export type TernaPullSummary = {
@@ -28,6 +55,8 @@ export type TernaPullSummary = {
   calls: number;
   datasets: Record<string, TernaDatasetResult>;
 };
+
+class BudgetExceeded extends Error {}
 
 function chunk<T>(items: T[], size: number) {
   const out: T[][] = [];
@@ -44,7 +73,7 @@ async function upsert(table: string, rows: Record<string, unknown>[], onConflict
     const { error } = await supabase
       .from(table)
       .upsert(group.map((row) => ({ ...row, fetched_at })), { onConflict });
-    if (error) throw new Error(`${table}: ${error.message}`);
+    if (error) throw new Error(table + ": " + error.message);
     n += group.length;
   }
   return n;
@@ -54,64 +83,115 @@ function str(value: unknown) {
   return typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
 }
 
-class Caller {
-  calls = 0;
-  private last = 0;
-  constructor(private token: string) {}
-  async get(path: string, params: Record<string, string | string[]>) {
-    const wait = this.last + MIN_GAP_MS - Date.now();
-    if (this.last && wait > 0) await sleep(wait);
-    this.last = Date.now();
-    this.calls += 1;
-    return ternaGet(this.token, path, params);
-  }
-}
-
 function errMsg(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function pullForeignFlow(caller: Caller, today: string): Promise<TernaDatasetResult> {
-  let lastNote = "";
-  for (const back of [1, 2, 3]) {
-    const day = addCalendarDays(today, -back);
-    const json = await caller.get("/transmission/v2.0/physical-foreign-flow", {
-      dateFrom: toTernaDate(day),
-      dateTo: toTernaDate(day),
-    });
-    const rows = rowsOf(json, "physical_foreign_flow")
-      .map((row) => {
-        const slot = ternaTimestamp(row.date, row.date_offset);
-        const date = ternaLocalDate(row.date);
-        const country = str(row.country);
-        if (!slot || !date || !country) return null;
-        return {
-          slot_start: slot,
-          delivery_date: date,
-          country,
-          import_mw: ternaNumber(row.import),
-          export_mw: ternaNumber(row.export),
-          flow_mw: ternaNumber(row.physical_foreign_flow_MW),
-        };
-      })
-      .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date === day);
-    if (rows.length === 0) {
-      lastNote = `nessun dato per ${day}`;
-      continue;
+function statusOf(error: unknown) {
+  return (error as { status?: number | null } | null)?.status ?? null;
+}
+
+function describe(json: Record<string, unknown>, arrayKey: string): Omit<TernaCallDiag, "params"> {
+  const result = (json.result ?? null) as Record<string, unknown> | null;
+  const arrays = Object.entries(json).filter(([, v]) => Array.isArray(v));
+  const arr = (arrays.find(([k]) => k === arrayKey) ?? arrays[0]) as [string, unknown[]] | undefined;
+  const first = arr?.[1].find((r) => r && typeof r === "object") as Record<string, unknown> | undefined;
+  return {
+    result_status: result ? str(result.status) || undefined : undefined,
+    result_message: result ? (str(result.message ?? result.messagge) || "").slice(0, 200) || undefined : undefined,
+    keys: Object.keys(json),
+    array: arr?.[0],
+    length: arr?.[1].length,
+    first_row_keys: first ? Object.keys(first) : undefined,
+  };
+}
+
+class Caller {
+  calls = 0;
+  private last = 0;
+  diag: TernaCallDiag[] = [];
+  constructor(
+    private token: string,
+    private deadline: number,
+  ) {}
+  /** Una chiamata con pausa minima tra richieste e diagnostica sicura. */
+  async get(path: string, params: Record<string, string | string[]>, arrayKey: string) {
+    const wait = this.last + MIN_GAP_MS - Date.now();
+    if (Date.now() + Math.max(wait, 0) > this.deadline) throw new BudgetExceeded("tempo esaurito, chiamata saltata");
+    if (this.last && wait > 0) await sleep(wait);
+    this.last = Date.now();
+    this.calls += 1;
+    const entry: TernaCallDiag = { params: new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() };
+    this.diag.push(entry);
+    try {
+      const json = await ternaGet(this.token, path, params);
+      Object.assign(entry, { http: 200 }, describe(json, arrayKey));
+      return json;
+    } catch (error) {
+      entry.http = statusOf(error);
+      entry.error = errMsg(error);
+      throw error;
     }
-    const n = await upsert("terna_foreign_flow", rows, "slot_start,country");
-    return { ok: true, rows: n, note: day };
   }
-  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
+  take() {
+    const d = this.diag;
+    this.diag = [];
+    return d;
+  }
+}
+
+/** Chiamata che non ferma il dataset sugli errori (tranne 401 e tempo esaurito). */
+async function tryGet(caller: Caller, path: string, params: Record<string, string>, arrayKey: string) {
+  try {
+    return await caller.get(path, params, arrayKey);
+  } catch (error) {
+    if (error instanceof BudgetExceeded || statusOf(error) === 401) throw error;
+    return null;
+  }
+}
+
+function latestOnly<T extends { delivery_date: string }>(rows: T[]) {
+  const latest = rows.reduce((m, r) => (r.delivery_date > m ? r.delivery_date : m), "");
+  return { latest, rows: rows.filter((r) => r.delivery_date === latest) };
+}
+
+function range(today: string, from: number, to: number) {
+  return { dateFrom: toTernaDate(addCalendarDays(today, -from)), dateTo: toTernaDate(addCalendarDays(today, -to)) };
+}
+
+async function pullForeignFlow(caller: Caller, today: string): Promise<TernaDatasetResult> {
+  const json = await tryGet(caller, "/transmission/v2.0/physical-foreign-flow", range(today, 3, 1), "physical_foreign_flow");
+  if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
+  const parsed = rowsOf(json, "physical_foreign_flow")
+    .map((row) => {
+      const slot = ternaTimestamp(row.date, row.date_offset);
+      const date = ternaLocalDate(row.date);
+      const country = str(row.country);
+      if (!slot || !date || !country) return null;
+      return {
+        slot_start: slot,
+        delivery_date: date,
+        country,
+        import_mw: ternaNumber(row.import),
+        export_mw: ternaNumber(row.export),
+        flow_mw: ternaNumber(row.physical_foreign_flow_MW),
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date < today);
+  const { latest, rows } = latestOnly(parsed);
+  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
+  const n = await upsert("terna_foreign_flow", rows, "slot_start,country");
+  return { ok: true, rows: n, note: latest };
 }
 
 async function pullInstalledCapacity(caller: Caller, today: string): Promise<TernaDatasetResult> {
   const currentYear = Number(today.slice(0, 4));
   let total = 0;
   const years: number[] = [];
-  // L'anno in corso e i precedenti: cerchiamo l'ultimo anno pubblicato e quello prima (per la crescita).
+  // L'anno in corso spesso non è ancora pubblicato (Terna risponde con errore): si prova e si va indietro.
   for (const year of [currentYear, currentYear - 1, currentYear - 2, currentYear - 3]) {
-    const json = await caller.get("/generation/v2.0/installed-capacity", { year: String(year) });
+    const json = await tryGet(caller, "/generation/v2.0/installed-capacity", { year: String(year) }, "installed_capacity");
+    if (!json) continue;
     const rows = rowsOf(json, "installed_capacity")
       .map((row) => {
         const y = Number(str(row.year) || year);
@@ -128,128 +208,101 @@ async function pullInstalledCapacity(caller: Caller, today: string): Promise<Ter
     if (years.length >= 2) break;
   }
   return years.length
-    ? { ok: true, rows: total, note: `anni ${years.join(", ")}` }
+    ? { ok: true, rows: total, note: "anni " + years.join(", ") }
     : { ok: false, rows: 0, note: "nessun dato" };
+}
+
+/** Valore MW del vento: nomi documentati, poi qualunque campo *_MW / wind / forecast (senza distinzione maiuscole). */
+function windValue(row: Record<string, unknown>): number | null {
+  for (const k of ["wind_MW", "wind_forecast_MW", "load_MW", "forecast_MW"]) {
+    const v = ternaNumber(row[k]);
+    if (v != null) return v;
+  }
+  const keys = Object.keys(row);
+  const pick =
+    keys.find((k) => /wind|load|forecast/i.test(k) && /mw/i.test(k)) ??
+    keys.find((k) => /_mw$|^mw$/i.test(k)) ??
+    keys.find((k) => /^(wind|value|forecast|load)$/i.test(k));
+  return pick ? ternaNumber(row[pick]) : null;
+}
+
+function field(row: Record<string, unknown>, ...names: string[]) {
+  for (const n of names) if (row[n] != null) return row[n];
+  const lower = Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v]));
+  for (const n of names) if (lower[n.toLowerCase()] != null) return lower[n.toLowerCase()];
+  return undefined;
 }
 
 async function pullWindForecast(caller: Caller, today: string): Promise<TernaDatasetResult> {
   const tomorrow = addCalendarDays(today, 1);
-  const json = await caller.get("/generation/v2.0/wind-production-forecast", {
-    dateFrom: toTernaDate(today),
-    dateTo: toTernaDate(tomorrow),
-  });
-  // La risposta usa la struttura "forecast_load" con "load_MW" (nomi copiati da un altro endpoint).
-  const raw = [...rowsOf(json, "forecast_load"), ...rowsOf(json, "wind_production_forecast")];
+  const json = await caller.get(
+    "/generation/v2.0/wind-production-forecast",
+    { dateFrom: toTernaDate(today), dateTo: toTernaDate(tomorrow) },
+    "forecast_load",
+  );
+  // La documentazione usa la struttura "forecast_load" con "load_MW" (nomi copiati da un altro endpoint).
+  const arrayKey = Object.keys(json).find((k) => Array.isArray(json[k]));
+  const raw = [
+    ...rowsOf(json, "forecast_load"),
+    ...rowsOf(json, "wind_production_forecast"),
+    ...(arrayKey && arrayKey !== "forecast_load" && arrayKey !== "wind_production_forecast" ? rowsOf(json, arrayKey) : []),
+  ];
+  let missingValue = 0;
   const rows = raw
     .map((row) => {
-      const ref = ternaTimestamp(row.reference_date, undefined);
-      const date = ternaLocalDate(row.reference_date);
+      const refRaw = field(row, "reference_date", "date");
+      const ref = ternaTimestamp(refRaw, field(row, "date_offset", "offset"));
+      const date = ternaLocalDate(refRaw);
       if (!ref || !date) return null;
-      const pub = ternaLocalDate(row.publication_date);
+      const wind = windValue(row);
+      if (wind == null) missingValue += 1;
       return {
         reference_at: ref,
         delivery_date: date,
-        session_type: str(row.session_type) || "-",
-        zone: str(row.zone) || "Italia",
-        publication_date: pub,
-        prevision_at: ternaTimestamp(row.prevision_date, undefined),
-        wind_mw: ternaNumber(row.wind_MW ?? row.wind_forecast_MW ?? row.load_MW ?? row.forecast_MW),
+        session_type: str(field(row, "session_type", "sessionType")) || "-",
+        zone: str(field(row, "zone", "bidding_zone")) || "Italia",
+        publication_date: ternaLocalDate(field(row, "publication_date")),
+        prevision_at: ternaTimestamp(field(row, "prevision_date", "forecast_date"), undefined),
+        wind_mw: wind,
       };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null);
+  if (missingValue > 0 && raw[0]) {
+    // Solo nomi dei campi e valori di esempio della prima riga: nessun dato sensibile.
+    const sample = Object.fromEntries(Object.entries(raw[0]).map(([k, v]) => [k, String(v).slice(0, 40)]));
+    console.log("[terna] wind_forecast valore MW mancante", { missing: missingValue, total: raw.length, sample });
+  }
   if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato" };
   const n = await upsert("terna_wind_forecast", rows, "reference_at,session_type,zone");
-  return { ok: true, rows: n };
+  return { ok: true, rows: n, note: missingValue ? "valore MW mancante su " + missingValue + " righe" : undefined };
 }
 
 async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatasetResult> {
-  let lastNote = "";
-  for (const back of [1, 2, 3]) {
-    const day = addCalendarDays(today, -back);
-    const json = await caller.get("/load/v2.0/total-load", {
-      dateFrom: toTernaDate(day),
-      dateTo: toTernaDate(day),
-    });
-    const rows = rowsOf(json, "total_load")
-      .map((row) => {
-        const slot = ternaTimestamp(row.date, row.date_offset);
-        const date = ternaLocalDate(row.date);
-        if (!slot || !date) return null;
-        return {
-          slot_start: slot,
-          delivery_date: date,
-          bidding_zone: str(row.bidding_zone) || "Italia",
-          load_mw: ternaNumber(row.total_load_MW),
-          forecast_load_mw: ternaNumber(row.forecast_total_load_MW),
-        };
-      })
-      .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date === day);
-    if (rows.length === 0) {
-      lastNote = `nessun dato per ${day}`;
-      continue;
-    }
-    const n = await upsert("terna_total_load", rows, "slot_start,bidding_zone");
-    return { ok: true, rows: n, note: day };
-  }
-  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
-}
-
-export async function pullTernaDaily(): Promise<TernaPullSummary> {
-  const today = romeToday();
-  const datasets: Record<string, TernaDatasetResult> = {};
-  if (!ternaConfigured()) {
-    return { configured: false, today, calls: 0, datasets };
-  }
-
-  let token: string;
-  try {
-    token = await getTernaToken();
-  } catch (error) {
-    const message = errMsg(error);
-    for (const key of [
-      "foreign_flow",
-      "installed_capacity",
-      "wind_forecast",
-      "total_load",
-      "msd_costs",
-      "macrozonal_imbalance",
-      "imbalance_prices",
-    ]) {
-      datasets[key] = { ok: false, rows: 0, error: message };
-    }
-    return { configured: true, today, calls: 1, datasets };
-  }
-
-  const caller = new Caller(token);
-  const steps: [string, () => Promise<TernaDatasetResult>][] = [
-    ["foreign_flow", () => pullForeignFlow(caller, today)],
-    ["installed_capacity", () => pullInstalledCapacity(caller, today)],
-    ["wind_forecast", () => pullWindForecast(caller, today)],
-    ["total_load", () => pullTotalLoad(caller, today)],
-    ["msd_costs", () => pullMsdCosts(caller, today)],
-    [
-      "macrozonal_imbalance",
-      () =>
-        pullDaily(caller, today, "/fees/v1.0/daily-macrozonal-imbalance", imbalanceRows, "terna_macrozonal_imbalance", "reference_at,macrozone,data_type"),
-    ],
-    [
-      "imbalance_prices",
-      () => pullDaily(caller, today, "/fees/v1.0/daily-prices", priceRows, "terna_imbalance_prices", "reference_at,macrozone,data_type"),
-    ],
-  ];
-  for (const [key, step] of steps) {
-    try {
-      datasets[key] = await step();
-    } catch (error) {
-      datasets[key] = { ok: false, rows: 0, error: errMsg(error) };
-    }
-  }
-  return { configured: true, today, calls: caller.calls + 1, datasets };
+  const json = await tryGet(caller, "/load/v2.0/total-load", range(today, 3, 1), "total_load");
+  if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
+  const parsed = rowsOf(json, "total_load")
+    .map((row) => {
+      const slot = ternaTimestamp(row.date, row.date_offset);
+      const date = ternaLocalDate(row.date);
+      if (!slot || !date) return null;
+      return {
+        slot_start: slot,
+        delivery_date: date,
+        bidding_zone: str(row.bidding_zone) || "Italia",
+        load_mw: ternaNumber(row.total_load_MW),
+        forecast_load_mw: ternaNumber(row.forecast_total_load_MW),
+      };
+    })
+    .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date < today);
+  const { latest, rows } = latestOnly(parsed);
+  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
+  const n = await upsert("terna_total_load", rows, "slot_start,bidding_zone");
+  return { ok: true, rows: n, note: latest };
 }
 
 const MSD_SESSIONS = ["MSD1", "MSD2", "MSD3", "MSD4", "MSD5", "MSD6", "MB"];
 
-function costRows(json: Record<string, unknown>, day: string) {
+function costRows(json: Record<string, unknown>) {
   return rowsOf(json, "costs")
     .map((row) => {
       const date = ternaLocalDate(row.reference_date);
@@ -262,71 +315,93 @@ function costRows(json: Record<string, unknown>, day: string) {
         cost_euro: ternaNumber(row.cost_euro),
       };
     })
-    .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date === day);
+    .filter((row): row is NonNullable<typeof row> => row !== null);
 }
 
 async function pullMsdCosts(caller: Caller, today: string): Promise<TernaDatasetResult> {
-  let lastNote = "";
-  for (const back of [1, 2, 3]) {
-    const day = addCalendarDays(today, -back);
-    const range = { dateFrom: toTernaDate(day), dateTo: toTernaDate(day) };
-    let rows: ReturnType<typeof costRows> = [];
-    // sessionType è obbligatorio (1..1): proviamo prima una sessione sola; se non basta, le altre.
-    try {
-      rows = costRows(await caller.get("/market/v1.0/output/costs", { ...range, sessionType: "MSD1" }), day);
-    } catch (error) {
-      lastNote = errMsg(error);
-      if ((error as { status?: number | null }).status === 401) throw error;
-    }
-    if (rows.length === 0) {
-      lastNote = `nessun dato per ${day}`;
-      continue;
-    }
-    for (const session of MSD_SESSIONS.slice(1)) {
-      try {
-        rows.push(...costRows(await caller.get("/market/v1.0/output/costs", { ...range, sessionType: session }), day));
-      } catch (error) {
-        if ((error as { status?: number | null }).status === 401) throw error;
-        // sessione inesistente o senza dati: si ignora
-      }
-    }
-    const unique = new Map(rows.map((r) => [`${r.delivery_date}|${r.zone}|${r.session_type}|${r.direction}`, r]));
-    const n = await upsert("terna_msd_costs", [...unique.values()], "delivery_date,zone,session_type,direction");
-    return { ok: true, rows: n, note: `${day}; sessioni ${[...new Set(rows.map((r) => r.session_type))].join(",")}` };
+  // sessionType è obbligatorio (1..1): una chiamata per sessione su un intervallo di 3 giorni, si tiene l'ultimo giorno.
+  const all: ReturnType<typeof costRows> = [];
+  for (const session of MSD_SESSIONS) {
+    const json = await tryGet(caller, "/market/v1.0/output/costs", { ...range(today, 3, 1), sessionType: session }, "costs");
+    if (json) all.push(...costRows(json).filter((r) => r.delivery_date < today));
+    // Se MSD1 non ha nulla, le altre sessioni non avranno dati: inutile continuare.
+    if (session === "MSD1" && all.length === 0) break;
   }
-  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
+  const { latest, rows } = latestOnly(all);
+  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
+  const unique = new Map(rows.map((r) => [r.delivery_date + "|" + r.zone + "|" + r.session_type + "|" + r.direction, r]));
+  const n = await upsert("terna_msd_costs", [...unique.values()], "delivery_date,zone,session_type,direction");
+  return { ok: true, rows: n, note: latest + "; sessioni " + [...new Set(rows.map((r) => r.session_type))].join(",") };
 }
 
-/** I dati definitivi di sbilanciamento escono con qualche giorno di ritardo: cerchiamo indietro fino a 10 giorni. */
+/** I dati definitivi di sbilanciamento escono con qualche giorno di ritardo: una sola chiamata sugli ultimi 10 giorni. */
 async function pullDaily<T extends { delivery_date: string }>(
   caller: Caller,
   today: string,
   path: string,
+  arrayKey: string,
   parse: (json: Record<string, unknown>) => T[],
   table: string,
   onConflict: string,
 ): Promise<TernaDatasetResult> {
-  let lastNote = "";
-  for (let back = 1; back <= 10; back++) {
-    const day = addCalendarDays(today, -back);
-    let rows: T[] = [];
-    try {
-      rows = parse(
-        await caller.get(path, { dateFrom: toTernaDate(day), dateTo: toTernaDate(day), dataType: "Orario" }),
-      ).filter((r) => r.delivery_date === day);
-    } catch (error) {
-      lastNote = errMsg(error);
-      if ((error as { status?: number | null }).status === 401) throw error;
-      continue;
-    }
-    if (rows.length === 0) {
-      lastNote = `nessun dato per ${day}`;
-      continue;
-    }
-    const n = await upsert(table, rows as unknown as Record<string, unknown>[], onConflict);
-    return { ok: true, rows: n, note: day };
+  const json = await tryGet(caller, path, { ...range(today, 10, 1), dataType: "Orario" }, arrayKey);
+  if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
+  const { latest, rows } = latestOnly(parse(json).filter((r) => r.delivery_date < today));
+  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 10 giorni" };
+  const n = await upsert(table, rows as unknown as Record<string, unknown>[], onConflict);
+  return { ok: true, rows: n, note: latest };
+}
+
+export async function pullTernaDaily(options: { dataset?: string } = {}): Promise<TernaPullSummary> {
+  const today = romeToday();
+  const started = Date.now();
+  const datasets: Record<string, TernaDatasetResult> = {};
+  if (!ternaConfigured()) {
+    return { configured: false, today, calls: 0, datasets };
   }
-  return { ok: false, rows: 0, note: lastNote || "nessun dato" };
+  const selected = options.dataset
+    ? TERNA_DATASETS.filter((k) => k === options.dataset)
+    : [...TERNA_DATASETS];
+  if (options.dataset && selected.length === 0) {
+    datasets[options.dataset] = { ok: false, rows: 0, error: "dataset sconosciuto: " + TERNA_DATASETS.join(", ") };
+    return { configured: true, today, calls: 0, datasets };
+  }
+
+  let token: string;
+  try {
+    token = await getTernaToken();
+  } catch (error) {
+    const message = errMsg(error);
+    for (const key of selected) datasets[key] = { ok: false, rows: 0, error: message };
+    console.log("[terna] token", { error: message });
+    return { configured: true, today, calls: 1, datasets };
+  }
+
+  const caller = new Caller(token, started + TIME_BUDGET_MS);
+  const steps: Record<TernaDatasetKey, () => Promise<TernaDatasetResult>> = {
+    foreign_flow: () => pullForeignFlow(caller, today),
+    installed_capacity: () => pullInstalledCapacity(caller, today),
+    wind_forecast: () => pullWindForecast(caller, today),
+    total_load: () => pullTotalLoad(caller, today),
+    msd_costs: () => pullMsdCosts(caller, today),
+    macrozonal_imbalance: () =>
+      pullDaily(caller, today, "/fees/v1.0/daily-macrozonal-imbalance", "daily_macrozonal_imbalance", imbalanceRows, "terna_macrozonal_imbalance", "reference_at,macrozone,data_type"),
+    imbalance_prices: () =>
+      pullDaily(caller, today, "/fees/v1.0/daily-prices", "daily_prices", priceRows, "terna_imbalance_prices", "reference_at,macrozone,data_type"),
+  };
+  for (const key of selected) {
+    let result: TernaDatasetResult;
+    try {
+      result = await steps[key]();
+    } catch (error) {
+      result = { ok: false, rows: 0, error: errMsg(error) };
+    }
+    result.calls = caller.take();
+    datasets[key] = result;
+    // Log a ogni dataset: se la funzione va in timeout restano comunque gli esiti già raccolti.
+    console.log("[terna]", key, JSON.stringify(result));
+  }
+  return { configured: true, today, calls: caller.calls + 1, datasets };
 }
 
 function imbalanceRows(json: Record<string, unknown>) {
