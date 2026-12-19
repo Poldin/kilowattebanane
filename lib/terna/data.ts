@@ -117,6 +117,103 @@ async function loadForeignFlow(): Promise<ForeignFlowDay | null> {
   };
 }
 
+
+export type ForeignFlowAnnual = {
+  from_date: string;
+  to_date: string;
+  days: number;
+  import_gwh: number;
+  export_gwh: number;
+  net_import_gwh: number;
+  countries: {
+    country: string;
+    country_it: string;
+    import_gwh: number;
+    export_gwh: number;
+    net_import_gwh: number;
+  }[];
+  fetched_at: string | null;
+};
+
+async function loadForeignFlowAnnual(): Promise<ForeignFlowAnnual | null> {
+  const toDate = await latestDay("terna_foreign_flow_daily", addCalendarDays(romeToday(), -1));
+  if (!toDate) return null;
+  const fromDate = addCalendarDays(toDate, -364);
+  const client = createAdminClient();
+  const PAGE = 1000;
+  const rows: {
+    delivery_date: string;
+    country: string;
+    import_mwh: number | string;
+    export_mwh: number | string;
+    net_mwh: number | string;
+    fetched_at: string | null;
+  }[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await client
+      .from("terna_foreign_flow_daily")
+      .select("delivery_date, country, import_mwh, export_mwh, net_mwh, fetched_at")
+      .gte("delivery_date", fromDate)
+      .lte("delivery_date", toDate)
+      .order("delivery_date", { ascending: true })
+      .order("country", { ascending: true })
+      .range(offset, offset + PAGE - 1);
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  if (!rows.length) return null;
+
+  const days = new Set<string>();
+  const byCountry = new Map<string, { imp: number; exp: number; net: number }>();
+  let minDate = toDate;
+  let maxDate = fromDate;
+  let fetched: string | null = null;
+
+  for (const row of rows) {
+    const d = String(row.delivery_date);
+    days.add(d);
+    if (d < minDate) minDate = d;
+    if (d > maxDate) maxDate = d;
+    const country = String(row.country);
+    const imp = num(row.import_mwh) ?? 0;
+    const exp = num(row.export_mwh) ?? 0;
+    const net = num(row.net_mwh) ?? imp - exp;
+    const acc = byCountry.get(country) ?? { imp: 0, exp: 0, net: 0 };
+    acc.imp += imp;
+    acc.exp += exp;
+    acc.net += net;
+    byCountry.set(country, acc);
+    if (row.fetched_at && (!fetched || String(row.fetched_at) > fetched)) fetched = String(row.fetched_at);
+  }
+
+  const countries = [...byCountry.entries()]
+    .map(([country, v]) => ({
+      country,
+      country_it: countryIt(country),
+      import_gwh: round1(v.imp / 1000),
+      export_gwh: round1(v.exp / 1000),
+      net_import_gwh: round1(v.net / 1000),
+    }))
+    .sort((a, b) => Math.abs(b.net_import_gwh) - Math.abs(a.net_import_gwh));
+
+  const totalImp = [...byCountry.values()].reduce((s, v) => s + v.imp, 0) / 1000;
+  const totalExp = [...byCountry.values()].reduce((s, v) => s + v.exp, 0) / 1000;
+  const totalNet = [...byCountry.values()].reduce((s, v) => s + v.net, 0) / 1000;
+
+  return {
+    from_date: minDate,
+    to_date: maxDate,
+    days: days.size,
+    import_gwh: round1(totalImp),
+    export_gwh: round1(totalExp),
+    net_import_gwh: round1(totalNet),
+    countries,
+    fetched_at: fetched,
+  };
+}
+
 export const CAPACITY_IT: Record<string, string> = {
   Thermal: "Termoelettrico",
   Wind: "Eolico",
@@ -347,6 +444,8 @@ async function safe<T>(fn: () => Promise<T>): Promise<T | null> {
 }
 
 export const getForeignFlow = () => unstable_cache(() => safe(loadForeignFlow), ["terna-foreign-flow"], CACHE)();
+export const getForeignFlowAnnual = () =>
+  unstable_cache(() => safe(loadForeignFlowAnnual), ["terna-foreign-flow-annual"], CACHE)();
 export const getInstalledCapacity = () =>
   unstable_cache(() => safe(loadInstalledCapacity), ["terna-installed-capacity"], CACHE)();
 export const getWindForecast = () => unstable_cache(() => safe(loadWindForecast), ["terna-wind-forecast"], CACHE)();

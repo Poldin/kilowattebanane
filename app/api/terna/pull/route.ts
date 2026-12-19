@@ -10,7 +10,8 @@ async function handle(request: NextRequest) {
   return withCronRoute("terna/pull", request, async () => {
     try {
       const dataset = request.nextUrl.searchParams.get("dataset")?.trim() || undefined;
-      const summary = await pullTernaDaily({ dataset });
+      const retry = request.nextUrl.searchParams.get("retry") === "1";
+      const summary = await pullTernaDaily({ dataset, retry });
       console.log("terna pull", summary);
       if (Object.values(summary.datasets).some((d) => d.rows > 0)) {
         revalidateTag("terna", "max");

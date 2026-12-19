@@ -159,6 +159,73 @@ function range(today: string, from: number, to: number) {
   return { dateFrom: toTernaDate(addCalendarDays(today, -from)), dateTo: toTernaDate(addCalendarDays(today, -to)) };
 }
 
+
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+function slotHours(slots: string[]) {
+  const times = [...new Set(slots)].map((s) => Date.parse(s)).sort((a, b) => a - b);
+  const gaps: number[] = [];
+  for (let i = 1; i < times.length; i++) gaps.push((times[i] - times[i - 1]) / 3_600_000);
+  gaps.sort((a, b) => a - b);
+  const median = gaps[Math.floor(gaps.length / 2)];
+  return median && median > 0 && median <= 1 ? median : 1;
+}
+
+type ForeignFlowRow = {
+  slot_start: string;
+  delivery_date: string;
+  country: string;
+  import_mw: number | null;
+  export_mw: number | null;
+  flow_mw: number | null;
+};
+
+function aggregateForeignFlowDaily(rows: ForeignFlowRow[]) {
+  const byDay = new Map<string, ForeignFlowRow[]>();
+  for (const r of rows) {
+    const list = byDay.get(r.delivery_date);
+    if (list) list.push(r);
+    else byDay.set(r.delivery_date, [r]);
+  }
+  const daily: {
+    delivery_date: string;
+    country: string;
+    import_mwh: number;
+    export_mwh: number;
+    net_mwh: number;
+    slots: number;
+  }[] = [];
+  for (const [date, dayRows] of byDay.entries()) {
+    const h = slotHours(dayRows.map((r) => r.slot_start));
+    const byCountry = new Map<string, { imp: number; exp: number; slots: number }>();
+    for (const r of dayRows) {
+      let imp = r.import_mw;
+      let exp = r.export_mw;
+      if (imp == null && exp == null) {
+        const flow = r.flow_mw ?? 0;
+        imp = Math.max(flow, 0);
+        exp = Math.max(-flow, 0);
+      }
+      const acc = byCountry.get(r.country) ?? { imp: 0, exp: 0, slots: 0 };
+      acc.imp += (imp ?? 0) * h;
+      acc.exp += (exp ?? 0) * h;
+      acc.slots += 1;
+      byCountry.set(r.country, acc);
+    }
+    for (const [country, acc] of byCountry.entries()) {
+      daily.push({
+        delivery_date: date,
+        country,
+        import_mwh: round3(acc.imp),
+        export_mwh: round3(acc.exp),
+        net_mwh: round3(acc.imp - acc.exp),
+        slots: acc.slots,
+      });
+    }
+  }
+  return daily;
+}
+
 async function pullForeignFlow(caller: Caller, today: string): Promise<TernaDatasetResult> {
   const json = await tryGet(caller, "/transmission/v2.0/physical-foreign-flow", range(today, 3, 1), "physical_foreign_flow");
   if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
@@ -181,6 +248,10 @@ async function pullForeignFlow(caller: Caller, today: string): Promise<TernaData
   const { latest, rows } = latestOnly(parsed);
   if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
   const n = await upsert("terna_foreign_flow", rows, "slot_start,country");
+  const dailyRows = aggregateForeignFlowDaily(rows);
+  if (dailyRows.length > 0) {
+    await upsert("terna_foreign_flow_daily", dailyRows, "delivery_date,country");
+  }
   return { ok: true, rows: n, note: latest };
 }
 
@@ -366,7 +437,50 @@ async function pullDaily<T extends { delivery_date: string }>(
   return { ok: true, rows: n, note: latest };
 }
 
-export async function pullTernaDaily(options: { dataset?: string } = {}): Promise<TernaPullSummary> {
+async function hasRowSince(table: string, minDate: string): Promise<boolean> {
+  const { data, error } = await createSecretClient()
+    .from(table)
+    .select("delivery_date")
+    .gte("delivery_date", minDate)
+    .limit(1);
+  return !error && Boolean(data && data.length > 0);
+}
+
+async function isDatasetFresh(key: TernaDatasetKey, today: string): Promise<boolean> {
+  const yesterday = addCalendarDays(today, -1);
+  try {
+    switch (key) {
+      case "foreign_flow": {
+        const [rawOk, dailyOk] = await Promise.all([
+          hasRowSince("terna_foreign_flow", yesterday),
+          hasRowSince("terna_foreign_flow_daily", yesterday),
+        ]);
+        return rawOk && dailyOk;
+      }
+      case "wind_forecast":
+        return hasRowSince("terna_wind_forecast", today);
+      case "total_load":
+        return hasRowSince("terna_total_load", yesterday);
+      case "msd_costs":
+        return hasRowSince("terna_msd_costs", yesterday);
+      case "macrozonal_imbalance":
+        return hasRowSince("terna_macrozonal_imbalance", yesterday);
+      case "imbalance_prices":
+        return hasRowSince("terna_imbalance_prices", yesterday);
+      case "installed_capacity": {
+        const { data, error } = await createSecretClient()
+          .from("terna_installed_capacity")
+          .select("year")
+          .limit(1);
+        return !error && Boolean(data && data.length > 0);
+      }
+    }
+  } catch {
+    return false;
+  }
+}
+
+export async function pullTernaDaily(options: { dataset?: string; retry?: boolean } = {}): Promise<TernaPullSummary> {
   const today = romeToday();
   const started = Date.now();
   const datasets: Record<string, TernaDatasetResult> = {};
@@ -381,12 +495,29 @@ export async function pullTernaDaily(options: { dataset?: string } = {}): Promis
     return { configured: true, today, calls: 0, datasets };
   }
 
+  let toRun = selected;
+  if (options.retry) {
+    const checks = await Promise.all(selected.map(async (key) => ({ key, fresh: await isDatasetFresh(key, today) })));
+    toRun = [];
+    for (const { key, fresh } of checks) {
+      if (fresh) {
+        datasets[key] = { ok: true, rows: 0, note: "già aggiornato" };
+        console.log("[terna]", key, JSON.stringify(datasets[key]));
+      } else {
+        toRun.push(key);
+      }
+    }
+    if (toRun.length === 0) {
+      return { configured: true, today, calls: 0, datasets };
+    }
+  }
+
   let token: string;
   try {
     token = await getTernaToken();
   } catch (error) {
     const message = errMsg(error);
-    for (const key of selected) datasets[key] = { ok: false, rows: 0, error: message };
+    for (const key of toRun) datasets[key] = { ok: false, rows: 0, error: message };
     console.log("[terna] token", { error: message });
     return { configured: true, today, calls: 1, datasets };
   }
@@ -403,7 +534,7 @@ export async function pullTernaDaily(options: { dataset?: string } = {}): Promis
     imbalance_prices: () =>
       pullDaily(caller, today, "/fees/v1.0/daily-prices", "daily_prices", priceRows, "terna_imbalance_prices", "reference_at,macrozone,data_type"),
   };
-  for (const key of selected) {
+  for (const key of toRun) {
     let result: TernaDatasetResult;
     try {
       result = await steps[key]();
