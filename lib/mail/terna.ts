@@ -31,6 +31,8 @@ export type MailTernaBlock = {
     netEnergy: string;
     importEnergy: string;
     exportEnergy: string;
+    importShare: string | null;
+    exportShare: string | null;
     rows: MailTernaFlowRow[];
   } | null;
   wind: {
@@ -73,6 +75,11 @@ function formatEnergy(gwhValue: number) {
     return `${nf(1).format(abs / 1000)} TWh`;
   }
   return gwh(abs);
+}
+
+function formatGrossShare(part: number, total: number) {
+  if (!(total > 0)) return null;
+  return `${nf(1).format((part / total) * 100)}%`;
 }
 
 function gw(value: number) {
@@ -123,12 +130,15 @@ export function buildMailTernaBlock(
       .filter((c) => Math.abs(c.net_import_gwh) > 0)
       .sort((a, b) => Math.abs(b.net_import_gwh) - Math.abs(a.net_import_gwh));
     const totalAbs = active.reduce((sum, row) => sum + Math.abs(row.net_import_gwh), 0);
+    const grossTotal = flow.import_gwh + flow.export_gwh;
     flowBlock = {
       dateLabel: dateLabel(flow.date),
       direction: net >= 0 ? "importato" : "esportato",
       netEnergy: gwh(net),
       importEnergy: formatEnergy(flow.import_gwh),
       exportEnergy: formatEnergy(flow.export_gwh),
+      importShare: formatGrossShare(flow.import_gwh, grossTotal),
+      exportShare: formatGrossShare(flow.export_gwh, grossTotal),
       rows:
         totalAbs > 0
           ? active.map((row) => ({

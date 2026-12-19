@@ -344,8 +344,15 @@ export function PriceDigestBody({
                 {model.terna.flow.direction === "importato"
                   ? "dall'estero"
                   : "verso l'estero"}{" "}
-                ({model.terna.flow.importEnergy} importati, {model.terna.flow.exportEnergy}{" "}
-                esportati).
+                (
+                <span style={{ color: "#dc2626", fontWeight: 600 }}>↓</span>{" "}
+                {model.terna.flow.importEnergy} importati
+                {model.terna.flow.importShare ? ` · ${model.terna.flow.importShare}` : ""}
+                ,{" "}
+                <span style={{ color: "#059669", fontWeight: 600 }}>↑</span>{" "}
+                {model.terna.flow.exportEnergy} esportati
+                {model.terna.flow.exportShare ? ` · ${model.terna.flow.exportShare}` : ""}
+                ).
               </Text>
               {model.terna.flow.rows.length > 0 ? (
                 <table style={styles.ternaTable} cellPadding={0} cellSpacing={0}>
