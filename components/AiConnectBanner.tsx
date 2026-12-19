@@ -10,9 +10,17 @@ import {
 } from "react";
 import { ArrowRight, Check, Copy } from "lucide-react";
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
+import type { HomeAnswerSlide } from "@/lib/answers/home-slides";
 import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 
 const STACK = 3;
+const CAROUSEL_INTERVAL_MS = 7000;
+const CAROUSEL_SLIDE_HEIGHT_PX = 120;
+
+/** Official Model Context Protocol mark (Simple Icons, from the MCP logo). */
+const MCP_LOGO_PATH =
+  "M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245";
+const HOME_HEADING = "MCP di Kilowatt e Banane";
 
 function shuffle<T>(items: readonly T[]) {
   const copy = [...items];
@@ -66,6 +74,14 @@ function Mark({ mark, decorative = false }: { mark: AiMark; decorative?: boolean
   );
 }
 
+function McpIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path fill="currentColor" d={MCP_LOGO_PATH} />
+    </svg>
+  );
+}
+
 async function copyText(text: string) {
   try {
     if (navigator.clipboard?.writeText) {
@@ -91,16 +107,132 @@ async function copyText(text: string) {
   }
 }
 
+function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }) {
+  const count = slides.length;
+  const loop = count > 0 ? [...slides, slides[0]] : [];
+  const [index, setIndex] = useState(0);
+  const [animate, setAnimate] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const visibleIndex = count === 0 ? 0 : index % count;
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduced(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (paused || reduced || count < 2) return;
+    const timer = window.setInterval(() => {
+      setAnimate(true);
+      setIndex((current) => current + 1);
+    }, CAROUSEL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [paused, reduced, count]);
+
+  useEffect(() => {
+    if (index !== count) return;
+    const jump = window.setTimeout(() => {
+      setAnimate(false);
+      setIndex(0);
+    }, reduced ? 0 : 520);
+    return () => window.clearTimeout(jump);
+  }, [index, count, reduced]);
+
+  useEffect(() => {
+    if (animate || index !== 0) return;
+    const frame = window.requestAnimationFrame(() => setAnimate(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [animate, index]);
+
+  if (count === 0) return null;
+
+  return (
+    <div
+      aria-roledescription="carosello"
+      aria-label="Domande frequenti"
+      className="flex w-full flex-col gap-1.5 text-left"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPaused(false);
+        }
+      }}
+    >
+      <div
+        className="relative w-full overflow-hidden"
+        style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
+      >
+        <div
+          className={`flex ${animate && !reduced ? "transition-transform duration-500 ease-in-out" : ""}`}
+          style={{
+            height: CAROUSEL_SLIDE_HEIGHT_PX,
+            transform: `translateX(-${index * 100}%)`,
+          }}
+        >
+          {loop.map((slide, slideIndex) => {
+            const active = slideIndex === index || (index === count && slideIndex === 0);
+            return (
+              <Link
+                key={`${slide.slug}-${slideIndex}`}
+                href={`/domande/${slide.slug}`}
+                tabIndex={active ? undefined : -1}
+                aria-hidden={!active}
+                className="flex w-full shrink-0 flex-col justify-center gap-1 px-0.5 text-left text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
+              >
+                <span className="line-clamp-2 h-12 overflow-hidden text-sm font-medium leading-snug">
+                  Hey,{" "}
+                  <span className="mx-0.5 inline-flex translate-y-px items-center gap-1 rounded-full bg-white/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">
+                    <McpIcon className="h-3 w-3 shrink-0" />
+                    {slide.provider}
+                  </span>
+                  ! {slide.question}
+                </span>
+                <span className="flex h-9 items-end overflow-hidden text-[1.7rem] font-extrabold leading-none tracking-tight">
+                  {slide.euroYear ?? (slide.euroKwh && !slide.euroYear ? slide.euroKwh : "\u00a0")}
+                </span>
+                <span className="flex h-4 items-center overflow-hidden text-xs font-medium leading-none text-white/85">
+                  {slide.euroYear ? (slide.euroKwh ?? "\u00a0") : "\u00a0"}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+      <span
+        aria-hidden
+        className="block h-0.5 overflow-hidden rounded-full bg-white/20"
+      >
+        <span
+          className="block h-full rounded-full bg-white/70 transition-[width] duration-500 ease-out motion-reduce:transition-none"
+          style={{ width: `${((visibleIndex + 1) / count) * 100}%` }}
+        />
+      </span>
+    </div>
+  );
+}
+
 export function AiConnectBanner({
   className,
   linkToMcp = true,
   variant = "default",
+  homeCarousel = false,
+  slides = [],
 }: {
   className?: string;
   /** Set false on /mcp itself: row 1 is then a plain, non-interactive heading row. */
   linkToMcp?: boolean;
   /** "terminal": dark, thin borders, square corners, monospace (used on /numeri); same brand green and copy logic. */
   variant?: "default" | "terminal";
+  /** Homepage: MCP heading, no /mcp link or arrow, question carousel. Other pages stay unchanged. */
+  homeCarousel?: boolean;
+  slides?: readonly HomeAnswerSlide[];
 }) {
   const t = variant === "terminal";
   const picked = useSyncExternalStore(subscribe, pickOnClient, pickOnServer);
@@ -123,30 +255,48 @@ export function AiConnectBanner({
     timer.current = setTimeout(() => setCopied(false), 2000);
   }, []);
 
+  const marks = (
+    <span className="flex items-center">
+      {slots.map((mark, index) => (
+        <span
+          key={mark?.name ?? `slot-${index}`}
+          className={`-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 first:ml-0 ${t ? "ring-[#1F7A58]" : "ring-[#165B44] dark:ring-[#1F7A58]"}`}
+          style={{ zIndex: STACK - index }}
+        >
+          {mark ? <Mark mark={mark} /> : null}
+        </span>
+      ))}
+    </span>
+  );
+
   const row1 = (
     <>
-      <span className="flex items-center">
-        {slots.map((mark, index) => (
-          <span
-            key={mark?.name ?? `slot-${index}`}
-            className={`-ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-2 first:ml-0 ${t ? "ring-[#1F7A58]" : "ring-[#165B44] dark:ring-[#1F7A58]"}`}
-            style={{ zIndex: STACK - index }}
-          >
-            {mark ? <Mark mark={mark} /> : null}
-          </span>
-        ))}
-      </span>
+      {marks}
       Collega KWB al tuo agente
     </>
   );
 
   return (
     <div
-      className={`flex w-full flex-col gap-2 p-2 text-white sm:w-fit sm:min-w-[22rem] sm:max-w-md ${
+      data-ai-connect-banner=""
+      className={`flex w-full flex-col gap-2 p-2 text-white sm:w-fit sm:min-w-[22rem] ${
+        homeCarousel ? "sm:max-w-lg text-left" : "sm:max-w-md"
+      } ${
         t ? "border border-white/30 bg-black font-mono" : "rounded-2xl bg-[#165B44] dark:bg-[#1F7A58]"
       }${className ? ` ${className}` : ""}`}
     >
-      {linkToMcp ? (
+      {homeCarousel ? (
+        <>
+          <div className="flex items-center gap-2.5 px-0.5 py-1 text-left text-sm font-semibold leading-snug sm:text-base">
+            {marks}
+            <p className="flex min-w-0 items-center gap-1.5 text-pretty">
+              {HOME_HEADING}
+              <McpIcon className="h-4 w-4 shrink-0" />
+            </p>
+          </div>
+          <HomeQuestionCarousel slides={slides} />
+        </>
+      ) : linkToMcp ? (
         <Link
           href="/mcp"
           className={`flex items-center gap-2.5 py-0.5 pl-0.5 pr-2 transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${t ? "text-sm" : "rounded-xl text-sm font-semibold sm:text-base"}`}
