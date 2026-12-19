@@ -10,6 +10,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { ChartLayerToggles } from "@/components/ChartLayerToggles";
 import { RegionZoneBar } from "@/components/RegionZoneBar";
 import { TariffSelect } from "@/components/TariffSelect";
@@ -298,53 +299,145 @@ function useMinuteChangeTransition<T>(value: T | null | undefined) {
   return state;
 }
 
+const TOOLTIP_MAX_WIDTH = 288;
+const TOOLTIP_VIEWPORT_MARGIN = 16;
+const TOOLTIP_GAP = 8;
+const TOOLTIP_MOBILE_MQ = "(max-width: 639px)";
+const TOOLTIP_PANEL_CLASS =
+  "rounded-md border border-neutral-200 bg-background px-3 py-2.5 text-sm font-normal leading-relaxed text-neutral-600 shadow-sm dark:border-neutral-700 dark:text-neutral-300";
+
+type MobileTooltipBox = {
+  top: number;
+  left: number;
+  width: number;
+};
+
+function measureMobileTooltipBox(button: HTMLElement): MobileTooltipBox {
+  const rect = button.getBoundingClientRect();
+  const viewportWidth = window.innerWidth;
+  const width = Math.min(
+    TOOLTIP_MAX_WIDTH,
+    Math.max(0, viewportWidth - TOOLTIP_VIEWPORT_MARGIN * 2),
+  );
+  const maxLeft = viewportWidth - TOOLTIP_VIEWPORT_MARGIN - width;
+  const left = Math.min(
+    Math.max(rect.left, TOOLTIP_VIEWPORT_MARGIN),
+    Math.max(TOOLTIP_VIEWPORT_MARGIN, maxLeft),
+  );
+  return {
+    top: rect.bottom + TOOLTIP_GAP,
+    left,
+    width,
+  };
+}
+
 function EnergyPriceTooltip() {
   const [open, setOpen] = useState(false);
+  const [mobileBox, setMobileBox] = useState<MobileTooltipBox | null>(null);
   const tooltipId = useId();
   const rootRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
+
+  const closeTooltip = () => {
+    setOpen(false);
+    setMobileBox(null);
+  };
+
+  const placeTooltip = () => {
+    const button = buttonRef.current;
+    if (!button) return;
+    if (window.matchMedia(TOOLTIP_MOBILE_MQ).matches) {
+      setMobileBox(measureMobileTooltipBox(button));
+    } else {
+      setMobileBox(null);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
 
-    const close = () => setOpen(false);
     const onPointerDown = (event: globalThis.PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      if (rootRef.current?.contains(target)) return;
+      if (tooltipRef.current?.contains(target)) return;
+      closeTooltip();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") closeTooltip();
     };
 
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", placeTooltip);
+    window.addEventListener("scroll", placeTooltip, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", placeTooltip);
+      window.removeEventListener("scroll", placeTooltip, true);
     };
   }, [open]);
+
+  const tooltipBody = (
+    <>
+      Il grafico mostra solo la componente energia all&apos;ingrosso, non
+      il prezzo totale in bolletta. Trasporto, oneri di sistema e imposte
+      non sono inclusi.
+    </>
+  );
+
+  const showDesktopTooltip = open && mobileBox == null;
+  const showMobileTooltip = open && mobileBox != null;
 
   return (
     <span ref={rootRef} className="relative inline-flex shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={open}
         aria-controls={tooltipId}
         aria-label="Cosa significa componente energia"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (open) {
+            closeTooltip();
+            return;
+          }
+          placeTooltip();
+          setOpen(true);
+        }}
         className="flex h-5 w-5 items-center justify-center rounded-full border border-neutral-300 text-xs font-semibold leading-none text-neutral-500 transition-colors hover:border-neutral-400 hover:text-neutral-700 dark:border-neutral-600 dark:text-neutral-400 dark:hover:border-neutral-500 dark:hover:text-neutral-200"
       >
         ?
       </button>
-      {open ? (
+      {showDesktopTooltip ? (
         <span
+          ref={tooltipRef}
           id={tooltipId}
           role="tooltip"
-          className="absolute left-0 top-full z-20 mt-2 w-72 rounded-md border border-neutral-200 bg-background px-3 py-2.5 text-sm font-normal leading-relaxed text-neutral-600 shadow-sm dark:border-neutral-700 dark:text-neutral-300"
+          className={`absolute left-0 top-full z-20 mt-2 w-72 ${TOOLTIP_PANEL_CLASS}`}
         >
-          Il grafico mostra solo la componente energia all&apos;ingrosso, non
-          il prezzo totale in bolletta. Trasporto, oneri di sistema e imposte
-          non sono inclusi.
+          {tooltipBody}
         </span>
       ) : null}
+      {showMobileTooltip && mobileBox
+        ? createPortal(
+            <span
+              ref={tooltipRef}
+              id={tooltipId}
+              role="tooltip"
+              className={`fixed z-40 ${TOOLTIP_PANEL_CLASS}`}
+              style={{
+                top: mobileBox.top,
+                left: mobileBox.left,
+                width: mobileBox.width,
+              }}
+            >
+              {tooltipBody}
+            </span>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }
