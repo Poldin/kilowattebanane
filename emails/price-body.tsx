@@ -33,6 +33,34 @@ const DELTA_BADGE = {
   },
 } as const;
 
+const COUNTRY_FLAG_EMOJI: Record<string, string> = {
+  francia: "🇫🇷",
+  france: "🇫🇷",
+  corsica: "🇫🇷",
+  svizzera: "🇨🇭",
+  switzerland: "🇨🇭",
+  slovenia: "🇸🇮",
+  austria: "🇦🇹",
+  grecia: "🇬🇷",
+  greece: "🇬🇷",
+  montenegro: "🇲🇪",
+  malta: "🇲🇹",
+};
+
+function countryFlagEmoji(...names: Array<string | undefined>) {
+  for (const name of names) {
+    if (!name) continue;
+    const flag = COUNTRY_FLAG_EMOJI[name.trim().toLowerCase()];
+    if (flag) return flag;
+  }
+  return "";
+}
+
+function countryWithFlag(country: string, countryIt: string) {
+  const flag = countryFlagEmoji(country, countryIt);
+  return flag ? `${flag} ${countryIt}` : countryIt;
+}
+
 function lookbackHref(ctaUrl: string) {
   try {
     const url = new URL(ctaUrl);
@@ -318,7 +346,7 @@ export function PriceDigestBody({
                       const tdRight = isLast ? styles.ternaTdRightLast : styles.ternaTdRight;
                       return (
                         <tr key={row.country}>
-                          <td style={tdLeft}>{row.countryIt}</td>
+                          <td style={tdLeft}>{countryWithFlag(row.country, row.countryIt)}</td>
                           <td style={tdLeft}>{row.direction}</td>
                           <td style={tdRight}>{row.energy}</td>
                           <td style={tdRight}>{row.share}</td>

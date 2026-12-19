@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { CountryFlag } from "@/components/CountryFlag";
 import type { ForeignFlowAnnual, ForeignFlowDay } from "@/lib/terna/data";
 
 type ViewMode = "day" | "year";
@@ -129,7 +130,12 @@ export function TernaForeignFlowCard({
             <tbody>
               {rows.map((c) => (
                 <tr key={c.country} className="border-b border-neutral-100 last:border-0 dark:border-neutral-900">
-                  <td className="py-1.5 pr-3">{c.country_it}</td>
+                  <td className="py-1.5 pr-3">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CountryFlag country={c.country} fallback={c.country_it} />
+                      {c.country_it}
+                    </span>
+                  </td>
                   <td className="py-1.5 pr-3">{c.net_import_gwh >= 0 ? "Importato" : "Esportato"}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{formatEnergy(c.net_import_gwh)}</td>
                   <td className="py-1.5 text-right tabular-nums">
