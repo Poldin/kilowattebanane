@@ -15,7 +15,11 @@ import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 
 const STACK = 3;
 const CAROUSEL_INTERVAL_MS = 7000;
-const CAROUSEL_SLIDE_HEIGHT_PX = 118;
+const CAROUSEL_SLIDE_HEIGHT_PX = 112;
+
+/** Official Model Context Protocol mark (Simple Icons, from the MCP logo). */
+const MCP_LOGO_PATH =
+  "M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245";
 const HOME_HEADING = "MCP di Kilowatt e Banane";
 
 function shuffle<T>(items: readonly T[]) {
@@ -72,20 +76,8 @@ function Mark({ mark, decorative = false }: { mark: AiMark; decorative?: boolean
 
 function McpIcon({ className }: { className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.6" />
-      <rect x="13" y="13" width="7.5" height="7.5" rx="1.6" />
-      <path d="M11 7.25h2.4A3.35 3.35 0 0 1 16.75 10.6V13" />
-      <path d="M13 16.75h-2.4A3.35 3.35 0 0 1 7.25 13.4V11" />
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path fill="currentColor" d={MCP_LOGO_PATH} />
     </svg>
   );
 }
@@ -194,20 +186,19 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
                 className="flex w-full shrink-0 flex-col justify-center gap-1 px-0.5 text-left text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                 style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
               >
-                <span className="inline-flex h-5 max-w-full items-center gap-1 self-start rounded-full bg-white/15 px-2 text-[11px] font-medium leading-none text-white/95">
-                  <McpIcon className="h-3 w-3 shrink-0" />
-                  Hey, {slide.provider}!
-                </span>
-                <span className="flex h-9 items-baseline gap-2 overflow-hidden">
-                  <span className="shrink-0 text-[1.7rem] font-extrabold leading-none tracking-tight">
-                    {slide.euroHeadline ?? "\u00a0"}
-                  </span>
-                  <span className="min-w-0 truncate text-[11px] font-medium leading-none text-white/80">
-                    {slide.euroSubtext ?? "\u00a0"}
-                  </span>
-                </span>
                 <span className="line-clamp-2 h-10 text-sm font-medium leading-snug">
-                  {slide.question}
+                  Hey,{" "}
+                  <span className="mx-0.5 inline-flex translate-y-px items-center gap-1 rounded-full bg-white/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">
+                    <McpIcon className="h-3 w-3 shrink-0" />
+                    {slide.provider}
+                  </span>
+                  ! {slide.question}
+                </span>
+                <span className="flex h-9 items-end overflow-hidden text-[1.7rem] font-extrabold leading-none tracking-tight">
+                  {slide.euroYear ?? (slide.euroKwh && !slide.euroYear ? slide.euroKwh : "\u00a0")}
+                </span>
+                <span className="flex h-4 items-center overflow-hidden text-xs font-medium leading-none text-white/85">
+                  {slide.euroYear ? (slide.euroKwh ?? "\u00a0") : "\u00a0"}
                 </span>
               </Link>
             );
