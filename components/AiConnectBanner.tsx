@@ -10,14 +10,13 @@ import {
 } from "react";
 import { ArrowRight, Check, Copy } from "lucide-react";
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
-import { ANSWER_QUESTIONS } from "@/lib/answers/questions";
+import type { HomeAnswerSlide } from "@/lib/answers/home-slides";
 import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 
 const STACK = 3;
 const CAROUSEL_INTERVAL_MS = 7000;
-const CAROUSEL_SLIDE_HEIGHT_PX = 48;
-const HOME_HEADING =
-  "Paga meno la bolletta: fatti fare l'analisi dalla tua AI di fiducia con i dati di Kilowatt e Banane.";
+const CAROUSEL_SLIDE_HEIGHT_PX = 118;
+const HOME_HEADING = "MCP di Kilowatt e Banane";
 
 function shuffle<T>(items: readonly T[]) {
   const copy = [...items];
@@ -71,6 +70,26 @@ function Mark({ mark, decorative = false }: { mark: AiMark; decorative?: boolean
   );
 }
 
+function McpIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.6" />
+      <rect x="13" y="13" width="7.5" height="7.5" rx="1.6" />
+      <path d="M11 7.25h2.4A3.35 3.35 0 0 1 16.75 10.6V13" />
+      <path d="M13 16.75h-2.4A3.35 3.35 0 0 1 7.25 13.4V11" />
+    </svg>
+  );
+}
+
 async function copyText(text: string) {
   try {
     if (navigator.clipboard?.writeText) {
@@ -96,9 +115,9 @@ async function copyText(text: string) {
   }
 }
 
-function HomeQuestionCarousel() {
-  const count = ANSWER_QUESTIONS.length;
-  const slides = count > 0 ? [...ANSWER_QUESTIONS, ANSWER_QUESTIONS[0]] : [];
+function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }) {
+  const count = slides.length;
+  const loop = count > 0 ? [...slides, slides[0]] : [];
   const [index, setIndex] = useState(0);
   const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
@@ -143,7 +162,7 @@ function HomeQuestionCarousel() {
     <div
       aria-roledescription="carosello"
       aria-label="Domande frequenti"
-      className="flex w-full flex-col gap-1.5"
+      className="flex w-full flex-col gap-1.5 text-left"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
@@ -154,7 +173,7 @@ function HomeQuestionCarousel() {
       }}
     >
       <div
-        className="relative w-full overflow-hidden rounded-xl bg-white/10"
+        className="relative w-full overflow-hidden"
         style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
       >
         <div
@@ -164,19 +183,31 @@ function HomeQuestionCarousel() {
             transform: `translateX(-${index * 100}%)`,
           }}
         >
-          {slides.map((question, slideIndex) => {
+          {loop.map((slide, slideIndex) => {
             const active = slideIndex === index || (index === count && slideIndex === 0);
             return (
               <Link
-                key={`${question.slug}-${slideIndex}`}
-                href={`/domande/${question.slug}`}
+                key={`${slide.slug}-${slideIndex}`}
+                href={`/domande/${slide.slug}`}
                 tabIndex={active ? undefined : -1}
                 aria-hidden={!active}
-                className="flex w-full shrink-0 items-center justify-center px-3 text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+                className="flex w-full shrink-0 flex-col justify-center gap-1 px-0.5 text-left text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                 style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
               >
-                <span className="line-clamp-2 text-center text-sm font-medium leading-snug">
-                  {question.question}
+                <span className="inline-flex h-5 max-w-full items-center gap-1 self-start rounded-full bg-white/15 px-2 text-[11px] font-medium leading-none text-white/95">
+                  <McpIcon className="h-3 w-3 shrink-0" />
+                  Hey, {slide.provider}!
+                </span>
+                <span className="flex h-9 items-baseline gap-2 overflow-hidden">
+                  <span className="shrink-0 text-[1.7rem] font-extrabold leading-none tracking-tight">
+                    {slide.euroHeadline ?? "\u00a0"}
+                  </span>
+                  <span className="min-w-0 truncate text-[11px] font-medium leading-none text-white/80">
+                    {slide.euroSubtext ?? "\u00a0"}
+                  </span>
+                </span>
+                <span className="line-clamp-2 h-10 text-sm font-medium leading-snug">
+                  {slide.question}
                 </span>
               </Link>
             );
@@ -185,7 +216,7 @@ function HomeQuestionCarousel() {
       </div>
       <span
         aria-hidden
-        className="mx-3 block h-0.5 overflow-hidden rounded-full bg-white/20"
+        className="block h-0.5 overflow-hidden rounded-full bg-white/20"
       >
         <span
           className="block h-full rounded-full bg-white/70 transition-[width] duration-500 ease-out motion-reduce:transition-none"
@@ -201,14 +232,16 @@ export function AiConnectBanner({
   linkToMcp = true,
   variant = "default",
   homeCarousel = false,
+  slides = [],
 }: {
   className?: string;
   /** Set false on /mcp itself: row 1 is then a plain, non-interactive heading row. */
   linkToMcp?: boolean;
   /** "terminal": dark, thin borders, square corners, monospace (used on /numeri); same brand green and copy logic. */
   variant?: "default" | "terminal";
-  /** Homepage: new heading, no /mcp link or arrow, question carousel. Other pages stay unchanged. */
+  /** Homepage: MCP heading, no /mcp link or arrow, question carousel. Other pages stay unchanged. */
   homeCarousel?: boolean;
+  slides?: readonly HomeAnswerSlide[];
 }) {
   const t = variant === "terminal";
   const picked = useSyncExternalStore(subscribe, pickOnClient, pickOnServer);
@@ -256,18 +289,21 @@ export function AiConnectBanner({
     <div
       data-ai-connect-banner=""
       className={`flex w-full flex-col gap-2 p-2 text-white sm:w-fit sm:min-w-[22rem] ${
-        homeCarousel ? "sm:max-w-lg" : "sm:max-w-md"
+        homeCarousel ? "sm:max-w-lg text-left" : "sm:max-w-md"
       } ${
         t ? "border border-white/30 bg-black font-mono" : "rounded-2xl bg-[#165B44] dark:bg-[#1F7A58]"
       }${className ? ` ${className}` : ""}`}
     >
       {homeCarousel ? (
         <>
-          <div className="flex items-start gap-2.5 px-0.5 py-1 text-sm font-semibold leading-snug sm:text-base">
+          <div className="flex items-center gap-2.5 px-0.5 py-1 text-left text-sm font-semibold leading-snug sm:text-base">
             {marks}
-            <p className="min-w-0 text-pretty">{HOME_HEADING}</p>
+            <p className="flex min-w-0 items-center gap-1.5 text-pretty">
+              {HOME_HEADING}
+              <McpIcon className="h-4 w-4 shrink-0" />
+            </p>
           </div>
-          <HomeQuestionCarousel />
+          <HomeQuestionCarousel slides={slides} />
         </>
       ) : linkToMcp ? (
         <Link

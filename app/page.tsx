@@ -9,6 +9,8 @@ import { DailyInsight } from "@/components/DailyInsight";
 import { Faq, FAQ_TOMORROW_ID, FAQ_TOMORROW_Q } from "@/components/Faq";
 import { Footer } from "@/components/Footer";
 import { TernaStats } from "@/components/TernaStats";
+import { homeAnswerSlides } from "@/lib/answers/home-slides";
+import { latestAnswers } from "@/lib/answers/store";
 import { loadZoneAvgSeries, loadZoneHome } from "@/lib/zone-home";
 import type { ZoneAvgSeries } from "@/lib/zone-home-types";
 import { loadItalyMix, loadItalyMixDays } from "@/lib/generation/load";
@@ -66,10 +68,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     regionFromParam(params.regione) ?? DEFAULT_REGION;
   const initialZone = zoneForRegion(initialRegion) ?? "IT-North";
   const initialDate = dateFromParam(params.giorno);
-  const [initialHome, initialZoneAvgs] = await Promise.all([
+  const [initialHome, initialZoneAvgs, answerRows] = await Promise.all([
     loadZoneHome(initialZone, initialDate).catch(() => undefined),
     loadZoneAvgSeries().catch(() => [] as ZoneAvgSeries[]),
+    latestAnswers().catch(() => []),
   ]);
+  const homeSlides = homeAnswerSlides(answerRows);
   let initialMix;
   try {
     initialMix = await loadItalyMix(initialDate ?? initialHome?.date ?? undefined);
@@ -95,7 +99,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-1 pb-16 pt-12 sm:px-6 sm:pt-16">
           <section className="flex flex-col items-center text-center">
-            <AiConnectBanner className="mb-6" homeCarousel />
+            <AiConnectBanner className="mb-6" homeCarousel slides={homeSlides} />
 
             <h1 className="w-full text-balance text-center text-3xl font-semibold leading-tight tracking-tight sm:text-4xl md:text-5xl md:leading-[1.15]">
               <RotatingAction />
