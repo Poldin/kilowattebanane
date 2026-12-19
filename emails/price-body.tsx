@@ -61,6 +61,23 @@ function countryWithFlag(country: string, countryIt: string) {
   return flag ? `${flag} ${countryIt}` : countryIt;
 }
 
+function flowDirectionLabel(direction: "Importato" | "Esportato") {
+  const imported = direction === "Importato";
+  return (
+    <>
+      <span
+        style={{
+          color: imported ? "#dc2626" : "#059669",
+          fontWeight: 600,
+        }}
+      >
+        {imported ? "↓" : "↑"}
+      </span>{" "}
+      {direction}
+    </>
+  );
+}
+
 function lookbackHref(ctaUrl: string) {
   try {
     const url = new URL(ctaUrl);
@@ -326,8 +343,9 @@ export function PriceDigestBody({
                 <span style={styles.mixStrong}>{model.terna.flow.netEnergy}</span> netti{" "}
                 {model.terna.flow.direction === "importato"
                   ? "dall'estero"
-                  : "verso l'estero"}
-                .
+                  : "verso l'estero"}{" "}
+                ({model.terna.flow.importEnergy} importati, {model.terna.flow.exportEnergy}{" "}
+                esportati).
               </Text>
               {model.terna.flow.rows.length > 0 ? (
                 <table style={styles.ternaTable} cellPadding={0} cellSpacing={0}>
@@ -347,7 +365,7 @@ export function PriceDigestBody({
                       return (
                         <tr key={row.country}>
                           <td style={tdLeft}>{countryWithFlag(row.country, row.countryIt)}</td>
-                          <td style={tdLeft}>{row.direction}</td>
+                          <td style={tdLeft}>{flowDirectionLabel(row.direction)}</td>
                           <td style={tdRight}>{row.energy}</td>
                           <td style={tdRight}>{row.share}</td>
                         </tr>
