@@ -56,6 +56,7 @@ import {
   yearWindowPercentileForTariff,
   type YearPercentileCopy,
 } from "@/lib/lookback";
+import { loadMailTernaStats, type MailTernaBlock } from "@/lib/mail/terna";
 import type { ZoneHourlyPayload } from "@/lib/zone-home-types";
 
 export type ZoneMailDay = {
@@ -114,6 +115,7 @@ export type ZoneMailContent = {
   chartUrl: string;
   outlookChartUrl: string;
   mix: MailMixBlock | null;
+  terna: MailTernaBlock | null;
   yearPercentile: YearPercentileCopy | null;
   priceDeltas: MailPriceDeltaColumn[];
 };
@@ -271,6 +273,7 @@ export function zoneMailContentFromDay(
   tariff: TariffPlanId = MAIL_DEFAULT_TARIFF_PLAN,
   history: ZoneHourlyPayload[] = [],
   mix: ItalyMixPayload | null = null,
+  terna: MailTernaBlock | null = null,
 ): ZoneMailContent {
   const resolved = resolveMailTariff(tariff);
   const tips = computeTariffTips(day.prices, day.deliveryDate, resolved);
@@ -294,6 +297,7 @@ export function zoneMailContentFromDay(
     chartUrl: mailChartUrl(day.zone, day.deliveryDate, resolved),
     outlookChartUrl: mailOutlookChartUrl(day.zone, day.deliveryDate, resolved),
     mix: mailMixBlock(mix),
+    terna,
     yearPercentile: yearPercentileForMail(day, resolved, history),
     priceDeltas: mailPriceDeltaColumns(day, resolved, history),
   };
@@ -315,13 +319,14 @@ export async function buildZoneMailContent(
   deliveryDate: string,
   tariff: TariffPlanId = MAIL_DEFAULT_TARIFF_PLAN,
 ): Promise<ZoneMailContent | null> {
-  const [day, history, mix] = await Promise.all([
+  const [day, history, mix, terna] = await Promise.all([
     loadZoneMailDay(zone, deliveryDate),
     loadZoneMailHistory(zone, deliveryDate),
     loadMailItalyMix(),
+    loadMailTernaStats(),
   ]);
   if (!day) return null;
-  return zoneMailContentFromDay(day, tariff, history, mix);
+  return zoneMailContentFromDay(day, tariff, history, mix, terna);
 }
 
 export function priceMailModelForRegion(

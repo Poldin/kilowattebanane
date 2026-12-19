@@ -3,6 +3,7 @@ import { countZoneDaySlots, romeToday } from "@/lib/day-ahead-query";
 import { isCompleteDay } from "@/lib/insights";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { loadZoneMailDay } from "@/lib/mail/content";
+import { loadMailTernaStats } from "@/lib/mail/terna";
 import { sendZoneDigest } from "@/lib/mail/send";
 import { permanentlySuppressedSet } from "@/lib/mail/suppression";
 import {
@@ -142,6 +143,7 @@ export async function sendDailyDigest(deliveryDate?: string) {
     const alreadySent = await sentSubscriberIds(date);
     const pending = subscribers.filter((row) => !alreadySent.has(row.id));
     const zonesComplete: MarketZoneId[] = [];
+    const terna = await loadMailTernaStats();
     let sent = 0;
 
     for (const [zone, recipients] of groupByZone(pending)) {
@@ -171,7 +173,7 @@ export async function sendDailyDigest(deliveryDate?: string) {
         continue;
       }
 
-      const ids = await sendZoneDigest(date, zone, deliverable, day);
+      const ids = await sendZoneDigest(date, zone, deliverable, day, terna);
       zonesComplete.push(zone);
       sent += deliverable.length + held.length;
 
