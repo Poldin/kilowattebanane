@@ -29,6 +29,10 @@
     {
       "path": "/api/terna/pull",
       "schedule": "20 5 * * *"
+    },
+    {
+      "path": "/api/terna/pull?retry=1",
+      "schedule": "20 11 * * *"
     }
   ]
 }

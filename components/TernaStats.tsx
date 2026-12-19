@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { formatMixDate } from "@/lib/generation/time";
+import { TernaForeignFlowCard } from "@/components/TernaForeignFlowCard";
 import {
   getForeignFlow,
+  getForeignFlowAnnual,
   getTotalLoad,
   getGridBalance,
   getWindForecast,
@@ -42,8 +44,9 @@ function Strong({ children }: { children: ReactNode }) {
 type Block = { key: string; title: string; body: React.ReactNode; wide?: boolean };
 
 export async function TernaStats() {
-  const [flow, wind, load, balance] = await Promise.all([
+  const [flow, annualFlow, wind, load, balance] = await Promise.all([
     getForeignFlow(),
+    getForeignFlowAnnual(),
     getWindForecast(),
     getTotalLoad(),
     getGridBalance(),
@@ -64,56 +67,17 @@ export async function TernaStats() {
     });
   }
 
-  if (flow) {
-    const net = flow.net_import_gwh;
-    const rows = flow.countries
-      .filter((c) => Math.abs(c.net_import_gwh) > 0)
-      .sort((x, y) => Math.abs(y.net_import_gwh) - Math.abs(x.net_import_gwh));
-    const totalAbs = rows.reduce((s, r) => s + Math.abs(r.net_import_gwh), 0);
+  if (flow || annualFlow) {
     blocks.push({
       key: "flow",
       title: "Scambi con l'estero",
       wide: true,
       body: (
-        <>
-          <p>
-            {net >= 0 ? (
-              <>
-                {dateLabel(flow.date)} abbiamo importato <Strong>{gwh(net)}</Strong> netti dall&apos;estero.
-              </>
-            ) : (
-              <>
-                {dateLabel(flow.date)} abbiamo esportato <Strong>{gwh(-net)}</Strong> netti verso l&apos;estero.
-              </>
-            )}
-          </p>
-          {rows.length > 0 && totalAbs > 0 ? (
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
-                    <th className="py-1.5 pr-3 font-medium">Paese</th>
-                    <th className="py-1.5 pr-3 font-medium">Flusso</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">Energia</th>
-                    <th className="py-1.5 text-right font-medium">Quota</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((c) => (
-                    <tr key={c.country} className="border-b border-neutral-100 last:border-0 dark:border-neutral-900">
-                      <td className="py-1.5 pr-3">{c.country_it}</td>
-                      <td className="py-1.5 pr-3">{c.net_import_gwh >= 0 ? "Importato" : "Esportato"}</td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{gwh(Math.abs(c.net_import_gwh))}</td>
-                      <td className="py-1.5 text-right tabular-nums">
-                        {nf(1).format((Math.abs(c.net_import_gwh) / totalAbs) * 100)}%
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </>
+        <TernaForeignFlowCard
+          daily={flow}
+          dailyDateLabel={flow ? dateLabel(flow.date) : null}
+          annual={annualFlow}
+        />
       ),
     });
   }
