@@ -31,6 +31,43 @@ function Strong({ children }: { children: ReactNode }) {
   return <span className="font-semibold tabular-nums">{children}</span>;
 }
 
+function FlowArrow({ imported }: { imported: boolean }) {
+  return (
+    <svg
+      width={14}
+      height={14}
+      viewBox="0 0 14 14"
+      className={`h-3.5 w-3.5 shrink-0 ${imported ? "text-red-600 dark:text-red-400" : "text-emerald-600 dark:text-emerald-400"}`}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {imported ? (
+        <path d="M7 12.15 2.4 6.9h2.85V1.85h3.5V6.9h2.85L7 12.15Z" fill="currentColor" />
+      ) : (
+        <path d="M7 1.85 11.6 7.1H8.75v5.05h-3.5V7.1H2.4L7 1.85Z" fill="currentColor" />
+      )}
+    </svg>
+  );
+}
+
+function FlowDirection({ imported }: { imported: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <FlowArrow imported={imported} />
+      {imported ? "Importato" : "Esportato"}
+    </span>
+  );
+}
+
+function GrossTotals({ imported, exported }: { imported: number; exported: number }) {
+  return (
+    <>
+      {" "}
+      ({formatEnergy(imported)} importati, {formatEnergy(exported)} esportati)
+    </>
+  );
+}
+
 export function TernaForeignFlowCard({
   daily,
   dailyDateLabel,
@@ -92,20 +129,24 @@ export function TernaForeignFlowCard({
         {activeMode === "year" && annual ? (
           net >= 0 ? (
             <>
-              Negli ultimi 12 mesi abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero.
+              Negli ultimi 12 mesi abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero
+              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />.
             </>
           ) : (
             <>
-              Negli ultimi 12 mesi abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero.
+              Negli ultimi 12 mesi abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero
+              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />.
             </>
           )
         ) : net >= 0 ? (
           <>
-            {dailyDateLabel} abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero.
+            {dailyDateLabel} abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero
+            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />.
           </>
         ) : (
           <>
-            {dailyDateLabel} abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero.
+            {dailyDateLabel} abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero
+            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />.
           </>
         )}
       </p>
@@ -136,7 +177,9 @@ export function TernaForeignFlowCard({
                       {c.country_it}
                     </span>
                   </td>
-                  <td className="py-1.5 pr-3">{c.net_import_gwh >= 0 ? "Importato" : "Esportato"}</td>
+                  <td className="py-1.5 pr-3">
+                    <FlowDirection imported={c.net_import_gwh >= 0} />
+                  </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums">{formatEnergy(c.net_import_gwh)}</td>
                   <td className="py-1.5 text-right tabular-nums">
                     {nf(1).format((Math.abs(c.net_import_gwh) / totalAbs) * 100)}%
