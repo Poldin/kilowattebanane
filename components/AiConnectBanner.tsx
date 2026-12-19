@@ -15,7 +15,7 @@ import { MCP_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
 
 const STACK = 3;
 const CAROUSEL_INTERVAL_MS = 7000;
-const CAROUSEL_SLIDE_HEIGHT_PX = 112;
+const CAROUSEL_SLIDE_HEIGHT_PX = 120;
 
 /** Official Model Context Protocol mark (Simple Icons, from the MCP logo). */
 const MCP_LOGO_PATH =
@@ -186,7 +186,7 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
                 className="flex w-full shrink-0 flex-col justify-center gap-1 px-0.5 text-left text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                 style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
               >
-                <span className="line-clamp-2 h-10 text-sm font-medium leading-snug">
+                <span className="line-clamp-2 h-12 overflow-hidden text-sm font-medium leading-snug">
                   Hey,{" "}
                   <span className="mx-0.5 inline-flex translate-y-px items-center gap-1 rounded-full bg-white/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">
                     <McpIcon className="h-3 w-3 shrink-0" />
