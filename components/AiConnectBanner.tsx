@@ -165,6 +165,7 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
       }}
     >
       <div
+        data-home-carousel-track=""
         className="relative w-full overflow-hidden"
         style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
       >
@@ -181,12 +182,16 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
               <Link
                 key={`${slide.slug}-${slideIndex}`}
                 href={`/domande/${slide.slug}`}
+                data-home-slide={slide.slug}
                 tabIndex={active ? undefined : -1}
                 aria-hidden={!active}
                 className="flex w-full shrink-0 flex-col justify-center gap-1 px-0.5 text-left text-white transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
                 style={{ height: CAROUSEL_SLIDE_HEIGHT_PX }}
               >
-                <span className="line-clamp-2 h-12 overflow-hidden text-sm font-medium leading-snug">
+                <span
+                  data-home-slide-prompt=""
+                  className="line-clamp-2 h-12 overflow-hidden text-sm font-medium leading-snug"
+                >
                   Hey,{" "}
                   <span className="mx-0.5 inline-flex translate-y-px items-center gap-1 rounded-full bg-white/15 px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">
                     <McpIcon className="h-3 w-3 shrink-0" />
@@ -194,11 +199,28 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
                   </span>
                   ! {slide.question}
                 </span>
-                <span className="flex h-9 items-end overflow-hidden text-[1.7rem] font-extrabold leading-none tracking-tight">
-                  {slide.euroYear ?? (slide.euroKwh && !slide.euroYear ? slide.euroKwh : "\u00a0")}
+                <span
+                  data-home-slide-headline-row=""
+                  className="flex h-9 min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
+                >
+                  <span
+                    data-home-slide-headline=""
+                    className="shrink-0 text-[1.55rem] font-extrabold leading-none tracking-tight"
+                  >
+                    {slide.headline ?? "\u00a0"}
+                  </span>
+                  <span
+                    data-home-slide-metric=""
+                    className="min-w-0 text-[11px] font-medium leading-none text-white/80"
+                  >
+                    {slide.metric ?? "\u00a0"}
+                  </span>
                 </span>
-                <span className="flex h-4 items-center overflow-hidden text-xs font-medium leading-none text-white/85">
-                  {slide.euroYear ? (slide.euroKwh ?? "\u00a0") : "\u00a0"}
+                <span
+                  data-home-slide-detail=""
+                  className="block h-4 truncate text-xs font-medium leading-none text-white/85"
+                >
+                  {slide.detail ?? "\u00a0"}
                 </span>
               </Link>
             );
