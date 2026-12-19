@@ -17,8 +17,15 @@ export type HomeAnswerSlide = {
   slug: AnswerSlug;
   question: string;
   headline: string | null;
-  subline: string | null;
+  metric: string | null;
+  detail: string | null;
   provider: HomeAiProvider;
+};
+
+type SlideFigures = {
+  headline: string | null;
+  metric: string | null;
+  detail: string | null;
 };
 
 function kwhYear(kwh: number) {
@@ -76,39 +83,55 @@ function offerKwh(offer: AnswerOffer | null | undefined, row: AnswerRow) {
   return effectiveEurKwh(offer.annual_eur, rowKwh(row));
 }
 
-function cheapestFigures(row: AnswerRow): { headline: string | null; subline: string | null } {
-  const r = resultOf(row);
-  const offer = r.top?.[0] ?? null;
-  const annual = offer?.annual_eur ?? r.headline_eur ?? null;
-  const kwh = offerKwh(offer, row) ?? (annual != null ? effectiveEurKwh(annual, rowKwh(row)) : null);
-  return {
-    headline: annual != null ? euroYearLabel(annual) : null,
-    subline: kwh != null ? euroKwhLabel(kwh) : null,
-  };
+function offerDetail(offer: AnswerOffer | null | undefined, supplier?: string | null) {
+  if (!offer?.name) return null;
+  const seller = (supplier ?? offer.seller)?.trim();
+  if (!seller) return offer.name;
+  return seller + " · " + offer.name;
 }
 
-function figuresFor(
-  q: AnswerQuestion,
-  row: AnswerRow,
-): { headline: string | null; subline: string | null } {
+function emptyFigures(): SlideFigures {
+  return { headline: null, metric: null, detail: null };
+}
+
+function figuresFor(q: AnswerQuestion, row: AnswerRow): SlideFigures {
   const r = resultOf(row);
-  if (q.kind === "cheapest") return cheapestFigures(row);
-  if (q.kind === "fixed-variable") {
-    const difference = r.difference_eur ?? r.headline_eur ?? null;
-    if (r.cheaper === "equal") {
-      return { headline: "0 €/anno", subline: "fisso vs variabile" };
-    }
-    if ((r.cheaper === "fixed" || r.cheaper === "variable") && difference != null) {
-      return {
-        headline: signedEuroYear(difference, "minus"),
-        subline: r.cheaper === "fixed" ? "con il fisso" : "con il variabile",
-      };
-    }
-    const offer = r.best_fixed ?? r.best_variable ?? null;
-    const annual = offer?.annual_eur ?? null;
+  if (q.kind === "cheapest") {
+    const offer = r.top?.[0] ?? null;
+    const annual = offer?.annual_eur ?? r.headline_eur ?? null;
+    const kwh = offerKwh(offer, row) ?? (annual != null ? effectiveEurKwh(annual, rowKwh(row)) : null);
     return {
       headline: annual != null ? euroYearLabel(annual) : null,
-      subline: r.best_fixed && r.best_variable ? "fisso vs variabile" : null,
+      metric: kwh != null ? euroKwhLabel(kwh) : null,
+      detail: offerDetail(offer),
+    };
+  }
+  if (q.kind === "fixed-variable") {
+    const difference = r.difference_eur ?? r.headline_eur ?? null;
+    const winner =
+      r.cheaper === "variable" ? (r.best_variable ?? r.best_fixed) : (r.best_fixed ?? r.best_variable);
+    const kwh = offerKwh(winner, row);
+    const kwhText = kwh != null ? euroKwhLabel(kwh) : null;
+    if (r.cheaper === "equal") {
+      return {
+        headline: "0 €/anno",
+        metric: kwhText ? "fisso vs variabile · " + kwhText : "fisso vs variabile",
+        detail: winner ? "Migliore: " + offerDetail(winner) : null,
+      };
+    }
+    if ((r.cheaper === "fixed" || r.cheaper === "variable") && difference != null) {
+      const winnerLabel = r.cheaper === "fixed" ? "col fisso" : "col variabile";
+      return {
+        headline: signedEuroYear(difference, "minus"),
+        metric: kwhText ? winnerLabel + " · " + kwhText : winnerLabel,
+        detail: winner ? "Migliore: " + offerDetail(winner) : null,
+      };
+    }
+    const annual = winner?.annual_eur ?? null;
+    return {
+      headline: annual != null ? euroYearLabel(annual) : null,
+      metric: kwhText,
+      detail: winner ? "Migliore: " + offerDetail(winner) : null,
     };
   }
   if (q.kind === "supplier") {
@@ -119,30 +142,39 @@ function figuresFor(
       r.difference_eur ??
       (annual != null && market != null ? Math.round((annual - market) * 100) / 100 : null);
     const kwh = offerKwh(offer, row) ?? (annual != null ? effectiveEurKwh(annual, rowKwh(row)) : null);
-    if (annual == null) return { headline: null, subline: null };
+    const kwhText = kwh != null ? euroKwhLabel(kwh) : null;
+    const supplier = r.supplier ?? q.supplier?.label ?? null;
+    const detail =
+      offer && annual != null
+        ? offerDetail(offer, supplier) + " (" + euroYearLabel(annual) + ")"
+        : offerDetail(offer, supplier);
+    if (annual == null) return { headline: null, metric: kwhText, detail };
     if (delta != null && delta <= 0) {
       return {
         headline: "Miglior offerta",
-        subline:
-          euroYearLabel(annual) + (kwh != null ? " · " + euroKwhLabel(kwh) : ""),
+        metric: kwhText,
+        detail,
       };
     }
     if (delta != null && delta > 0) {
       return {
         headline: signedEuroYear(delta, "plus"),
-        subline: "vs la migliore · " + euroYearLabel(annual),
+        metric: kwhText ? "vs migliore · " + kwhText : "vs migliore",
+        detail,
       };
     }
     return {
       headline: euroYearLabel(annual),
-      subline: kwh != null ? euroKwhLabel(kwh) : null,
+      metric: kwhText,
+      detail,
     };
   }
   const cheap = r.cheapest_windows?.[0];
-  if (!cheap) return { headline: null, subline: null };
+  if (!cheap) return emptyFigures();
   return {
     headline: cheap.from_local + "–" + cheap.to_local,
-    subline: decimal(cheap.avg_cent_per_kwh / 100, 3) + " €/kWh",
+    metric: decimal(cheap.avg_cent_per_kwh / 100, 3) + " €/kWh",
+    detail: "Fascia più economica di domani",
   };
 }
 
@@ -151,12 +183,13 @@ export function homeAnswerSlides(rows: readonly AnswerRow[]): HomeAnswerSlide[] 
   const bySlug = new Map(rows.map((row) => [row.question_slug, row]));
   return ANSWER_QUESTIONS.map((q, index) => {
     const row = bySlug.get(q.slug);
-    const figures = row ? figuresFor(q, row) : { headline: null, subline: null };
+    const figures = row ? figuresFor(q, row) : emptyFigures();
     return {
       slug: q.slug,
       question: carouselPrompt(q),
       headline: figures.headline,
-      subline: figures.subline,
+      metric: figures.metric,
+      detail: figures.detail,
       provider: HOME_AI_PROVIDERS[index % HOME_AI_PROVIDERS.length],
     };
   });

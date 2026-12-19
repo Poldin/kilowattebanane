@@ -199,11 +199,28 @@ function HomeQuestionCarousel({ slides }: { slides: readonly HomeAnswerSlide[] }
                   </span>
                   ! {slide.question}
                 </span>
-                <span className="flex h-9 items-end overflow-hidden text-[1.7rem] font-extrabold leading-none tracking-tight">
-                  {slide.headline ?? "\u00a0"}
+                <span
+                  data-home-slide-headline-row=""
+                  className="flex h-9 min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap"
+                >
+                  <span
+                    data-home-slide-headline=""
+                    className="shrink-0 text-[1.55rem] font-extrabold leading-none tracking-tight"
+                  >
+                    {slide.headline ?? "\u00a0"}
+                  </span>
+                  <span
+                    data-home-slide-metric=""
+                    className="min-w-0 text-[11px] font-medium leading-none text-white/80"
+                  >
+                    {slide.metric ?? "\u00a0"}
+                  </span>
                 </span>
-                <span className="flex h-4 items-center overflow-hidden text-xs font-medium leading-none text-white/85">
-                  {slide.subline ?? "\u00a0"}
+                <span
+                  data-home-slide-detail=""
+                  className="block h-4 truncate text-xs font-medium leading-none text-white/85"
+                >
+                  {slide.detail ?? "\u00a0"}
                 </span>
               </Link>
             );
