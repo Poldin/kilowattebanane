@@ -17,6 +17,11 @@ function formatEnergy(gwhValue: number) {
   return `${nf(abs >= 100 ? 0 : 1).format(abs)} GWh`;
 }
 
+function formatGrossShare(part: number, total: number) {
+  if (!(total > 0)) return null;
+  return `${nf(1).format((part / total) * 100)}%`;
+}
+
 function formatShortDate(ymd: string) {
   const [year, month, day] = ymd.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day, 12)).toLocaleDateString("it-IT", {
@@ -60,10 +65,25 @@ function FlowDirection({ imported }: { imported: boolean }) {
 }
 
 function GrossTotals({ imported, exported }: { imported: number; exported: number }) {
+  const total = imported + exported;
+  const importShare = formatGrossShare(imported, total);
+  const exportShare = formatGrossShare(exported, total);
   return (
     <>
       {" "}
-      ({formatEnergy(imported)} importati, {formatEnergy(exported)} esportati)
+      (
+      <span className="inline-flex items-center gap-0.5 align-baseline">
+        <FlowArrow imported />
+        {formatEnergy(imported)} importati
+        {importShare ? ` · ${importShare}` : ""}
+      </span>
+      {", "}
+      <span className="inline-flex items-center gap-0.5 align-baseline">
+        <FlowArrow imported={false} />
+        {formatEnergy(exported)} esportati
+        {exportShare ? ` · ${exportShare}` : ""}
+      </span>
+      )
     </>
   );
 }
