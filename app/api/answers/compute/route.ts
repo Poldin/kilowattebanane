@@ -1,4 +1,5 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { HOME_ANSWER_SLIDES_TAG } from "@/lib/answers/home-slides";
 import type { NextRequest } from "next/server";
 import { computeAnswers } from "@/lib/answers/compute";
 import { AFTERNOON_SLUGS, ANSWER_SLUGS, NIGHTLY_SLUGS } from "@/lib/answers/questions";
@@ -38,6 +39,10 @@ async function handle(request: NextRequest) {
     if (stored === 0) {
       return Response.json({ ok: true, date: computed.date, set, stored, notReady: computed.skipped, ms: Date.now() - started });
     }
+    revalidateTag(HOME_ANSWER_SLIDES_TAG, "max");
+    revalidatePath("/");
+    revalidatePath("/mcp");
+    revalidatePath("/numeri");
     revalidatePath("/domande");
     revalidatePath("/domande/[slug]", "page");
     revalidatePath("/llms.txt");

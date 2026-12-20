@@ -18,7 +18,7 @@ export function AnswersMcpBlock() {
   );
 }
 
-/** Top of the page, right under the H1: the same MCP banner as the home page. */
+/** Top of the page, right under the H1: the same unified MCP banner as every other page. */
 export function AnswersMcpBanner() {
   return <AiConnectBanner className="mt-5" />;
 }

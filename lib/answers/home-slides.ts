@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { effectiveEurKwh, kwh3, rowKwh } from "@/lib/answers/effective";
 import {
   ANSWER_QUESTIONS,
@@ -7,8 +9,13 @@ import {
   type AnswerQuestion,
   type AnswerSlug,
 } from "@/lib/answers/questions";
+import { latestAnswers } from "@/lib/answers/store";
 import type { AnswerOffer, AnswerRow } from "@/lib/answers/types";
 import { resultOf } from "@/lib/answers/view";
+
+/** Same cadence as /domande: ready answers refresh at most hourly, and on compute. */
+export const HOME_ANSWER_SLIDES_REVALIDATE_S = 3600;
+export const HOME_ANSWER_SLIDES_TAG = "kwb-answers";
 
 export const HOME_AI_PROVIDERS = ["Claude", "ChatGPT", "Gemini", "Grok"] as const;
 export type HomeAiProvider = (typeof HOME_AI_PROVIDERS)[number];
@@ -178,7 +185,7 @@ function figuresFor(q: AnswerQuestion, row: AnswerRow): SlideFigures {
   };
 }
 
-/** Homepage carousel slides: live figures from stored answers, providers cycled by index. */
+/** Carousel slides: live figures from stored answers, providers cycled by index. */
 export function homeAnswerSlides(rows: readonly AnswerRow[]): HomeAnswerSlide[] {
   const bySlug = new Map(rows.map((row) => [row.question_slug, row]));
   return ANSWER_QUESTIONS.map((q, index) => {
@@ -194,3 +201,17 @@ export function homeAnswerSlides(rows: readonly AnswerRow[]): HomeAnswerSlide[] 
     };
   });
 }
+
+async function loadHomeAnswerSlidesUncached(): Promise<HomeAnswerSlide[]> {
+  const rows = await latestAnswers().catch(() => [] as AnswerRow[]);
+  return homeAnswerSlides(rows);
+}
+
+const loadHomeAnswerSlidesCached = unstable_cache(
+  loadHomeAnswerSlidesUncached,
+  ["kwb-home-answer-slides"],
+  { revalidate: HOME_ANSWER_SLIDES_REVALIDATE_S, tags: [HOME_ANSWER_SLIDES_TAG] },
+);
+
+/** Shared cached loader for the MCP banner carousel. Deduped per request. */
+export const loadHomeAnswerSlides = cache(loadHomeAnswerSlidesCached);
