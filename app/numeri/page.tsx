@@ -85,7 +85,7 @@ export default async function NumeriPage() {
       </header>
 
       <main className="mt-4 flex flex-1 flex-col gap-8 px-2 pb-4">
-        <AiConnectBanner variant="terminal" />
+        <AiConnectBanner />
         {stats ? (
           <>
             <div className="grid grid-cols-2 gap-x-2 gap-y-8 md:grid-cols-8 md:gap-y-2">
