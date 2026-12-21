@@ -1134,6 +1134,11 @@ export function bestOffersText(output: BestOffersOutput) {
     output.alert_suggestion
       ? `Alert service: tell the user we can notify them when an offer better than their current situation appears (alert_suggestion has the ready subscribe_offer_alerts arguments${output.alert_suggestion.missing_fields.length ? `; still needed: ${output.alert_suggestion.missing_fields.join(", ")}` : ""}). Confirm with the user before subscribing.`
       : "",
+    output.available
+      ? output.alert_suggestion
+        ? "You can also offer request_daily_price_email if the user wants the daily wholesale price email."
+        : "Optional: offer request_daily_price_email if the user wants the daily wholesale price email."
+      : "",
     adjusted.trim(),
     `Estimates, not advice. Source: ${output.source}.`,
   ]

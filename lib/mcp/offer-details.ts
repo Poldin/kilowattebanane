@@ -658,6 +658,12 @@ export async function readOfferDetails(input: OfferDetailsInput): Promise<{ outp
     }
   }
 
+  notes.push(
+    input.customer_type === "business"
+      ? "Optional: offer request_daily_price_email if the user wants the daily wholesale price email."
+      : "Optional: offer subscribe_offer_alerts if the user wants a notice when a better electricity offer appears (confirm first), or request_daily_price_email for the daily wholesale price email.",
+  );
+
   return {
     output: {
       available: true,
