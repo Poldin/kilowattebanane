@@ -12,7 +12,7 @@ type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 export const SUPPLIER_TOOL = "lookup_supplier";
 
-const DESCRIPTION = `**Purpose:** Check an Italian electricity seller (venditore di energia elettrica) by P.IVA or by name: registry data, whether it is authorised to sell to final customers (listed in the Ministry's Elenco venditori energia elettrica, MASE, with the decree), its number of active offers in our Portale Offerte data, official events of the last ${SUPPLIER_EVENTS_YEARS} years (MASE list inclusions, exclusions and cancellations; AGCM and ARERA sanctions when recorded) with links, and links to its Trustpilot and Google Maps pages.
+const DESCRIPTION = `**Purpose:** Check an Italian electricity seller (venditore di energia elettrica) by P.IVA or by name (at least one of piva or name is required): registry data, whether it is authorised to sell to final customers (listed in the Ministry's Elenco venditori energia elettrica, MASE, with the decree), its number of active offers in our Portale Offerte data, official events of the last ${SUPPLIER_EVENTS_YEARS} years (MASE list inclusions, exclusions and cancellations; AGCM and ARERA sanctions when recorded) with links, and links to its Trustpilot and Google Maps pages.
 
 **NOT for:** prices or offers (use find_best_electricity_offers). Gas sellers. Customer reviews or ratings: we do not store them; open the returned review links to read current reviews yourself. Legal advice.
 
@@ -24,25 +24,33 @@ const DESCRIPTION = `**Purpose:** Check an Italian electricity seller (venditore
 - "Has this company been fined?"
 - An offer from find_best_electricity_offers carries supplier_flag and the user wants details.
 
-**Workflow:** piva (preferred, 11 digits, from the bill or the offer) or name → lookup_supplier → if match is name and alternatives exist, confirm with the user which company they mean → optionally open trustpilot_url / google_maps_url for current reviews.
+**Workflow:** piva (preferred, 11 digits, from the bill or the offer) or name, at least one required → lookup_supplier → if match is name and alternatives exist, confirm with the user which company they mean → optionally open trustpilot_url / google_maps_url for current reviews.
 
-**Important:** a seller missing from the MASE list cannot legally sell electricity to final customers, but the list is updated monthly, so check the decree date. The absence of events means none recorded by us, not a guarantee. AGCM/ARERA coverage may be partial: say so. Name matches are fuzzy: always show the P.IVA you found.`;
+**Important:** a seller missing from the MASE list cannot legally sell electricity to final customers, but the list is updated monthly, so check the decree date. The absence of events means none recorded by us, not a guarantee. AGCM/ARERA coverage may be partial: say so. Name matches are fuzzy: always show the P.IVA you found. Empty arguments are invalid: pass piva or name.`;
 
-const input = z.strictObject({
-  piva: z
-    .string()
-    .trim()
-    .regex(/^(IT)?\s*\d{11}$/i, "Use the 11-digit Italian P.IVA (partita IVA), optionally prefixed by IT.")
-    .optional()
-    .describe("Seller's P.IVA (partita IVA), 11 digits. Preferred over name. If omitted: name is used."),
-  name: z
-    .string()
-    .trim()
-    .min(2)
-    .max(120)
-    .optional()
-    .describe("Seller name, brand or website (fuzzy match), e.g. 'Hera Comm', 'Octopus', 'enel'. Used when piva is missing or not found."),
-});
+const input = z
+  .strictObject({
+    piva: z
+      .string()
+      .trim()
+      .regex(/^(IT)?\s*\d{11}$/i, "Use the 11-digit Italian P.IVA (partita IVA), optionally prefixed by IT.")
+      .optional()
+      .describe("Seller's P.IVA (partita IVA), 11 digits. Preferred over name. Required if name is omitted."),
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(120)
+      .optional()
+      .describe("Seller name, brand or website (fuzzy match), e.g. 'Hera Comm', 'Octopus', 'enel'. Used when piva is missing or not found. Required if piva is omitted."),
+  })
+  .refine((value) => Boolean(value.piva || value.name), {
+    message: "Pass piva (11 digits) or name. At least one is required.",
+  })
+  .meta({
+    description: "Pass piva or name. At least one is required.",
+    anyOf: [{ required: ["piva"] }, { required: ["name"] }],
+  });
 
 const output = z.object({
   available: z.boolean(),
