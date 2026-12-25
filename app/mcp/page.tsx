@@ -140,6 +140,13 @@ export default function McpPage() {
               10%; Sconti/bonus) con totale IVA inclusa (per le imprese IVA esclusa, con il totale IVA 22% inclusa a parte), la durata delle condizioni economiche (conditions_duration_months) e la scadenza della finestra di sottoscrizione (subscribable_until, days_left, expiring_soon). Fonte: Portale Offerte.
             </li>
             <li>
+              <span className="font-mono text-sm text-foreground">forecast_anno_luce</span>
+              {" — "}Anno Luce: previsione a 12 mesi di flusso energetico (kWh) e flusso di cassa (€)
+              dal mese di attivazione reale, contratto attuale contro le migliori offerte fisse e
+              variabili, con link condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>.
+              Le variabili sono una previsione sulla curva futures, con intervallo.
+            </li>
+            <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>
               {" — "}scheda completa di un&apos;offerta dal codice: tutti i dati ufficiali del Portale
               Offerte (descrizione, condizioni, penali, componenti di prezzo, sconti con testo originale)

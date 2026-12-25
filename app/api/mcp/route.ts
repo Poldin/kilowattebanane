@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { SIGNUP_TOOL_NAMES, mcpHandler } from "@/lib/mcp/server";
 import { ALERT_SUBSCRIBE_TOOL, ALERT_VERIFY_EMAIL_TOOL } from "@/lib/mcp/alerts";
 import { FEEDBACK_TOOL } from "@/lib/mcp/feedback";
+import { ANNO_LUCE_TOOL } from "@/lib/mcp/anno-luce";
 import {
   buildRows,
   parseMessages,
@@ -13,6 +14,7 @@ import {
   clientIp,
   MCP_ALERT_SUBSCRIBE_LIMIT,
   MCP_ALERT_VERIFY_LIMIT,
+  MCP_ANNO_LUCE_LIMIT,
   MCP_FEEDBACK_LIMIT,
   MCP_READ_LIMIT,
   MCP_SIGNUP_LIMIT,
@@ -115,6 +117,22 @@ async function route(request: Request) {
           `Too many alert subscriptions from this network. Retry after ${sub.retryAfterSec} seconds.`,
           429,
           sub.retryAfterSec,
+        );
+      }
+    }
+    if (call.name === ANNO_LUCE_TOOL) {
+      const luce = takeRateLimit(
+        `mcp-anno-luce:${ip}`,
+        MCP_ANNO_LUCE_LIMIT.limit,
+        MCP_ANNO_LUCE_LIMIT.windowMs,
+      );
+      if (!luce.ok) {
+        logBlocked(request, messages, started, "rateLimited", 429);
+        return jsonRpcError(
+          call.id,
+          `Too many Anno Luce forecasts from this network. Retry after ${luce.retryAfterSec} seconds.`,
+          429,
+          luce.retryAfterSec,
         );
       }
     }
