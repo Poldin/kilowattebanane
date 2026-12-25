@@ -245,7 +245,7 @@ export function AnnoLuceStudio({
               key={month.start}
               className="w-[220px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
-              <MonthArt month={monthNumber} label={month.labelLong} />
+              <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
               <div className="p-3">
                 <p className="text-sm text-neutral-500">{month.labelLong}</p>
                 <p className="mt-1 text-2xl font-semibold tabular-nums">
