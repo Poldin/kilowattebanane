@@ -1,4 +1,4 @@
-import { estimateOfferBill } from "@/lib/offerte/bill";
+import { estimateOfferBill, kernelBandPrices } from "@/lib/offerte/bill";
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
@@ -137,6 +137,8 @@ function priceOffer(
     annualEurHigh = high ? round2(high.annualEur) : null;
   }
 
+  const bands = kernelBandPrices(bundle.kernel);
+  const firstBand = bands.f0 ?? bands.f1 ?? bands.f23 ?? bands.f2 ?? bands.f3;
   return {
     role: bundle.role,
     source: bundle.role === "current" ? "current" : bundle.kernel.source,
@@ -152,6 +154,9 @@ function priceOffer(
     months,
     highlights: bundle.highlights ?? [],
     discountNotes: bundle.discountNotes ?? [],
+    pcvEurYear: round2(bundle.kernel.eurYearFixed),
+    energyEurKwh: firstBand?.fisso ?? null,
+    spreadEurKwh: firstBand?.spread ?? null,
   };
 }
 
@@ -323,6 +328,7 @@ export function buildAnnoLuceForecast(options: {
   return {
     version: 1,
     computedAt: new Date(options.now ?? Date.now()).toISOString(),
+    input: options.input,
     window: {
       startMonth: activation.startMonth,
       endMonth: window[11]!.yearMonth,

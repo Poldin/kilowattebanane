@@ -102,6 +102,9 @@ export type AnnoLuceOfferForecast = {
   months: AnnoLuceCashMonth[];
   highlights: string[];
   discountNotes: string[];
+  pcvEurYear: number | null;
+  energyEurKwh: number | null;
+  spreadEurKwh: number | null;
 };
 
 export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
@@ -117,6 +120,8 @@ export type AnnoLuceVerdict = {
 export type AnnoLuceForecast = {
   version: 1;
   computedAt: string;
+  /** Original simulation inputs, used to edit and recalculate on the page. Absent on older snapshots. */
+  input?: AnnoLuceInput;
   window: {
     startMonth: string;
     endMonth: string;

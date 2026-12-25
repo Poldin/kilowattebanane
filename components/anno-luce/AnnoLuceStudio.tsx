@@ -1,0 +1,648 @@
+"use client";
+
+import { Info } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ShareButton } from "@/components/ShareButton";
+import { AnnoLuceChart, offerKey, offerLabel } from "@/components/anno-luce/AnnoLuceChart";
+import { MonthArt } from "@/components/anno-luce/MonthArt";
+import { inputFromForecast } from "@/lib/anno-luce/input";
+import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
+import {
+  ANNO_LUCE_PROFILES,
+  type AnnoLuceForecast,
+  type AnnoLuceInput,
+  type AnnoLuceOfferForecast,
+} from "@/lib/anno-luce/types";
+
+const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const euro2 = new Intl.NumberFormat("it-IT", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const kwhPrice = new Intl.NumberFormat("it-IT", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 4,
+});
+
+type Accordion = { kind: "params" } | { kind: "offer"; key: string } | null;
+
+function euroHero(value: number) {
+  return `€${euro0.format(Math.round(value))}`;
+}
+
+function collectOffers(forecast: AnnoLuceForecast) {
+  const list: AnnoLuceOfferForecast[] = [];
+  const seen = new Set<string>();
+  for (const offer of [forecast.current, forecast.bestFixed, forecast.bestVariable, forecast.recommended]) {
+    if (!offer) continue;
+    const key = offer.role === "current" ? "current" : (offer.offerCode ?? offer.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(offer);
+  }
+  return list;
+}
+
+function defaultActive(offers: AnnoLuceOfferForecast[]) {
+  const keys = offers.map(offerKey);
+  return keys.length > 0 ? keys : [];
+}
+
+function bestActive(offers: AnnoLuceOfferForecast[]) {
+  if (offers.length === 0) return null;
+  return offers.reduce((best, offer) => (offer.annualEur < best.annualEur ? offer : best));
+}
+
+function monthNote(offer: AnnoLuceOfferForecast | null, index: number, windowMonths: number) {
+  if (!offer?.discountNotes.length) return null;
+  if (index === 0) return offer.discountNotes[0] ?? null;
+  if (index === windowMonths - 1 && offer.discountNotes.some((note) => /fino a|scad/i.test(note))) {
+    return offer.discountNotes.find((note) => /fino a|scad/i.test(note)) ?? null;
+  }
+  return null;
+}
+
+export function AnnoLuceStudio({
+  snapshotId,
+  initialForecast,
+  pageUrl,
+  expiresAt,
+}: {
+  snapshotId: string;
+  initialForecast: AnnoLuceForecast;
+  pageUrl: string;
+  expiresAt: string;
+}) {
+  const [forecast, setForecast] = useState(initialForecast);
+  const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
+  const [accordion, setAccordion] = useState<Accordion>(null);
+  const offers = useMemo(() => collectOffers(forecast), [forecast]);
+  const [activeKeys, setActiveKeys] = useState<string[]>(() => defaultActive(collectOffers(initialForecast)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [useMonthly, setUseMonthly] = useState(Boolean(draft.monthly_kwh?.length === 12));
+
+  const activeOffers = offers.filter((offer) => activeKeys.includes(offerKey(offer)));
+  const best = bestActive(activeOffers);
+  const expiry = new Intl.DateTimeFormat("it-IT", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Rome",
+  }).format(new Date(expiresAt));
+
+  function toggleAccordion(next: Accordion) {
+    setAccordion((current) => {
+      if (!next) return null;
+      if (!current) return next;
+      if (current.kind === "params" && next.kind === "params") return null;
+      if (current.kind === "offer" && next.kind === "offer" && current.key === next.key) return null;
+      return next;
+    });
+  }
+
+  function toggleOffer(key: string) {
+    setActiveKeys((current) => {
+      if (current.includes(key)) {
+        if (current.length === 1) return current;
+        return current.filter((item) => item !== key);
+      }
+      return [...current, key];
+    });
+  }
+
+  async function recalculate() {
+    setBusy(true);
+    setError(null);
+    const input: AnnoLuceInput = {
+      ...draft,
+      monthly_kwh: useMonthly ? draft.monthly_kwh : undefined,
+      annual_consumption_kwh: useMonthly ? undefined : draft.annual_consumption_kwh,
+    };
+    try {
+      const response = await fetch("/api/anno-luce/recalculate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: snapshotId, input }),
+      });
+      const data = (await response.json()) as { ok?: boolean; error?: string; forecast?: AnnoLuceForecast };
+      if (!response.ok || !data.forecast) {
+        setError(data.error ?? "Ricalcolo non riuscito.");
+        return;
+      }
+      setForecast(data.forecast);
+      setDraft(inputFromForecast(data.forecast));
+      setActiveKeys(defaultActive(collectOffers(data.forecast)));
+    } catch {
+      setError("Ricalcolo non riuscito.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const openOffer =
+    accordion?.kind === "offer" ? offers.find((offer) => offerKey(offer) === accordion.key) ?? null : null;
+
+  return (
+    <article>
+      <p className="text-sm font-medium text-neutral-500">Anno Luce</p>
+
+      <div className="mt-4 flex items-stretch gap-2">
+        <button
+          type="button"
+          onClick={() => toggleAccordion({ kind: "params" })}
+          aria-expanded={accordion?.kind === "params"}
+          className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
+            accordion?.kind === "params"
+              ? "border-neutral-900 bg-neutral-900 text-yellow-50 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+              : "border-neutral-300 text-foreground dark:border-neutral-700"
+          }`}
+        >
+          Parametri
+        </button>
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+          {offers.map((offer) => {
+            const key = offerKey(offer);
+            const on = activeKeys.includes(key);
+            return (
+              <div
+                key={key}
+                className={`flex shrink-0 items-stretch overflow-hidden rounded-full border ${
+                  on
+                    ? "border-neutral-900 bg-neutral-900 text-yellow-50 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
+                    : "border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleOffer(key)}
+                  aria-pressed={on}
+                  className="px-3 py-1.5 text-sm"
+                >
+                  {offerLabel(offer)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleAccordion({ kind: "offer", key })}
+                  aria-label={`Dettagli ${offerLabel(offer)}`}
+                  aria-expanded={accordion?.kind === "offer" && accordion.key === key}
+                  className="border-l border-current/20 px-2"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {accordion?.kind === "params" ? (
+        <section className="mt-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+          <ParamsForm
+            draft={draft}
+            setDraft={setDraft}
+            useMonthly={useMonthly}
+            setUseMonthly={setUseMonthly}
+            busy={busy}
+            error={error}
+            onSubmit={recalculate}
+          />
+        </section>
+      ) : null}
+
+      {openOffer ? (
+        <section className="mt-3 rounded-xl border border-neutral-200 p-4 text-sm dark:border-neutral-800">
+          <OfferInfo offer={openOffer} />
+        </section>
+      ) : null}
+
+      <header className="mt-8">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          {best ? `Miglior anno luce a ${euroHero(best.annualEur)}` : "Nessuna offerta attiva"}
+        </h1>
+        <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
+        {activeOffers.length > 1 ? (
+          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+            {activeOffers
+              .map((offer) => `${offerLabel(offer)} ${euroHero(offer.annualEur)}`)
+              .join(" · ")}
+            {best && activeOffers.length > 1
+              ? ` · scarto ${euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}`
+              : ""}
+          </p>
+        ) : null}
+      </header>
+
+      <div className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+        {forecast.window.months.map((month, index) => {
+          const monthNumber = Number(month.start.slice(5, 7));
+          const kwh = forecast.profile.kwhByMonth[index] ?? 0;
+          const bestMonth = best?.months[index]?.eur ?? null;
+          const note = monthNote(best, index, 12);
+          return (
+            <article
+              key={month.start}
+              className="w-[220px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
+            >
+              <MonthArt month={monthNumber} label={month.labelLong} />
+              <div className="p-3">
+                <p className="text-sm text-neutral-500">{month.labelLong}</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums">
+                  {bestMonth == null ? "—" : euroHero(bestMonth)}
+                </p>
+                {best ? <p className="text-xs text-neutral-500">{offerLabel(best)}</p> : null}
+                <p className="mt-2 text-xs text-neutral-500">{kwh0.format(kwh)} kWh</p>
+                {activeOffers.length > 1
+                  ? activeOffers.map((offer) => (
+                      <p key={offerKey(offer)} className="text-xs text-neutral-600 dark:text-neutral-400">
+                        {offerLabel(offer)} {euroHero(offer.months[index]?.eur ?? 0)}
+                      </p>
+                    ))
+                  : null}
+                {note ? <p className="mt-1 text-xs text-neutral-500">{note}</p> : null}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <AnnoLuceChart
+        months={forecast.window.months}
+        kwhByMonth={forecast.profile.kwhByMonth}
+        offers={activeOffers}
+      />
+
+      <div className="mt-6 overflow-x-auto">
+        <table className="w-full min-w-[520px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-800">
+              <th className="py-2 pr-3 font-medium">Mese</th>
+              <th className="py-2 pr-3 font-medium">kWh</th>
+              {activeOffers.map((offer) => (
+                <th key={offerKey(offer)} className="py-2 pr-3 font-medium">
+                  {offerLabel(offer)} €
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {forecast.window.months.map((month, index) => (
+              <tr key={month.start} className="border-b border-neutral-100 dark:border-neutral-900">
+                <td className="py-2 pr-3">{month.labelLong}</td>
+                <td className="py-2 pr-3 tabular-nums">{kwh0.format(forecast.profile.kwhByMonth[index] ?? 0)}</td>
+                {activeOffers.map((offer) => (
+                  <td key={offerKey(offer)} className="py-2 pr-3 tabular-nums">
+                    {euro2.format(offer.months[index]?.eur ?? 0)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-8">
+        <ShareButton
+          url={pageUrl}
+          title="Anno Luce · kilowatt e banane"
+          text={best ? `Miglior anno luce a ${euroHero(best.annualEur)}` : "Anno Luce"}
+          ariaLabel="Condividi questa previsione Anno Luce"
+        />
+      </div>
+
+      <details className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+        <summary className="cursor-pointer text-sm font-medium">Metodo, ipotesi e scadenza del link</summary>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
+          {forecast.assumptions.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+          <li>Questo link anonimo scade il {expiry}.</li>
+        </ul>
+        <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>
+      </details>
+    </article>
+  );
+}
+
+function OfferInfo({ offer }: { offer: AnnoLuceOfferForecast }) {
+  return (
+    <dl className="grid gap-2 sm:grid-cols-2">
+      <div>
+        <dt className="text-neutral-500">Venditore</dt>
+        <dd>{offer.seller ?? "—"}</dd>
+      </div>
+      <div>
+        <dt className="text-neutral-500">Tipo</dt>
+        <dd>{offer.priceType === "variable" ? "prezzo variabile" : "prezzo fisso"}</dd>
+      </div>
+      <div>
+        <dt className="text-neutral-500">{offer.priceType === "variable" ? "Spread" : "Prezzo energia"}</dt>
+        <dd>
+          {offer.priceType === "variable"
+            ? offer.spreadEurKwh == null
+              ? "—"
+              : `${kwhPrice.format(offer.spreadEurKwh)} €/kWh`
+            : offer.energyEurKwh == null
+              ? "—"
+              : `${kwhPrice.format(offer.energyEurKwh)} €/kWh`}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-neutral-500">PCV</dt>
+        <dd>{offer.pcvEurYear == null ? "—" : `${euro2.format(offer.pcvEurYear)} €/anno`}</dd>
+      </div>
+      {offer.discountNotes.length > 0 ? (
+        <div className="sm:col-span-2">
+          <dt className="text-neutral-500">Sconti</dt>
+          <dd>{offer.discountNotes.join(" · ")}</dd>
+        </div>
+      ) : null}
+      {offer.highlights.length > 0 ? (
+        <div className="sm:col-span-2">
+          <dt className="text-neutral-500">Note ARERA</dt>
+          <dd>
+            <ul className="list-disc pl-5">
+              {offer.highlights.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      ) : null}
+      {offer.priceType === "variable" ? (
+        <div className="sm:col-span-2">
+          <dt className="text-neutral-500">Futures</dt>
+          <dd>
+            Totale {euroHero(offer.annualEur)}
+            {offer.annualEurLow != null && offer.annualEurHigh != null
+              ? ` · intervallo ${euroHero(offer.annualEurLow)}–${euroHero(offer.annualEurHigh)}`
+              : ""}
+            . Previsione, non prezzo bloccato.
+          </dd>
+        </div>
+      ) : null}
+      {offer.url ? (
+        <div className="sm:col-span-2">
+          <dt className="text-neutral-500">Scheda</dt>
+          <dd>
+            <a className="underline" href={offer.url} target="_blank" rel="noreferrer">
+              {offer.offerCode ?? "Offerta"}
+            </a>
+          </dd>
+        </div>
+      ) : offer.offerCode ? (
+        <div>
+          <dt className="text-neutral-500">Codice</dt>
+          <dd className="font-mono text-xs">{offer.offerCode}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+function ParamsForm({
+  draft,
+  setDraft,
+  useMonthly,
+  setUseMonthly,
+  busy,
+  error,
+  onSubmit,
+}: {
+  draft: AnnoLuceInput;
+  setDraft: (next: AnnoLuceInput) => void;
+  useMonthly: boolean;
+  setUseMonthly: (value: boolean) => void;
+  busy: boolean;
+  error: string | null;
+  onSubmit: () => void;
+}) {
+  const monthly = Array.from({ length: 12 }, (_, index) => {
+    const value = draft.monthly_kwh?.[index];
+    return typeof value === "number" ? value : (value?.kwh ?? 0);
+  });
+  const current = draft.current_offer ?? {};
+
+  function patch(partial: Partial<AnnoLuceInput>) {
+    setDraft({ ...draft, ...partial });
+  }
+
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <label className="text-sm">
+        Mese di inizio
+        <input
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.start_month ?? ""}
+          onChange={(event) => patch({ start_month: event.target.value })}
+          placeholder="AAAA-MM"
+        />
+      </label>
+      <label className="text-sm">
+        Profilo
+        <select
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.household_profile ?? "standard"}
+          onChange={(event) => patch({ household_profile: event.target.value as AnnoLuceInput["household_profile"] })}
+        >
+          {ANNO_LUCE_PROFILES.map((profile) => (
+            <option key={profile} value={profile}>
+              {ANNO_LUCE_PROFILE_LABEL[profile]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2 text-sm sm:col-span-2">
+        <input type="checkbox" checked={useMonthly} onChange={(event) => setUseMonthly(event.target.checked)} />
+        Usa 12 kWh mensili
+      </label>
+      {useMonthly ? (
+        <div className="grid grid-cols-3 gap-2 sm:col-span-2 sm:grid-cols-6">
+          {monthly.map((value, index) => (
+            <label key={index} className="text-xs text-neutral-500">
+              M{index + 1}
+              <input
+                type="number"
+                min={0}
+                className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1 text-sm text-foreground dark:border-neutral-700"
+                value={value}
+                onChange={(event) => {
+                  const next = [...monthly];
+                  next[index] = Number(event.target.value);
+                  patch({ monthly_kwh: next });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      ) : (
+        <label className="text-sm">
+          kWh annui
+          <input
+            type="number"
+            className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+            value={draft.annual_consumption_kwh ?? ""}
+            onChange={(event) => patch({ annual_consumption_kwh: Number(event.target.value) })}
+          />
+        </label>
+      )}
+      <label className="text-sm">
+        CAP
+        <input
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.cap ?? ""}
+          onChange={(event) => patch({ cap: event.target.value })}
+        />
+      </label>
+      <label className="text-sm">
+        Potenza kW
+        <input
+          type="number"
+          step="0.5"
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.contracted_power_kw ?? ""}
+          onChange={(event) => patch({ contracted_power_kw: Number(event.target.value) })}
+        />
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={draft.resident !== false}
+          onChange={(event) => patch({ resident: event.target.checked })}
+        />
+        Residente
+      </label>
+      <label className="text-sm">
+        Preferenza prezzo
+        <select
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.price_type ?? "any"}
+          onChange={(event) => patch({ price_type: event.target.value as AnnoLuceInput["price_type"] })}
+        >
+          <option value="any">qualsiasi</option>
+          <option value="fixed">fisso</option>
+          <option value="variable">variabile</option>
+        </select>
+      </label>
+      <label className="text-sm">
+        Fasce
+        <select
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={draft.band_structure ?? "any"}
+          onChange={(event) => patch({ band_structure: event.target.value as AnnoLuceInput["band_structure"] })}
+        >
+          <option value="any">qualsiasi</option>
+          <option value="monoraria">monoraria</option>
+          <option value="bioraria">bioraria</option>
+          <option value="fasce">fasce</option>
+          <option value="dinamica">dinamica</option>
+        </select>
+      </label>
+      <label className="text-sm">
+        Contratto attuale: tipo
+        <select
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.price_type ?? ""}
+          onChange={(event) =>
+            patch({
+              current_offer: {
+                ...current,
+                price_type: (event.target.value || undefined) as "fixed" | "variable" | undefined,
+              },
+            })
+          }
+        >
+          <option value="">non indicato</option>
+          <option value="fixed">fisso</option>
+          <option value="variable">variabile</option>
+        </select>
+      </label>
+      <label className="text-sm">
+        Codice offerta attuale
+        <input
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.offer_code ?? ""}
+          onChange={(event) => patch({ current_offer: { ...current, offer_code: event.target.value } })}
+        />
+      </label>
+      <label className="text-sm">
+        Prezzo o spread €/kWh
+        <input
+          type="number"
+          step="0.001"
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.price_type === "variable" ? (current.spread_eur_kwh ?? "") : (current.energy_eur_kwh ?? "")}
+          onChange={(event) => {
+            const n = event.target.value === "" ? undefined : Number(event.target.value);
+            patch({
+              current_offer:
+                current.price_type === "variable"
+                  ? { ...current, spread_eur_kwh: n }
+                  : { ...current, energy_eur_kwh: n },
+            });
+          }}
+        />
+      </label>
+      <label className="text-sm">
+        PCV €/anno
+        <input
+          type="number"
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.pcv_eur_year ?? ""}
+          onChange={(event) =>
+            patch({
+              current_offer: {
+                ...current,
+                pcv_eur_year: event.target.value === "" ? undefined : Number(event.target.value),
+              },
+            })
+          }
+        />
+      </label>
+      <label className="text-sm">
+        Sconto €
+        <input
+          type="number"
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.discount_eur ?? ""}
+          onChange={(event) =>
+            patch({
+              current_offer: {
+                ...current,
+                discount_eur: event.target.value === "" ? undefined : Number(event.target.value),
+              },
+            })
+          }
+        />
+      </label>
+      <label className="text-sm">
+        Scadenza sconto
+        <input
+          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
+          value={current.discount_expires_month ?? ""}
+          onChange={(event) =>
+            patch({ current_offer: { ...current, discount_expires_month: event.target.value } })
+          }
+          placeholder="AAAA-MM"
+        />
+      </label>
+      <div className="sm:col-span-2">
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-yellow-50 disabled:opacity-60 dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          {busy ? "Ricalcolo…" : "Ricalcola"}
+        </button>
+        {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
+      </div>
+    </form>
+  );
+}

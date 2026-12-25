@@ -1,19 +1,19 @@
-import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
+import type { AnnoLuceOfferForecast, AnnoLuceWindowMonth } from "@/lib/anno-luce/types";
 
 const KWH = "#F5D547";
-const CURRENT = "#737373";
+const LINE_COLORS = ["#171717", "#737373", "#2563EB", "#B45309"];
 
-export function AnnoLuceChart({ forecast }: { forecast: AnnoLuceForecast }) {
-  const months = forecast.window.months;
-  const kwh = forecast.profile.kwhByMonth;
-  const current = forecast.current?.months ?? [];
-  const best = forecast.recommended?.months ?? [];
-  const maxKwh = Math.max(...kwh, 1);
-  const maxEur = Math.max(
-    ...current.map((month) => month.eur),
-    ...best.map((month) => month.eur),
-    1,
-  );
+export function AnnoLuceChart({
+  months,
+  kwhByMonth,
+  offers,
+}: {
+  months: AnnoLuceWindowMonth[];
+  kwhByMonth: number[];
+  offers: AnnoLuceOfferForecast[];
+}) {
+  const maxKwh = Math.max(...kwhByMonth, 1);
+  const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), 1);
   const w = 640;
   const h = 220;
   const pad = { t: 22, r: 12, b: 36, l: 36 };
@@ -32,23 +32,16 @@ export function AnnoLuceChart({ forecast }: { forecast: AnnoLuceForecast }) {
     return pad.t + innerH - (value / maxEur) * innerH * 0.92;
   }
 
-  const currentLine = current
-    .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
-    .join(" ");
-  const bestLine = best
-    .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
-    .join(" ");
-
   return (
-    <figure className="mt-6 overflow-x-auto">
+    <figure className="mt-8 overflow-x-auto">
       <svg
         viewBox={`0 0 ${w} ${h}`}
         role="img"
         aria-label="Flusso energetico in kWh e flusso di cassa in euro per ciascun mese"
-        className="h-auto w-full min-w-[320px]"
+        className="h-auto min-h-[220px] w-full min-w-[560px]"
       >
         {months.map((month, index) => {
-          const value = kwh[index] ?? 0;
+          const value = kwhByMonth[index] ?? 0;
           const y = yKwh(value);
           return (
             <rect
@@ -63,17 +56,20 @@ export function AnnoLuceChart({ forecast }: { forecast: AnnoLuceForecast }) {
             />
           );
         })}
-        {currentLine ? (
-          <path d={currentLine} fill="none" stroke={CURRENT} strokeWidth={2} />
-        ) : null}
-        {bestLine ? (
-          <path
-            d={bestLine}
-            fill="none"
-            className="stroke-neutral-900 dark:stroke-neutral-100"
-            strokeWidth={2.4}
-          />
-        ) : null}
+        {offers.map((offer, offerIndex) => {
+          const d = offer.months
+            .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
+            .join(" ");
+          return (
+            <path
+              key={offerKey(offer)}
+              d={d}
+              fill="none"
+              stroke={LINE_COLORS[offerIndex % LINE_COLORS.length]}
+              strokeWidth={2.2}
+            />
+          );
+        })}
         <text x={4} y={pad.t + 4} className="fill-neutral-500" fontSize={10}>
           {Math.round(maxKwh)} kWh
         </text>
@@ -101,19 +97,25 @@ export function AnnoLuceChart({ forecast }: { forecast: AnnoLuceForecast }) {
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Flusso energetico (kWh)
         </span>
-        {forecast.current ? (
-          <span>
-            <span className="mr-1 inline-block h-0.5 w-3 align-middle" style={{ background: CURRENT }} />
-            Contratto attuale (€)
+        {offers.map((offer, offerIndex) => (
+          <span key={offerKey(offer)}>
+            <span
+              className="mr-1 inline-block h-0.5 w-3 align-middle"
+              style={{ background: LINE_COLORS[offerIndex % LINE_COLORS.length] }}
+            />
+            {offerLabel(offer)} (€)
           </span>
-        ) : null}
-        {forecast.recommended ? (
-          <span>
-            <span className="mr-1 inline-block h-0.5 w-3 align-middle bg-neutral-900 dark:bg-neutral-100" />
-            Offerta consigliata (€)
-          </span>
-        ) : null}
+        ))}
       </figcaption>
     </figure>
   );
+}
+
+export function offerKey(offer: AnnoLuceOfferForecast) {
+  return `${offer.role}:${offer.offerCode ?? offer.name}`;
+}
+
+export function offerLabel(offer: AnnoLuceOfferForecast) {
+  if (offer.role === "current") return "Contratto attuale";
+  return offer.name;
 }

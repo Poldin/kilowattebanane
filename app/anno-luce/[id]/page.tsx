@@ -29,9 +29,14 @@ export default async function AnnoLucePage({ params }: Props) {
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
         <Header />
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
+        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           {loaded.status === "ok" ? (
-            <AnnoLuceView forecast={loaded.row.payload} pageUrl={pageUrl} expiresAt={loaded.row.expires_at} />
+            <AnnoLuceView
+              snapshotId={id}
+              forecast={loaded.row.payload}
+              pageUrl={pageUrl}
+              expiresAt={loaded.row.expires_at}
+            />
           ) : (
             <AnnoLuceMissing
               kind={loaded.status === "expired" ? "expired" : loaded.status === "unavailable" ? "unavailable" : "missing"}
