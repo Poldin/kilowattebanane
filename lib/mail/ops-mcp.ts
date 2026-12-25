@@ -4,9 +4,9 @@ import { createSecretClient } from "@/lib/supabase/secret";
 type SecretClient = ReturnType<typeof createSecretClient>;
 
 /**
- * Daily MCP usage for the evening recap, read from the private view kwb_private.kwb_mcp_usage_daily
- * (schema kwb_private is not exposed through the API; only postgres and service_role can use it).
- * Server-side only, with the secret key.
+ * Daily MCP usage for the evening recap, read through rpc/kwb_mcp_usage_day
+ * (service_role only). The function reads the private snapshot table
+ * kwb_private.kwb_mcp_usage_daily_agg. Server-side only, with the secret key.
  */
 export type OpsMcpStats = {
   available: boolean;
@@ -49,9 +49,6 @@ type UsageRow = {
   new_feedback: number | string | null;
 };
 
-const USAGE_COLUMNS =
-  "day, requests, distinct_clients, sessions, clients_bot, clients_assistant, clients_review, tool_calls, tool_calls_bot, tool_calls_assistant, tool_calls_review, tools_assistant, tools_review, new_offer_alert_signups, new_feedback";
-
 export function emptyMcpStats(day: string, reason: string | null = null): OpsMcpStats {
   return {
     available: false,
@@ -87,36 +84,22 @@ function toolMap(value: Record<string, number> | null | undefined) {
   return out;
 }
 
-function isMissingRelation(message: string) {
-  return /schema|relation|does not exist|not find|permission denied|Invalid/i.test(message);
+function rpcFailureReason(error: { code?: string; message?: string } | null) {
+  const code = error?.code?.trim();
+  const message = error?.message?.trim();
+  if (code && message) return code + ": " + message;
+  return message || code || "lettura fallita";
 }
 
 export async function loadMcpStats(supabase: SecretClient, today: string): Promise<OpsMcpStats> {
-  // Preferred: the private schema directly (works only if the API exposes kwb_private to service_role).
-  let row: UsageRow | null = null;
-  let directError: string | null = null;
-  const direct = await supabase
-    .schema("kwb_private")
-    .from("kwb_mcp_usage_daily")
-    .select(USAGE_COLUMNS)
-    .eq("day", today)
-    .maybeSingle();
-  if (direct.error) {
-    directError = direct.error.message;
-    // Fallback: a service-role-only wrapper function in public, if one is ever created.
-    const rpc = await supabase.rpc("kwb_mcp_usage_day", { p_day: today });
-    if (rpc.error) {
-      console.error("ops mcp usage", directError, "|", rpc.error.message);
-      return emptyMcpStats(
-        today,
-        isMissingRelation(directError) ? "vista privata non leggibile dal server" : "lettura fallita",
-      );
-    }
-    const rows = (Array.isArray(rpc.data) ? rpc.data : rpc.data ? [rpc.data] : []) as UsageRow[];
-    row = rows[0] ?? null;
-  } else {
-    row = (direct.data as UsageRow | null) ?? null;
+  const rpc = await supabase.rpc("kwb_mcp_usage_day", { p_day: today });
+  if (rpc.error) {
+    console.error("ops mcp usage", rpc.error.code ?? "", rpc.error.message);
+    return emptyMcpStats(today, rpcFailureReason(rpc.error));
   }
+
+  const rows = (Array.isArray(rpc.data) ? rpc.data : rpc.data ? [rpc.data] : []) as UsageRow[];
+  const row = rows[0] ?? null;
 
   const stats = emptyMcpStats(today);
   stats.available = true;
