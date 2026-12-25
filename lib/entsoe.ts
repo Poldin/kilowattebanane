@@ -4,6 +4,16 @@ const ENTSOE_API_URL = "https://web-api.tp.entsoe.eu/api";
 const ENERGY_CHARTS_URL = "https://api.energy-charts.info/price";
 const ROME_TZ = "Europe/Rome";
 
+/** Per-request caps so a slow upstream cannot consume the 60s Vercel Hobby budget. */
+export const ENTSOE_TIMEOUT_MS = 10_000;
+export const ENERGY_CHARTS_TIMEOUT_MS = 8_000;
+
+function abortSignal(timeoutMs: number, extra?: AbortSignal) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!extra) return timeout;
+  return AbortSignal.any([timeout, extra]);
+}
+
 export type PriceSlot = {
   zone: MarketZoneId;
   deliveryDate: string;
@@ -198,7 +208,7 @@ export async function fetchEntsoePrices(options: {
   const res = await fetch(url, {
     headers: { Accept: "application/xml, text/xml, */*", "User-Agent": "kilowattebanane/1.0" },
     cache: "no-store",
-    signal: AbortSignal.timeout(12_000),
+    signal: abortSignal(ENTSOE_TIMEOUT_MS),
   }).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : "fetch failed";
     throw new Error(`ENTSO-E timeout: ${message}`);
@@ -216,6 +226,7 @@ export async function fetchEnergyChartsPrices(options: {
   zone: MarketZoneId;
   startDate: string;
   endDate: string;
+  signal?: AbortSignal;
 }): Promise<PriceSlot[]> {
   const url = new URL(ENERGY_CHARTS_URL);
   url.searchParams.set("bzn", options.zone);
@@ -225,7 +236,10 @@ export async function fetchEnergyChartsPrices(options: {
   const res = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "kilowattebanane/1.0" },
     cache: "no-store",
-    signal: AbortSignal.timeout(20_000),
+    signal: abortSignal(ENERGY_CHARTS_TIMEOUT_MS, options.signal),
+  }).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "fetch failed";
+    throw new Error(`energy-charts timeout: ${message}`);
   });
   if (!res.ok) {
     throw new Error(`energy-charts HTTP ${res.status}`);

@@ -14,6 +14,9 @@ import { createSecretClient } from "@/lib/supabase/secret";
 
 const ZONES = Object.keys(MARKET_ZONES) as MarketZoneId[];
 const UPSERT_CHUNK = 500;
+/** Seven Italian zones; keep them in one wave so the Hobby 60s budget holds. */
+const ZONE_PULL_CONCURRENCY = 7;
+const ENERGY_CHARTS_MAX_ATTEMPTS = 2;
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,10 +31,41 @@ export type PullSummary = {
   errors: { zone: MarketZoneId; message: string }[];
 };
 
+type PullRunState = {
+  skipEntsoe: boolean;
+  skipEnergyCharts: boolean;
+  energyChartsAbort: AbortController;
+};
+
 function chunk<T>(items: T[], size: number) {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  mapper: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      try {
+        results[index] = { status: "fulfilled", value: await mapper(items[index]) };
+      } catch (reason) {
+        results[index] = { status: "rejected", reason };
+      }
+    }
+  }
+
+  const workerCount = Math.min(Math.max(1, concurrency), Math.max(1, items.length));
+  await Promise.all(Array.from({ length: items.length === 0 ? 0 : workerCount }, () => worker()));
+  return results;
 }
 
 export function pullWindow(daysBack: number, aheadDays = 1) {
@@ -96,6 +130,16 @@ function isEntsoeUnavailable(error: unknown) {
   return /HTTP (401|403|404)|TimeoutError|Timeout|aborted|fetch failed/i.test(haystack);
 }
 
+function isEnergyChartsServerError(error: unknown) {
+  return error instanceof Error && /energy-charts HTTP 5\d\d/.test(error.message);
+}
+
+function markEnergyChartsDown(state: PullRunState) {
+  if (state.skipEnergyCharts) return;
+  state.skipEnergyCharts = true;
+  state.energyChartsAbort.abort();
+}
+
 function slotKey(zone: MarketZoneId, date: string) {
   return `${zone}:${date}`;
 }
@@ -151,12 +195,13 @@ async function pullZone(options: {
   periodStart: Date;
   periodEnd: Date;
   apiKey: string;
-  skipEntsoe: boolean;
+  state: PullRunState;
 }): Promise<ZonePullResult & { slots: PriceSlot[]; disableEntsoe?: boolean }> {
   let disableEntsoe = false;
   let best: { source: "entsoe" | "energy-charts"; slots: PriceSlot[] } | undefined;
+  const { state } = options;
 
-  if (!options.skipEntsoe) {
+  if (!state.skipEntsoe) {
     try {
       const slots = await fetchEntsoePrices({
         zone: options.zone,
@@ -173,13 +218,28 @@ async function pullZone(options: {
     }
   }
 
+  if (state.skipEnergyCharts) {
+    if (best) {
+      return {
+        zone: options.zone,
+        source: best.source,
+        slotCount: best.slots.length,
+        slots: best.slots,
+        disableEntsoe,
+      };
+    }
+    throw new Error("energy-charts skipped after HTTP 5xx");
+  }
+
   let lastError: unknown;
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < ENERGY_CHARTS_MAX_ATTEMPTS; attempt++) {
+    if (state.skipEnergyCharts) break;
     try {
       const slots = await fetchEnergyChartsPrices({
         zone: options.zone,
         startDate: options.from,
         endDate: options.to,
+        signal: state.energyChartsAbort.signal,
       });
       if (
         windowIsComplete(slots, options.from, options.to) ||
@@ -195,9 +255,13 @@ async function pullZone(options: {
       }
     } catch (error) {
       lastError = error;
+      if (isEnergyChartsServerError(error)) {
+        markEnergyChartsDown(state);
+        break;
+      }
       const retryable = error instanceof Error && /HTTP 429/.test(error.message);
-      if (!retryable || attempt === 4) break;
-      await sleep(2500 * 2 ** attempt);
+      if (!retryable || attempt === ENERGY_CHARTS_MAX_ATTEMPTS - 1) break;
+      await sleep(1000 * 2 ** attempt);
     }
   }
 
@@ -236,7 +300,7 @@ async function pullDayAheadForWindow(
   const apiKey = process.env.ENTSOE_API_KEY;
   if (!apiKey) throw new Error("Missing ENTSOE_API_KEY");
 
-  const zones: ZonePullResult[] = [];
+  const zoneResults = new Map<MarketZoneId, ZonePullResult>();
   const errors: PullSummary["errors"] = [];
   const allSlots: PriceSlot[] = [];
   const { dates, completeKeys, completeZones } = await existingCompleteKeys(
@@ -244,36 +308,49 @@ async function pullDayAheadForWindow(
     window.to,
     zoneIds,
   );
-  let skipEntsoe = false;
 
+  const pendingZones: MarketZoneId[] = [];
   for (const zone of zoneIds) {
     if (completeZones.has(zone)) {
-      zones.push({ zone, source: "skipped", slotCount: 0 });
-      continue;
+      zoneResults.set(zone, { zone, source: "skipped", slotCount: 0 });
+    } else {
+      pendingZones.push(zone);
     }
-    try {
-      const result = await pullZone({
-        zone,
-        from: window.from,
-        to: window.to,
-        periodStart: window.periodStart,
-        periodEnd: window.periodEnd,
-        apiKey,
-        skipEntsoe,
+  }
+
+  const state: PullRunState = {
+    skipEntsoe: false,
+    skipEnergyCharts: false,
+    energyChartsAbort: new AbortController(),
+  };
+
+  const settled = await mapWithConcurrency(pendingZones, ZONE_PULL_CONCURRENCY, (zone) =>
+    pullZone({
+      zone,
+      from: window.from,
+      to: window.to,
+      periodStart: window.periodStart,
+      periodEnd: window.periodEnd,
+      apiKey,
+      state,
+    }),
+  );
+
+  for (const [index, result] of settled.entries()) {
+    const zone = pendingZones[index];
+    if (result.status === "fulfilled") {
+      if (result.value.disableEntsoe) state.skipEntsoe = true;
+      zoneResults.set(result.value.zone, {
+        zone: result.value.zone,
+        source: result.value.source,
+        slotCount: result.value.slotCount,
       });
-      if (result.disableEntsoe) skipEntsoe = true;
-      zones.push({
-        zone: result.zone,
-        source: result.source,
-        slotCount: result.slotCount,
-      });
-      allSlots.push(...result.slots);
-      await sleep(400);
-    } catch (error) {
-      if (isEntsoeUnavailable(error)) skipEntsoe = true;
+      allSlots.push(...result.value.slots);
+    } else {
+      if (isEntsoeUnavailable(result.reason)) state.skipEntsoe = true;
       errors.push({
         zone,
-        message: error instanceof Error ? error.message : String(error),
+        message: result.reason instanceof Error ? result.reason.message : String(result.reason),
       });
     }
   }
@@ -305,7 +382,10 @@ async function pullDayAheadForWindow(
     to: window.to,
     upserted,
     incompleteDates,
-    zones,
+    zones: zoneIds.flatMap((zone) => {
+      const result = zoneResults.get(zone);
+      return result ? [result] : [];
+    }),
     errors,
   };
 }
