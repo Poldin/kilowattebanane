@@ -5,6 +5,7 @@ import { MARKET_ZONES, dateFromParam, type MarketZoneId } from "@/lib/market-zon
 import { withCronRoute } from "@/lib/cron-route";
 
 export const dynamic = "force-dynamic";
+/** Vercel Hobby ceiling. Zone fetches run in parallel with per-source timeouts. */
 export const maxDuration = 60;
 
 async function handle(request: NextRequest) {
