@@ -111,12 +111,14 @@ export function TernaForeignFlowCard({
   annual,
   dailyConsumptionGwh,
   annualConsumptionGwh,
+  annualShareNetGwh,
 }: {
   daily: ForeignFlowDay | null;
   dailyDateLabel: string | null;
   annual: ForeignFlowAnnual | null;
   dailyConsumptionGwh?: number | null;
   annualConsumptionGwh?: number | null;
+  annualShareNetGwh?: number | null;
 }) {
   const [mode, setMode] = useState<ViewMode>(daily ? "day" : "year");
   const activeMode: ViewMode = mode === "year" && annual ? "year" : daily ? "day" : "year";
@@ -131,7 +133,7 @@ export function TernaForeignFlowCard({
     .sort((x, y) => Math.abs(y.net_import_gwh) - Math.abs(x.net_import_gwh));
   const totalAbs = rows.reduce((s, r) => s + Math.abs(r.net_import_gwh), 0);
   const demandShare = formatDemandShare(
-    net,
+    activeMode === "year" ? (annualShareNetGwh ?? Number.NaN) : net,
     activeMode === "year" ? annualConsumptionGwh : dailyConsumptionGwh,
   );
 

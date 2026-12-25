@@ -4,9 +4,9 @@ import { TernaForeignFlowCard } from "@/components/TernaForeignFlowCard";
 import {
   getForeignFlow,
   getForeignFlowAnnual,
+  getForeignFlowAnnualShare,
   getTotalLoad,
   getTotalLoadConsumption,
-  getTotalLoadConsumptionRange,
   getGridBalance,
   getWindForecast,
 } from "@/lib/terna/data";
@@ -46,19 +46,15 @@ function Strong({ children }: { children: ReactNode }) {
 type Block = { key: string; title: string; body: React.ReactNode; wide?: boolean };
 
 export async function TernaStats() {
-  const [flow, annualFlow, wind, load, balance] = await Promise.all([
+  const [flow, annualFlow, annualShare, wind, load, balance] = await Promise.all([
     getForeignFlow(),
     getForeignFlowAnnual(),
+    getForeignFlowAnnualShare(),
     getWindForecast(),
     getTotalLoad(),
     getGridBalance(),
   ]);
-  const [dailyConsumption, annualConsumption] = await Promise.all([
-    flow ? getTotalLoadConsumption(flow.date) : Promise.resolve(null),
-    annualFlow
-      ? getTotalLoadConsumptionRange(annualFlow.from_date, annualFlow.to_date, annualFlow.days)
-      : Promise.resolve(null),
-  ]);
+  const dailyConsumption = flow ? await getTotalLoadConsumption(flow.date) : null;
 
   const blocks: Block[] = [];
 
@@ -86,7 +82,8 @@ export async function TernaStats() {
           dailyDateLabel={flow ? dateLabel(flow.date) : null}
           annual={annualFlow}
           dailyConsumptionGwh={dailyConsumption?.consumption_gwh ?? null}
-          annualConsumptionGwh={annualConsumption?.consumption_gwh ?? null}
+          annualConsumptionGwh={annualShare?.consumption_gwh ?? null}
+          annualShareNetGwh={annualShare?.net_import_gwh ?? null}
         />
       ),
     });

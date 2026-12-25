@@ -496,48 +496,121 @@ async function loadTotalLoadConsumption(date: string): Promise<TotalLoadConsumpt
   return { date, consumption_gwh: summary.consumption_gwh, slots: summary.slots };
 }
 
-export type TotalLoadConsumptionRange = {
+/** Sotto questa copertura il rapporto 12 mesi import/consumi non è abbastanza rappresentativo. */
+const ANNUAL_SHARE_MIN_DAYS = 350;
+const ANNUAL_SHARE_MIN_COVERAGE = 0.95;
+
+export type ForeignFlowAnnualShare = {
   from_date: string;
   to_date: string;
   days: number;
+  net_import_gwh: number;
   consumption_gwh: number;
 };
 
-async function loadTotalLoadConsumptionRange(
-  fromDate: string,
-  toDate: string,
-  expectedDays: number,
-): Promise<TotalLoadConsumptionRange | null> {
-  if (!(expectedDays > 0) || fromDate > toDate) return null;
-  const client = createAdminClient();
+function inclusiveDays(fromDate: string, toDate: string) {
+  let n = 0;
+  for (let d = fromDate; d <= toDate; d = addCalendarDays(d, 1)) n += 1;
+  return n;
+}
+
+async function loadPaged<T>(
+  query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
   const PAGE = 1000;
-  const rows: { delivery_date: string; consumption_gwh: number | string; slots: number | string }[] = [];
+  const rows: T[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await client
-      .from("terna_total_load_daily")
-      .select("delivery_date, consumption_gwh, slots")
-      .gte("delivery_date", fromDate)
-      .lte("delivery_date", toDate)
-      .order("delivery_date", { ascending: true })
-      .range(offset, offset + PAGE - 1);
+    const { data, error } = await query(offset, offset + PAGE - 1);
     if (error) throw new Error(error.message);
     if (!data?.length) break;
     rows.push(...data);
     if (data.length < PAGE) break;
   }
-  const complete = rows.filter((row) => {
+  return rows;
+}
+
+/**
+ * Quota 12 mesi: somma scambi e consumi solo sui giorni presenti in entrambe le serie.
+ * Un buco in una tabella non deve azzerare la percentuale se l'overlap resta ampio.
+ */
+async function loadForeignFlowAnnualShare(): Promise<ForeignFlowAnnualShare | null> {
+  const toDate = await latestDay("terna_foreign_flow_daily", addCalendarDays(romeToday(), -1));
+  if (!toDate) return null;
+  const fromDate = addCalendarDays(toDate, -364);
+  const windowDays = inclusiveDays(fromDate, toDate);
+  if (!(windowDays > 0)) return null;
+
+  const client = createAdminClient();
+  const flowRows = await loadPaged<{
+    delivery_date: string;
+    import_mwh: number | string;
+    export_mwh: number | string;
+    net_mwh: number | string;
+    slots: number | string;
+  }>((from, to) =>
+    client
+      .from("terna_foreign_flow_daily")
+      .select("delivery_date, import_mwh, export_mwh, net_mwh, slots")
+      .gte("delivery_date", fromDate)
+      .lte("delivery_date", toDate)
+      .order("delivery_date", { ascending: true })
+      .order("country", { ascending: true })
+      .range(from, to),
+  );
+  const loadRows = await loadPaged<{
+    delivery_date: string;
+    consumption_gwh: number | string;
+    slots: number | string;
+  }>((from, to) =>
+    client
+      .from("terna_total_load_daily")
+      .select("delivery_date, consumption_gwh, slots")
+      .gte("delivery_date", fromDate)
+      .lte("delivery_date", toDate)
+      .order("delivery_date", { ascending: true })
+      .range(from, to),
+  );
+
+  const flowMinSlots = new Map<string, number>();
+  const flowNet = new Map<string, number>();
+  for (const row of flowRows) {
+    const date = String(row.delivery_date);
+    const slots = num(row.slots);
+    if (slots == null) continue;
+    const prev = flowMinSlots.get(date);
+    flowMinSlots.set(date, prev == null ? slots : Math.min(prev, slots));
+    const imp = num(row.import_mwh) ?? 0;
+    const exp = num(row.export_mwh) ?? 0;
+    const net = num(row.net_mwh) ?? imp - exp;
+    flowNet.set(date, (flowNet.get(date) ?? 0) + net);
+  }
+
+  const loadByDay = new Map<string, number>();
+  for (const row of loadRows) {
     const gwh = num(row.consumption_gwh);
     const slots = num(row.slots);
-    return gwh != null && gwh > 0 && slots != null && slots >= MIN_LOAD_SLOTS;
-  });
-  // Stesso numero di giorni degli scambi: se manca anche un giorno il rapporto non è confrontabile.
-  if (complete.length !== expectedDays) return null;
-  const consumption = complete.reduce((s, row) => s + (num(row.consumption_gwh) ?? 0), 0);
-  if (!(consumption > 0)) return null;
+    if (gwh != null && gwh > 0 && slots != null && slots >= MIN_LOAD_SLOTS) {
+      loadByDay.set(String(row.delivery_date), gwh);
+    }
+  }
+
+  const overlap: string[] = [];
+  for (const [date, slots] of flowMinSlots) {
+    if (slots >= MIN_LOAD_SLOTS && loadByDay.has(date) && flowNet.has(date)) overlap.push(date);
+  }
+  if (overlap.length < ANNUAL_SHARE_MIN_DAYS || overlap.length / windowDays < ANNUAL_SHARE_MIN_COVERAGE) {
+    return null;
+  }
+
+  const netMwh = overlap.reduce((s, date) => s + (flowNet.get(date) ?? 0), 0);
+  const consumption = overlap.reduce((s, date) => s + (loadByDay.get(date) ?? 0), 0);
+  if (!(consumption > 0) || !Number.isFinite(netMwh)) return null;
+  overlap.sort();
   return {
-    from_date: fromDate,
-    to_date: toDate,
-    days: complete.length,
+    from_date: overlap[0],
+    to_date: overlap[overlap.length - 1],
+    days: overlap.length,
+    net_import_gwh: round1(netMwh / 1000),
     consumption_gwh: round1(consumption),
   };
 }
@@ -567,14 +640,8 @@ const getCachedTotalLoadConsumption = unstable_cache(
 );
 export const getTotalLoadConsumption = (date: string) => getCachedTotalLoadConsumption(date);
 
-const getCachedTotalLoadConsumptionRange = unstable_cache(
-  (fromDate: string, toDate: string, expectedDays: number) =>
-    safe(() => loadTotalLoadConsumptionRange(fromDate, toDate, expectedDays)),
-  ["terna-total-load-consumption-range"],
-  CACHE,
-);
-export const getTotalLoadConsumptionRange = (fromDate: string, toDate: string, expectedDays: number) =>
-  getCachedTotalLoadConsumptionRange(fromDate, toDate, expectedDays);
+export const getForeignFlowAnnualShare = () =>
+  unstable_cache(() => safe(loadForeignFlowAnnualShare), ["terna-foreign-flow-annual-share"], CACHE)();
 
 export type GridBalance = {
   costs: {
