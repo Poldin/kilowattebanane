@@ -16,6 +16,14 @@ const MIN_GAP_MS = 1_150; // limite Terna: 1 chiamata al secondo
 const UPSERT_CHUNK = 500;
 /** Oltre questo tempo non si iniziano nuove chiamate (maxDuration della route = 300 s). */
 const TIME_BUDGET_MS = 240_000;
+/** Finestra già usata in produzione: 3 giorni per chiamata, sotto i limiti Terna. */
+const API_WINDOW_DAYS = 3;
+/** Giorni recenti sempre riscaricati, anche se già in archivio (Terna può revisionarli). */
+const REFRESH_DAYS = 3;
+/** Il cron cerca e ricuce i giorni mancanti in questa finestra recente. */
+const LOOKBACK_DAYS = 14;
+/** Giorno con almeno 23 ore di punti a 15 minuti (92/96/100 nei cambi d'ora). */
+const MIN_DAY_SLOTS = 88;
 
 export const TERNA_DATASETS = [
   "foreign_flow",
@@ -159,6 +167,80 @@ function range(today: string, from: number, to: number) {
   return { dateFrom: toTernaDate(addCalendarDays(today, -from)), dateTo: toTernaDate(addCalendarDays(today, -to)) };
 }
 
+function ymdRange(from: string, to: string) {
+  return { dateFrom: toTernaDate(from), dateTo: toTernaDate(to) };
+}
+
+function calendarDays(from: string, to: string) {
+  const days: string[] = [];
+  for (let d = from; d <= to; d = addCalendarDays(d, 1)) days.push(d);
+  return days;
+}
+
+/** Raggruppa le date mancanti in finestre inclusive da al massimo API_WINDOW_DAYS. */
+function coveringWindows(dates: string[], maxDate: string) {
+  const sorted = [...new Set(dates)].sort();
+  const windows: { dateFrom: string; dateTo: string }[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    const from = sorted[i];
+    let to = addCalendarDays(from, API_WINDOW_DAYS - 1);
+    if (to > maxDate) to = maxDate;
+    windows.push(ymdRange(from, to));
+    i += 1;
+    while (i < sorted.length && sorted[i] <= to) i += 1;
+  }
+  return windows;
+}
+
+function datesToFetch(today: string, stored: Set<string>) {
+  const yesterday = addCalendarDays(today, -1);
+  const lookbackFrom = addCalendarDays(today, -LOOKBACK_DAYS);
+  const refreshFrom = addCalendarDays(today, -REFRESH_DAYS);
+  return calendarDays(lookbackFrom, yesterday).filter((d) => d >= refreshFrom || !stored.has(d));
+}
+
+async function completeForeignFlowDays(from: string, to: string): Promise<Set<string>> {
+  const { data, error } = await createSecretClient()
+    .from("terna_foreign_flow_daily")
+    .select("delivery_date, slots")
+    .gte("delivery_date", from)
+    .lte("delivery_date", to);
+  if (error) throw new Error("terna_foreign_flow_daily: " + error.message);
+  const minSlots = new Map<string, number>();
+  for (const row of data ?? []) {
+    const date = String(row.delivery_date);
+    const slots = Number(row.slots);
+    if (!Number.isFinite(slots)) continue;
+    const prev = minSlots.get(date);
+    minSlots.set(date, prev == null ? slots : Math.min(prev, slots));
+  }
+  return new Set([...minSlots.entries()].filter(([, slots]) => slots >= MIN_DAY_SLOTS).map(([date]) => date));
+}
+
+async function completeTotalLoadDays(from: string, to: string): Promise<Set<string>> {
+  const { data, error } = await createSecretClient()
+    .from("terna_total_load_daily")
+    .select("delivery_date, consumption_gwh, slots")
+    .gte("delivery_date", from)
+    .lte("delivery_date", to);
+  if (error) throw new Error("terna_total_load_daily: " + error.message);
+  const days = new Set<string>();
+  for (const row of data ?? []) {
+    const gwh = Number(row.consumption_gwh);
+    const slots = Number(row.slots);
+    if (gwh > 0 && slots >= MIN_DAY_SLOTS) days.add(String(row.delivery_date));
+  }
+  return days;
+}
+
+function completeDayNote(dates: string[]) {
+  const sorted = [...dates].sort();
+  if (sorted.length === 0) return "nessun giorno completo";
+  if (sorted.length === 1) return sorted[0];
+  return sorted.length + " giorni, " + sorted[0] + "–" + sorted[sorted.length - 1];
+}
+
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -226,10 +308,8 @@ function aggregateForeignFlowDaily(rows: ForeignFlowRow[]) {
   return daily;
 }
 
-async function pullForeignFlow(caller: Caller, today: string): Promise<TernaDatasetResult> {
-  const json = await tryGet(caller, "/transmission/v2.0/physical-foreign-flow", range(today, 3, 1), "physical_foreign_flow");
-  if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
-  const parsed = rowsOf(json, "physical_foreign_flow")
+function parseForeignFlow(json: Record<string, unknown>, today: string): ForeignFlowRow[] {
+  return rowsOf(json, "physical_foreign_flow")
     .map((row) => {
       const slot = ternaTimestamp(row.date, row.date_offset);
       const date = ternaLocalDate(row.date);
@@ -245,14 +325,58 @@ async function pullForeignFlow(caller: Caller, today: string): Promise<TernaData
       };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date < today);
-  const { latest, rows } = latestOnly(parsed);
-  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
-  const n = await upsert("terna_foreign_flow", rows, "slot_start,country");
-  const dailyRows = aggregateForeignFlowDaily(rows);
-  if (dailyRows.length > 0) {
-    await upsert("terna_foreign_flow_daily", dailyRows, "delivery_date,country");
+}
+
+function completeForeignFlowRows(rows: ForeignFlowRow[]) {
+  const daily = aggregateForeignFlowDaily(rows);
+  const minSlots = new Map<string, number>();
+  for (const row of daily) {
+    const prev = minSlots.get(row.delivery_date);
+    minSlots.set(row.delivery_date, prev == null ? row.slots : Math.min(prev, row.slots));
   }
-  return { ok: true, rows: n, note: latest };
+  const complete = new Set(
+    [...minSlots.entries()].filter(([, slots]) => slots >= MIN_DAY_SLOTS).map(([date]) => date),
+  );
+  return {
+    rows: rows.filter((row) => complete.has(row.delivery_date)),
+    daily: daily.filter((row) => complete.has(row.delivery_date)),
+    dates: [...complete].sort(),
+  };
+}
+
+async function pullForeignFlow(caller: Caller, today: string): Promise<TernaDatasetResult> {
+  const lookbackFrom = addCalendarDays(today, -LOOKBACK_DAYS);
+  const yesterday = addCalendarDays(today, -1);
+  let stored = new Set<string>();
+  try {
+    stored = await completeForeignFlowDays(lookbackFrom, yesterday);
+  } catch (error) {
+    console.log("[terna] foreign_flow lettura giorni", { error: errMsg(error) });
+  }
+  const windows = coveringWindows(datesToFetch(today, stored), yesterday);
+  if (windows.length === 0) return { ok: true, rows: 0, note: "nessun giorno da scaricare" };
+
+  const parsed: ForeignFlowRow[] = [];
+  let failed = 0;
+  for (const window of windows) {
+    const json = await tryGet(caller, "/transmission/v2.0/physical-foreign-flow", window, "physical_foreign_flow");
+    if (!json) {
+      failed += 1;
+      continue;
+    }
+    parsed.push(...parseForeignFlow(json, today));
+  }
+  if (parsed.length === 0) {
+    return { ok: false, rows: 0, note: failed ? "chiamata fallita" : "nessun dato negli ultimi " + LOOKBACK_DAYS + " giorni" };
+  }
+  const complete = completeForeignFlowRows(parsed);
+  if (complete.rows.length === 0) return { ok: false, rows: 0, note: "nessun giorno completo negli ultimi " + LOOKBACK_DAYS + " giorni" };
+  const n = await upsert("terna_foreign_flow", complete.rows, "slot_start,country");
+  if (complete.daily.length > 0) {
+    await upsert("terna_foreign_flow_daily", complete.daily, "delivery_date,country");
+  }
+  const note = completeDayNote(complete.dates) + (failed ? "; " + failed + " finestre fallite" : "");
+  return { ok: failed === 0, rows: n, note };
 }
 
 async function pullInstalledCapacity(caller: Caller, today: string): Promise<TernaDatasetResult> {
@@ -399,10 +523,8 @@ function aggregateTotalLoadDaily(rows: TotalLoadRow[]) {
   return daily;
 }
 
-async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatasetResult> {
-  const json = await tryGet(caller, "/load/v2.0/total-load", range(today, 3, 1), "total_load");
-  if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
-  const parsed = rowsOf(json, "total_load")
+function parseTotalLoad(json: Record<string, unknown>, today: string): TotalLoadRow[] {
+  return rowsOf(json, "total_load")
     .map((row) => {
       const slot = ternaTimestamp(row.date, row.date_offset);
       const date = ternaLocalDate(row.date);
@@ -416,14 +538,51 @@ async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatase
       };
     })
     .filter((row): row is NonNullable<typeof row> => row !== null && row.delivery_date < today);
-  const { latest, rows } = latestOnly(parsed);
-  if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
-  const n = await upsert("terna_total_load", rows, "slot_start,bidding_zone");
-  const dailyRows = aggregateTotalLoadDaily(rows);
-  if (dailyRows.length > 0) {
-    await upsert("terna_total_load_daily", dailyRows, "delivery_date");
+}
+
+function completeTotalLoadRows(rows: TotalLoadRow[]) {
+  const daily = aggregateTotalLoadDaily(rows).filter((row) => row.slots >= MIN_DAY_SLOTS && row.consumption_gwh > 0);
+  const complete = new Set(daily.map((row) => row.delivery_date));
+  return {
+    rows: rows.filter((row) => complete.has(row.delivery_date)),
+    daily,
+    dates: [...complete].sort(),
+  };
+}
+
+async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatasetResult> {
+  const lookbackFrom = addCalendarDays(today, -LOOKBACK_DAYS);
+  const yesterday = addCalendarDays(today, -1);
+  let stored = new Set<string>();
+  try {
+    stored = await completeTotalLoadDays(lookbackFrom, yesterday);
+  } catch (error) {
+    console.log("[terna] total_load lettura giorni", { error: errMsg(error) });
   }
-  return { ok: true, rows: n, note: latest };
+  const windows = coveringWindows(datesToFetch(today, stored), yesterday);
+  if (windows.length === 0) return { ok: true, rows: 0, note: "nessun giorno da scaricare" };
+
+  const parsed: TotalLoadRow[] = [];
+  let failed = 0;
+  for (const window of windows) {
+    const json = await tryGet(caller, "/load/v2.0/total-load", window, "total_load");
+    if (!json) {
+      failed += 1;
+      continue;
+    }
+    parsed.push(...parseTotalLoad(json, today));
+  }
+  if (parsed.length === 0) {
+    return { ok: false, rows: 0, note: failed ? "chiamata fallita" : "nessun dato negli ultimi " + LOOKBACK_DAYS + " giorni" };
+  }
+  const complete = completeTotalLoadRows(parsed);
+  if (complete.rows.length === 0) return { ok: false, rows: 0, note: "nessun giorno completo negli ultimi " + LOOKBACK_DAYS + " giorni" };
+  const n = await upsert("terna_total_load", complete.rows, "slot_start,bidding_zone");
+  if (complete.daily.length > 0) {
+    await upsert("terna_total_load_daily", complete.daily, "delivery_date");
+  }
+  const note = completeDayNote(complete.dates) + (failed ? "; " + failed + " finestre fallite" : "");
+  return { ok: failed === 0, rows: n, note };
 }
 
 const MSD_SESSIONS = ["MSD1", "MSD2", "MSD3", "MSD4", "MSD5", "MSD6", "MB"];
@@ -502,20 +661,26 @@ async function isDatasetFresh(key: TernaDatasetKey, today: string): Promise<bool
   try {
     switch (key) {
       case "foreign_flow": {
-        const [rawOk, dailyOk] = await Promise.all([
+        const lookbackFrom = addCalendarDays(today, -LOOKBACK_DAYS);
+        const [rawOk, dailyOk, stored] = await Promise.all([
           hasRowSince("terna_foreign_flow", yesterday),
           hasRowSince("terna_foreign_flow_daily", yesterday),
+          completeForeignFlowDays(lookbackFrom, yesterday),
         ]);
-        return rawOk && dailyOk;
+        const missing = calendarDays(lookbackFrom, yesterday).some((d) => !stored.has(d));
+        return rawOk && dailyOk && !missing;
       }
       case "wind_forecast":
         return hasRowSince("terna_wind_forecast", today);
       case "total_load": {
-        const [rawOk, dailyOk] = await Promise.all([
+        const lookbackFrom = addCalendarDays(today, -LOOKBACK_DAYS);
+        const [rawOk, dailyOk, stored] = await Promise.all([
           hasRowSince("terna_total_load", yesterday),
           hasRowSince("terna_total_load_daily", yesterday),
+          completeTotalLoadDays(lookbackFrom, yesterday),
         ]);
-        return rawOk && dailyOk;
+        const missing = calendarDays(lookbackFrom, yesterday).some((d) => !stored.has(d));
+        return rawOk && dailyOk && !missing;
       }
       case "msd_costs":
         return hasRowSince("terna_msd_costs", yesterday);
