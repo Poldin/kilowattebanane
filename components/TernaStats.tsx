@@ -5,6 +5,8 @@ import {
   getForeignFlow,
   getForeignFlowAnnual,
   getTotalLoad,
+  getTotalLoadConsumption,
+  getTotalLoadConsumptionRange,
   getGridBalance,
   getWindForecast,
 } from "@/lib/terna/data";
@@ -51,6 +53,12 @@ export async function TernaStats() {
     getTotalLoad(),
     getGridBalance(),
   ]);
+  const [dailyConsumption, annualConsumption] = await Promise.all([
+    flow ? getTotalLoadConsumption(flow.date) : Promise.resolve(null),
+    annualFlow
+      ? getTotalLoadConsumptionRange(annualFlow.from_date, annualFlow.to_date, annualFlow.days)
+      : Promise.resolve(null),
+  ]);
 
   const blocks: Block[] = [];
 
@@ -77,6 +85,8 @@ export async function TernaStats() {
           daily={flow}
           dailyDateLabel={flow ? dateLabel(flow.date) : null}
           annual={annualFlow}
+          dailyConsumptionGwh={dailyConsumption?.consumption_gwh ?? null}
+          annualConsumptionGwh={annualConsumption?.consumption_gwh ?? null}
         />
       ),
     });

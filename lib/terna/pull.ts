@@ -352,6 +352,53 @@ async function pullWindForecast(caller: Caller, today: string): Promise<TernaDat
   return { ok: true, rows: n, note: missingValue ? "valore MW mancante su " + missingValue + " righe" : undefined };
 }
 
+type TotalLoadRow = {
+  slot_start: string;
+  delivery_date: string;
+  bidding_zone: string;
+  load_mw: number | null;
+  forecast_load_mw: number | null;
+};
+
+function aggregateTotalLoadDaily(rows: TotalLoadRow[]) {
+  const byDay = new Map<string, TotalLoadRow[]>();
+  for (const row of rows) {
+    const list = byDay.get(row.delivery_date);
+    if (list) list.push(row);
+    else byDay.set(row.delivery_date, [row]);
+  }
+  const daily: { delivery_date: string; consumption_gwh: number; slots: number }[] = [];
+  for (const [date, dayRows] of byDay.entries()) {
+    const bySlot = new Map<string, { mw: number; national: number | null; zones: Set<string> }>();
+    for (const row of dayRows) {
+      if (row.load_mw == null) continue;
+      const slot = bySlot.get(row.slot_start) ?? { mw: 0, national: null, zones: new Set<string>() };
+      if (row.bidding_zone.trim().toLowerCase() === "italy" || row.bidding_zone.trim().toLowerCase() === "italia") {
+        slot.national = row.load_mw;
+      } else {
+        slot.mw += row.load_mw;
+        slot.zones.add(row.bidding_zone);
+      }
+      bySlot.set(row.slot_start, slot);
+    }
+    const all = [...bySlot.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    if (!all.length) continue;
+    const maxZones = Math.max(...all.map(([, v]) => v.zones.size));
+    const complete = all
+      .filter(([, v]) => v.national != null || v.zones.size === maxZones)
+      .map(([t, v]) => [t, v.national ?? v.mw] as const);
+    if (!complete.length) continue;
+    const h = slotHours(complete.map(([t]) => t));
+    const consumption = complete.reduce((s, [, mw]) => s + mw * h, 0) / 1000;
+    daily.push({
+      delivery_date: date,
+      consumption_gwh: round3(consumption),
+      slots: complete.length,
+    });
+  }
+  return daily;
+}
+
 async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatasetResult> {
   const json = await tryGet(caller, "/load/v2.0/total-load", range(today, 3, 1), "total_load");
   if (!json) return { ok: false, rows: 0, note: "chiamata fallita" };
@@ -372,6 +419,10 @@ async function pullTotalLoad(caller: Caller, today: string): Promise<TernaDatase
   const { latest, rows } = latestOnly(parsed);
   if (rows.length === 0) return { ok: false, rows: 0, note: "nessun dato negli ultimi 3 giorni" };
   const n = await upsert("terna_total_load", rows, "slot_start,bidding_zone");
+  const dailyRows = aggregateTotalLoadDaily(rows);
+  if (dailyRows.length > 0) {
+    await upsert("terna_total_load_daily", dailyRows, "delivery_date");
+  }
   return { ok: true, rows: n, note: latest };
 }
 
@@ -459,8 +510,13 @@ async function isDatasetFresh(key: TernaDatasetKey, today: string): Promise<bool
       }
       case "wind_forecast":
         return hasRowSince("terna_wind_forecast", today);
-      case "total_load":
-        return hasRowSince("terna_total_load", yesterday);
+      case "total_load": {
+        const [rawOk, dailyOk] = await Promise.all([
+          hasRowSince("terna_total_load", yesterday),
+          hasRowSince("terna_total_load_daily", yesterday),
+        ]);
+        return rawOk && dailyOk;
+      }
       case "msd_costs":
         return hasRowSince("terna_msd_costs", yesterday);
       case "macrozonal_imbalance":
