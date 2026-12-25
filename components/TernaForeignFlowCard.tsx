@@ -22,6 +22,23 @@ function formatGrossShare(part: number, total: number) {
   return `${nf(1).format((part / total) * 100)}%`;
 }
 
+/** Quota del saldo netto sui consumi italiani. Null se manca un denominatore valido. */
+function formatDemandShare(netImportGwh: number, consumptionGwh: number | null | undefined) {
+  if (consumptionGwh == null || !(consumptionGwh > 0) || !Number.isFinite(netImportGwh)) return null;
+  const pct = (Math.abs(netImportGwh) / consumptionGwh) * 100;
+  if (!Number.isFinite(pct)) return null;
+  return `${nf(1).format(pct)}%`;
+}
+
+function DemandShare({ share }: { share: string | null }) {
+  if (!share) return null;
+  return (
+    <>
+      , pari al <Strong>{share}</Strong> dei consumi italiani
+    </>
+  );
+}
+
 function formatShortDate(ymd: string) {
   const [year, month, day] = ymd.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day, 12)).toLocaleDateString("it-IT", {
@@ -92,10 +109,14 @@ export function TernaForeignFlowCard({
   daily,
   dailyDateLabel,
   annual,
+  dailyConsumptionGwh,
+  annualConsumptionGwh,
 }: {
   daily: ForeignFlowDay | null;
   dailyDateLabel: string | null;
   annual: ForeignFlowAnnual | null;
+  dailyConsumptionGwh?: number | null;
+  annualConsumptionGwh?: number | null;
 }) {
   const [mode, setMode] = useState<ViewMode>(daily ? "day" : "year");
   const activeMode: ViewMode = mode === "year" && annual ? "year" : daily ? "day" : "year";
@@ -109,6 +130,10 @@ export function TernaForeignFlowCard({
     .filter((c) => Math.abs(c.net_import_gwh) > 0)
     .sort((x, y) => Math.abs(y.net_import_gwh) - Math.abs(x.net_import_gwh));
   const totalAbs = rows.reduce((s, r) => s + Math.abs(r.net_import_gwh), 0);
+  const demandShare = formatDemandShare(
+    net,
+    activeMode === "year" ? annualConsumptionGwh : dailyConsumptionGwh,
+  );
 
   return (
     <>
@@ -150,23 +175,27 @@ export function TernaForeignFlowCard({
           net >= 0 ? (
             <>
               Negli ultimi 12 mesi abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero
-              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />.
+              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />
+              <DemandShare share={demandShare} />.
             </>
           ) : (
             <>
               Negli ultimi 12 mesi abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero
-              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />.
+              <GrossTotals imported={annual.import_gwh} exported={annual.export_gwh} />
+              <DemandShare share={demandShare} />.
             </>
           )
         ) : net >= 0 ? (
           <>
             {dailyDateLabel} abbiamo importato <Strong>{formatEnergy(net)}</Strong> netti dall&apos;estero
-            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />.
+            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />
+            <DemandShare share={demandShare} />.
           </>
         ) : (
           <>
             {dailyDateLabel} abbiamo esportato <Strong>{formatEnergy(-net)}</Strong> netti verso l&apos;estero
-            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />.
+            <GrossTotals imported={active.import_gwh} exported={active.export_gwh} />
+            <DemandShare share={demandShare} />.
           </>
         )}
       </p>

@@ -382,19 +382,26 @@ export type TotalLoadDay = {
   fetched_at: string | null;
 };
 
-async function loadTotalLoad(): Promise<TotalLoadDay | null> {
-  const day = await latestDay("terna_total_load", addCalendarDays(romeToday(), -1));
-  if (!day) return null;
-  const { data, error } = await createAdminClient()
-    .from("terna_total_load")
-    .select("slot_start, bidding_zone, load_mw, fetched_at")
-    .eq("delivery_date", day)
-    .order("slot_start", { ascending: true });
-  if (error) throw new Error(error.message);
-  if (!data?.length) return null;
+type LoadSlotRow = {
+  slot_start: unknown;
+  bidding_zone: unknown;
+  load_mw: unknown;
+  fetched_at?: unknown;
+};
+
+/** Consumo del giorno dalle righe a 15 minuti: totale Italy se presente, altrimenti somma delle zone complete. */
+export function consumptionFromLoadRows(rows: LoadSlotRow[]): {
+  consumption_gwh: number;
+  slots: number;
+  peak_mw: number;
+  peak_time: string;
+  min_mw: number;
+  min_time: string;
+  fetched_at: string | null;
+} | null {
   const bySlot = new Map<string, { mw: number; national: number | null; zones: Set<string> }>();
   let fetched: string | null = null;
-  for (const row of data) {
+  for (const row of rows) {
     const zone = String(row.bidding_zone);
     const mw = num(row.load_mw);
     if (mw == null) continue;
@@ -422,14 +429,116 @@ async function loadTotalLoad(): Promise<TotalLoadDay | null> {
   const peak = complete.reduce((b, cur) => (cur[1].mw > b[1].mw ? cur : b), complete[0]);
   const min = complete.reduce((b, cur) => (cur[1].mw < b[1].mw ? cur : b), complete[0]);
   return {
-    date: day,
     consumption_gwh: round1(consumption),
-    peak_gw: round2(peak[1].mw / 1000),
-    peak_time: romeClock(peak[0]),
-    min_gw: round2(min[1].mw / 1000),
-    min_time: romeClock(min[0]),
     slots: complete.length,
+    peak_mw: peak[1].mw,
+    peak_time: romeClock(peak[0]),
+    min_mw: min[1].mw,
+    min_time: romeClock(min[0]),
     fetched_at: fetched,
+  };
+}
+
+async function loadTotalLoadRows(day: string) {
+  const { data, error } = await createAdminClient()
+    .from("terna_total_load")
+    .select("slot_start, bidding_zone, load_mw, fetched_at")
+    .eq("delivery_date", day)
+    .order("slot_start", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+async function loadTotalLoad(): Promise<TotalLoadDay | null> {
+  const day = await latestDay("terna_total_load", addCalendarDays(romeToday(), -1));
+  if (!day) return null;
+  const data = await loadTotalLoadRows(day);
+  if (!data.length) return null;
+  const summary = consumptionFromLoadRows(data);
+  if (!summary) return null;
+  return {
+    date: day,
+    consumption_gwh: summary.consumption_gwh,
+    peak_gw: round2(summary.peak_mw / 1000),
+    peak_time: summary.peak_time,
+    min_gw: round2(summary.min_mw / 1000),
+    min_time: summary.min_time,
+    slots: summary.slots,
+    fetched_at: summary.fetched_at,
+  };
+}
+
+/** Giorno con almeno 23 ore di punti: sotto questa soglia il rapporto import/consumi sarebbe distorto. */
+const MIN_LOAD_SLOTS = 88;
+
+export type TotalLoadConsumption = {
+  date: string;
+  consumption_gwh: number;
+  slots: number;
+};
+
+async function loadTotalLoadConsumption(date: string): Promise<TotalLoadConsumption | null> {
+  const { data, error } = await createAdminClient()
+    .from("terna_total_load_daily")
+    .select("delivery_date, consumption_gwh, slots")
+    .eq("delivery_date", date)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const dailyGwh = num(data?.consumption_gwh);
+  const dailySlots = num(data?.slots);
+  if (dailyGwh != null && dailyGwh > 0 && dailySlots != null && dailySlots >= MIN_LOAD_SLOTS) {
+    return { date, consumption_gwh: round1(dailyGwh), slots: dailySlots };
+  }
+  const rows = await loadTotalLoadRows(date);
+  if (!rows.length) return null;
+  const summary = consumptionFromLoadRows(rows);
+  if (!summary || !(summary.consumption_gwh > 0) || summary.slots < MIN_LOAD_SLOTS) return null;
+  return { date, consumption_gwh: summary.consumption_gwh, slots: summary.slots };
+}
+
+export type TotalLoadConsumptionRange = {
+  from_date: string;
+  to_date: string;
+  days: number;
+  consumption_gwh: number;
+};
+
+async function loadTotalLoadConsumptionRange(
+  fromDate: string,
+  toDate: string,
+  expectedDays: number,
+): Promise<TotalLoadConsumptionRange | null> {
+  if (!(expectedDays > 0) || fromDate > toDate) return null;
+  const client = createAdminClient();
+  const PAGE = 1000;
+  const rows: { delivery_date: string; consumption_gwh: number | string; slots: number | string }[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await client
+      .from("terna_total_load_daily")
+      .select("delivery_date, consumption_gwh, slots")
+      .gte("delivery_date", fromDate)
+      .lte("delivery_date", toDate)
+      .order("delivery_date", { ascending: true })
+      .range(offset, offset + PAGE - 1);
+    if (error) throw new Error(error.message);
+    if (!data?.length) break;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+  const complete = rows.filter((row) => {
+    const gwh = num(row.consumption_gwh);
+    const slots = num(row.slots);
+    return gwh != null && gwh > 0 && slots != null && slots >= MIN_LOAD_SLOTS;
+  });
+  // Stesso numero di giorni degli scambi: se manca anche un giorno il rapporto non è confrontabile.
+  if (complete.length !== expectedDays) return null;
+  const consumption = complete.reduce((s, row) => s + (num(row.consumption_gwh) ?? 0), 0);
+  if (!(consumption > 0)) return null;
+  return {
+    from_date: fromDate,
+    to_date: toDate,
+    days: complete.length,
+    consumption_gwh: round1(consumption),
   };
 }
 
@@ -450,6 +559,22 @@ export const getInstalledCapacity = () =>
   unstable_cache(() => safe(loadInstalledCapacity), ["terna-installed-capacity"], CACHE)();
 export const getWindForecast = () => unstable_cache(() => safe(loadWindForecast), ["terna-wind-forecast"], CACHE)();
 export const getTotalLoad = () => unstable_cache(() => safe(loadTotalLoad), ["terna-total-load"], CACHE)();
+
+const getCachedTotalLoadConsumption = unstable_cache(
+  (date: string) => safe(() => loadTotalLoadConsumption(date)),
+  ["terna-total-load-consumption"],
+  CACHE,
+);
+export const getTotalLoadConsumption = (date: string) => getCachedTotalLoadConsumption(date);
+
+const getCachedTotalLoadConsumptionRange = unstable_cache(
+  (fromDate: string, toDate: string, expectedDays: number) =>
+    safe(() => loadTotalLoadConsumptionRange(fromDate, toDate, expectedDays)),
+  ["terna-total-load-consumption-range"],
+  CACHE,
+);
+export const getTotalLoadConsumptionRange = (fromDate: string, toDate: string, expectedDays: number) =>
+  getCachedTotalLoadConsumptionRange(fromDate, toDate, expectedDays);
 
 export type GridBalance = {
   costs: {
