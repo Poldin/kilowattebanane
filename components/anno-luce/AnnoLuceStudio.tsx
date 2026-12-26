@@ -187,7 +187,7 @@ export function AnnoLuceStudio({
                   aria-pressed={on}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm"
                 >
-                  <OfferDot offer={offer} className={on ? "" : "opacity-70"} />
+                  <OfferDot offer={offer} className={on ? "" : "opacity-80"} />
                   {offerLabel(offer)}
                 </button>
                 <button
@@ -240,17 +240,16 @@ export function AnnoLuceStudio({
         </h1>
         <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
         {activeOffers.length > 1 ? (
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-neutral-600 dark:text-neutral-400">
-            {activeOffers.map((offer, index) => (
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-neutral-600 dark:text-neutral-400">
+            {activeOffers.map((offer) => (
               <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-                {index > 0 ? <span aria-hidden>·</span> : null}
                 <OfferBadge offer={offer} />
                 <span className="tabular-nums">{euroHero(offer.annualEur)}</span>
               </span>
             ))}
             {best && activeOffers.length > 1 ? (
               <span className="tabular-nums">
-                · scarto {euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}
+                scarto {euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}
               </span>
             ) : null}
           </p>
@@ -325,7 +324,7 @@ export function AnnoLuceStudio({
               {activeOffers.map((offer) => (
                 <th key={offerKey(offer)} className="py-2 pr-3 font-medium">
                   <span className="inline-flex items-center gap-1.5">
-                    <OfferDot offer={offer} className="h-2 w-2" />
+                    <OfferDot offer={offer} sizeClass="h-2 w-2" />
                     {offerLabel(offer)} €
                   </span>
                 </th>

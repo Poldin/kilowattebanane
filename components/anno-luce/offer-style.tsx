@@ -71,13 +71,20 @@ export function offerTone(offer: AnnoLuceOfferForecast): OfferTone {
 
 export function OfferDot({
   offer,
-  className = "h-1.5 w-1.5",
+  className = "",
+  sizeClass = "h-1.5 w-1.5",
 }: {
   offer: AnnoLuceOfferForecast;
   className?: string;
+  sizeClass?: string;
 }) {
   const tone = offerTone(offer);
-  return <span className={`inline-block shrink-0 rounded-full ${tone.dotClass} ${className}`} aria-hidden />;
+  return (
+    <span
+      className={`inline-block shrink-0 rounded-full ${sizeClass} ${tone.dotClass} ${className}`}
+      aria-hidden
+    />
+  );
 }
 
 export function OfferBadge({
