@@ -1,7 +1,7 @@
+import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import type { AnnoLuceOfferForecast, AnnoLuceWindowMonth } from "@/lib/anno-luce/types";
 
 const KWH = "#F5D547";
-const LINE_COLORS = ["#171717", "#737373", "#2563EB", "#B45309"];
 
 export function AnnoLuceChart({
   months,
@@ -56,7 +56,7 @@ export function AnnoLuceChart({
             />
           );
         })}
-        {offers.map((offer, offerIndex) => {
+        {offers.map((offer) => {
           const d = offer.months
             .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
             .join(" ");
@@ -65,7 +65,7 @@ export function AnnoLuceChart({
               key={offerKey(offer)}
               d={d}
               fill="none"
-              stroke={LINE_COLORS[offerIndex % LINE_COLORS.length]}
+              className={offerTone(offer).strokeClass}
               strokeWidth={2.2}
             />
           );
@@ -97,13 +97,11 @@ export function AnnoLuceChart({
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Flusso energetico (kWh)
         </span>
-        {offers.map((offer, offerIndex) => (
-          <span key={offerKey(offer)}>
-            <span
-              className="mr-1 inline-block h-0.5 w-3 align-middle"
-              style={{ background: LINE_COLORS[offerIndex % LINE_COLORS.length] }}
-            />
-            {offerLabel(offer)} (€)
+        {offers.map((offer) => (
+          <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
+            <span className={`inline-block h-0.5 w-3 ${offerTone(offer).swatchClass}`} />
+            <OfferBadge offer={offer} />
+            <span>(€)</span>
           </span>
         ))}
       </figcaption>
@@ -111,11 +109,4 @@ export function AnnoLuceChart({
   );
 }
 
-export function offerKey(offer: AnnoLuceOfferForecast) {
-  return `${offer.role}:${offer.offerCode ?? offer.name}`;
-}
-
-export function offerLabel(offer: AnnoLuceOfferForecast) {
-  if (offer.role === "current") return "Contratto attuale";
-  return offer.name;
-}
+export { offerKey, offerLabel };

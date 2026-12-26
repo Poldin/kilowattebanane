@@ -32,6 +32,21 @@ const MONTH_SHORT_IT = new Intl.DateTimeFormat("it-IT", {
   timeZone: "UTC",
 });
 
+const MONTH_CARD_IT = [
+  "Gen",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mag",
+  "Giu",
+  "Lug",
+  "Ago",
+  "Set",
+  "Ott",
+  "Nov",
+  "Dic",
+] as const;
+
 export function parseStartMonth(raw: string | null | undefined) {
   const value = raw?.trim();
   if (!value || !ISO_MONTH.test(value)) return null;
@@ -65,6 +80,15 @@ export function monthShortIt(isoDate: string) {
   const month = Number(isoDate.slice(5, 7));
   if (!year || month < 1 || month > 12) return isoDate;
   return MONTH_SHORT_IT.format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+/** Compact card overlay: `Gen '27`, year taken from the ISO month start. */
+export function monthCardIt(isoDate: string) {
+  const month = Number(isoDate.slice(5, 7));
+  const year = isoDate.slice(2, 4);
+  const name = MONTH_CARD_IT[month - 1];
+  if (!name || !/^\d{2}$/.test(year)) return isoDate;
+  return `${name} '${year}`;
 }
 
 export function windowLabel(startIso: string, endIso: string) {

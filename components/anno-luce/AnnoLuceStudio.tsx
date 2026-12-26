@@ -3,9 +3,11 @@
 import { Info } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ShareButton } from "@/components/ShareButton";
-import { AnnoLuceChart, offerKey, offerLabel } from "@/components/anno-luce/AnnoLuceChart";
+import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
+import { OfferBadge, OfferDot, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { monthCardIt } from "@/lib/anno-luce/window";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import {
   ANNO_LUCE_PROFILES,
@@ -171,21 +173,21 @@ export function AnnoLuceStudio({
           {offers.map((offer) => {
             const key = offerKey(offer);
             const on = activeKeys.includes(key);
+            const tone = offerTone(offer);
             return (
               <div
                 key={key}
                 className={`flex shrink-0 items-stretch overflow-hidden rounded-full border ${
-                  on
-                    ? "border-neutral-900 bg-neutral-900 text-yellow-50 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
-                    : "border-neutral-300 text-neutral-600 dark:border-neutral-700 dark:text-neutral-300"
+                  on ? tone.pillOnClass : tone.pillOffClass
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => toggleOffer(key)}
                   aria-pressed={on}
-                  className="px-3 py-1.5 text-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm"
                 >
+                  <OfferDot offer={offer} className={on ? "" : "opacity-80"} />
                   {offerLabel(offer)}
                 </button>
                 <button
@@ -238,13 +240,18 @@ export function AnnoLuceStudio({
         </h1>
         <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
         {activeOffers.length > 1 ? (
-          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-            {activeOffers
-              .map((offer) => `${offerLabel(offer)} ${euroHero(offer.annualEur)}`)
-              .join(" · ")}
-            {best && activeOffers.length > 1
-              ? ` · scarto ${euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}`
-              : ""}
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-neutral-600 dark:text-neutral-400">
+            {activeOffers.map((offer) => (
+              <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
+                <OfferBadge offer={offer} />
+                <span className="tabular-nums">{euroHero(offer.annualEur)}</span>
+              </span>
+            ))}
+            {best && activeOffers.length > 1 ? (
+              <span className="tabular-nums">
+                scarto {euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </header>
@@ -260,7 +267,12 @@ export function AnnoLuceStudio({
               key={month.start}
               className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
-              <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
+              <MonthArt
+                month={monthNumber}
+                label={monthCardIt(month.start)}
+                alt={month.labelLong}
+                cardIndex={index}
+              />
               <div className="px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-2xl font-semibold tabular-nums">
@@ -268,17 +280,26 @@ export function AnnoLuceStudio({
                   </p>
                   <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
                 </div>
-                {best ? <p className="mt-1 truncate text-xs text-neutral-600 dark:text-neutral-400">{offerLabel(best)}</p> : null}
+                {best ? (
+                  <div className="mt-1 min-w-0">
+                    <OfferBadge offer={best} />
+                  </div>
+                ) : null}
                 {activeOffers
                   .filter((offer) => !best || offerKey(offer) !== offerKey(best))
                   .map((offer) => {
                     const eur = offer.months[index]?.eur ?? 0;
                     const delta = bestMonth == null ? null : eur - bestMonth;
                     return (
-                      <p key={offerKey(offer)} className="truncate text-xs text-neutral-500">
-                        {offerLabel(offer)}
-                        {delta == null ? "" : ` ${delta >= 0 ? "+" : "−"}${euroHero(Math.abs(delta))}`}
-                      </p>
+                      <div key={offerKey(offer)} className="mt-1 flex min-w-0 items-center justify-between gap-1.5">
+                        <OfferBadge offer={offer} />
+                        {delta == null ? null : (
+                          <span className="shrink-0 text-xs tabular-nums text-neutral-500">
+                            {delta >= 0 ? "+" : "−"}
+                            {euroHero(Math.abs(delta))}
+                          </span>
+                        )}
+                      </div>
                     );
                   })}
                 {note ? <p className="mt-1 truncate text-xs text-neutral-500">{note}</p> : null}
@@ -302,7 +323,10 @@ export function AnnoLuceStudio({
               <th className="py-2 pr-3 font-medium">kWh</th>
               {activeOffers.map((offer) => (
                 <th key={offerKey(offer)} className="py-2 pr-3 font-medium">
-                  {offerLabel(offer)} €
+                  <span className="inline-flex items-center gap-1.5">
+                    <OfferDot offer={offer} sizeClass="h-2 w-2" />
+                    {offerLabel(offer)} €
+                  </span>
                 </th>
               ))}
             </tr>
