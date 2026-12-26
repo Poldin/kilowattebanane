@@ -1,0 +1,171 @@
+import type { OfferKernel } from "@/lib/offerte/kernel";
+import type { OfferteFasciaPlan } from "@/lib/offerte/metrics";
+import type { ScontoInput } from "@/lib/offerte/sconto";
+
+export const ANNO_LUCE_PROFILES = [
+  "standard",
+  "pompa_di_calore",
+  "climatizzatore",
+  "fotovoltaico",
+  "auto_elettrica",
+] as const;
+
+export type AnnoLuceProfile = (typeof ANNO_LUCE_PROFILES)[number];
+
+export type AnnoLuceCustomerType = "household" | "business";
+export type AnnoLucePriceType = "fixed" | "variable";
+export type AnnoLuceBand = "monoraria" | "bioraria" | "fasce" | "dinamica";
+export type AnnoLuceMarket = "free" | "placet" | "any";
+export type AnnoLucePricePref = "fixed" | "variable" | "any";
+
+export type AnnoLuceMonthKwh = {
+  kwh: number;
+  f1?: number;
+  f2?: number;
+  f3?: number;
+};
+
+export type AnnoLuceCurrentOfferInput = {
+  offer_code?: string;
+  price_type?: AnnoLucePriceType;
+  band_structure?: AnnoLuceBand;
+  energy_eur_kwh?: number;
+  energy_f1_eur_kwh?: number;
+  energy_f2_eur_kwh?: number;
+  energy_f3_eur_kwh?: number;
+  energy_f23_eur_kwh?: number;
+  spread_eur_kwh?: number;
+  spread_f1_eur_kwh?: number;
+  spread_f2_eur_kwh?: number;
+  spread_f3_eur_kwh?: number;
+  spread_f23_eur_kwh?: number;
+  pcv_eur_month?: number;
+  pcv_eur_year?: number;
+  discount_eur?: number;
+  discount_kind?: "una_tantum" | "year" | "month";
+  discount_expires_month?: string;
+};
+
+export type AnnoLuceInput = {
+  start_month?: string;
+  annual_consumption_kwh?: number;
+  monthly_kwh?: Array<number | AnnoLuceMonthKwh>;
+  consumption_by_band?: { f1: number; f2: number; f3: number };
+  household_profile?: AnnoLuceProfile;
+  contracted_power_kw?: number;
+  resident?: boolean;
+  customer_type?: AnnoLuceCustomerType;
+  cap?: string;
+  price_type?: AnnoLucePricePref;
+  band_structure?: AnnoLuceBand | "any";
+  market?: AnnoLuceMarket;
+  green_only?: boolean;
+  current_offer?: AnnoLuceCurrentOfferInput;
+};
+
+export type AnnoLuceWindowMonth = {
+  index: number;
+  start: string;
+  yearMonth: string;
+  label: string;
+  labelLong: string;
+};
+
+export type AnnoLuceActivation = {
+  startMonth: string;
+  activationDate: string;
+  rule: "explicit" | "household_rapid" | "monthly_switch";
+  note: string;
+};
+
+export type AnnoLuceCashMonth = {
+  index: number;
+  start: string;
+  label: string;
+  kwh: number;
+  eur: number;
+  punEurKwh: number | null;
+};
+
+export type AnnoLuceOfferForecast = {
+  role: "current" | "best" | "best_fixed" | "best_variable";
+  source: "current" | "placet" | "ml";
+  offerCode: string | null;
+  name: string;
+  seller: string | null;
+  priceType: AnnoLucePriceType;
+  plan: OfferteFasciaPlan | null;
+  url: string | null;
+  annualEur: number;
+  annualEurLow: number | null;
+  annualEurHigh: number | null;
+  months: AnnoLuceCashMonth[];
+  highlights: string[];
+  discountNotes: string[];
+  pcvEurYear: number | null;
+  energyEurKwh: number | null;
+  spreadEurKwh: number | null;
+};
+
+export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
+
+export type AnnoLuceVerdict = {
+  kind: AnnoLuceVerdictKind;
+  title: string;
+  summary: string;
+  savingsEur: number | null;
+  savingsPct: number | null;
+};
+
+export type AnnoLuceForecast = {
+  version: 1;
+  computedAt: string;
+  /** Original simulation inputs, used to edit and recalculate on the page. Absent on older snapshots. */
+  input?: AnnoLuceInput;
+  window: {
+    startMonth: string;
+    endMonth: string;
+    label: string;
+    activationDate: string;
+    activationRule: AnnoLuceActivation["rule"];
+    activationNote: string;
+    months: AnnoLuceWindowMonth[];
+  };
+  profile: {
+    annualKwh: number;
+    kwhByMonth: number[];
+    householdProfile: AnnoLuceProfile;
+    fasciaShares: { f1: number; f2: number; f3: number };
+    powerKw: number;
+    resident: boolean;
+    customerType: AnnoLuceCustomerType;
+    cap: string | null;
+    consumptionSource: "monthly" | "annual" | "default";
+  };
+  current: AnnoLuceOfferForecast | null;
+  recommended: AnnoLuceOfferForecast | null;
+  bestFixed: AnnoLuceOfferForecast | null;
+  bestVariable: AnnoLuceOfferForecast | null;
+  verdict: AnnoLuceVerdict;
+  assumptions: string[];
+  caveats: string[];
+  disclaimer: string;
+};
+
+export type AnnoLuceOfferBundle = {
+  kernel: OfferKernel;
+  sconti?: ScontoInput[];
+  name: string;
+  seller: string | null;
+  url: string | null;
+  highlights?: string[];
+  discountNotes?: string[];
+  role: AnnoLuceOfferForecast["role"];
+};
+
+export type AnnoLuceSnapshotRow = {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  payload: AnnoLuceForecast;
+};

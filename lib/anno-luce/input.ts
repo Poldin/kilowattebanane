@@ -1,0 +1,88 @@
+import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
+
+/** Rebuild editable inputs from a snapshot, including older payloads that did not store `input`. */
+export function inputFromForecast(forecast: AnnoLuceForecast): AnnoLuceInput {
+  if (forecast.input) {
+    return {
+      ...forecast.input,
+      start_month: forecast.input.start_month ?? forecast.window.startMonth,
+      annual_consumption_kwh:
+        forecast.input.annual_consumption_kwh ??
+        (forecast.profile.consumptionSource === "monthly" ? undefined : forecast.profile.annualKwh),
+      household_profile: forecast.input.household_profile ?? forecast.profile.householdProfile,
+      contracted_power_kw: forecast.input.contracted_power_kw ?? forecast.profile.powerKw,
+      resident: forecast.input.resident ?? forecast.profile.resident,
+    };
+  }
+  const monthly =
+    forecast.profile.consumptionSource === "monthly" ? forecast.profile.kwhByMonth : undefined;
+  return {
+    start_month: forecast.window.startMonth,
+    annual_consumption_kwh: monthly ? undefined : forecast.profile.annualKwh,
+    monthly_kwh: monthly,
+    household_profile: forecast.profile.householdProfile,
+    contracted_power_kw: forecast.profile.powerKw,
+    resident: forecast.profile.resident,
+    customer_type: forecast.profile.customerType,
+    cap: forecast.profile.cap ?? undefined,
+    current_offer: forecast.current?.offerCode
+      ? { offer_code: forecast.current.offerCode }
+      : forecast.current
+        ? {
+            price_type: forecast.current.priceType,
+            energy_eur_kwh: forecast.current.energyEurKwh ?? undefined,
+            spread_eur_kwh: forecast.current.spreadEurKwh ?? undefined,
+            pcv_eur_year: forecast.current.pcvEurYear ?? undefined,
+          }
+        : undefined,
+  };
+}
+
+export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: string } {
+  if (!raw || typeof raw !== "object") return { error: "Parametri mancanti." };
+  const value = raw as Record<string, unknown>;
+  const input: AnnoLuceInput = {};
+
+  if (typeof value.start_month === "string" && value.start_month.trim()) {
+    if (!/^\d{4}-\d{2}$/.test(value.start_month.trim())) return { error: "start_month deve essere YYYY-MM." };
+    input.start_month = value.start_month.trim();
+  }
+  if (typeof value.annual_consumption_kwh === "number") input.annual_consumption_kwh = value.annual_consumption_kwh;
+  if (Array.isArray(value.monthly_kwh)) input.monthly_kwh = value.monthly_kwh as AnnoLuceInput["monthly_kwh"];
+  if (value.consumption_by_band && typeof value.consumption_by_band === "object") {
+    input.consumption_by_band = value.consumption_by_band as AnnoLuceInput["consumption_by_band"];
+  }
+  if (typeof value.household_profile === "string") {
+    input.household_profile = value.household_profile as AnnoLuceInput["household_profile"];
+  }
+  if (typeof value.contracted_power_kw === "number") input.contracted_power_kw = value.contracted_power_kw;
+  if (typeof value.resident === "boolean") input.resident = value.resident;
+  if (value.customer_type === "business" || value.customer_type === "household") {
+    input.customer_type = value.customer_type;
+  }
+  if (typeof value.cap === "string") {
+    const cap = value.cap.replace(/\D/g, "");
+    if (cap && cap.length !== 5) return { error: "CAP non valido." };
+    if (cap) input.cap = cap;
+  }
+  if (value.price_type === "fixed" || value.price_type === "variable" || value.price_type === "any") {
+    input.price_type = value.price_type;
+  }
+  if (
+    value.band_structure === "monoraria" ||
+    value.band_structure === "bioraria" ||
+    value.band_structure === "fasce" ||
+    value.band_structure === "dinamica" ||
+    value.band_structure === "any"
+  ) {
+    input.band_structure = value.band_structure;
+  }
+  if (value.market === "free" || value.market === "placet" || value.market === "any") {
+    input.market = value.market;
+  }
+  if (typeof value.green_only === "boolean") input.green_only = value.green_only;
+  if (value.current_offer && typeof value.current_offer === "object") {
+    input.current_offer = value.current_offer as AnnoLuceInput["current_offer"];
+  }
+  return input;
+}

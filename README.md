@@ -57,6 +57,7 @@ In Claude, you can also add a custom connector with the endpoint URL and choose 
 | `get_italy_generation_period` | Italian generation mix aggregated over a period (default 30 days, up to 366). |
 | `get_consumption_windows` | When to run household appliances in a bidding zone, using the homepage's tariff advice and appliance windows. |
 | `find_best_electricity_offers` | Cheapest Italian household electricity offers (free market and PLACET), ranked by estimated annual bill including VAT, with cost breakdown. |
+| `forecast_anno_luce` | Anno Luce: 12-month energy flow (kWh) and cash flow (€) from the real switch activation month, current vs best fixed/variable offers, and a shareable `/anno-luce/<id>` page. |
 | `subscribe_offer_alerts` | Create an alert for better household electricity offers or for a PUN threshold; optional email or signed webhook delivery. |
 | `verify_offer_alert_email` | Confirm an alert's email delivery with the 6-digit code sent to the address. |
 | `list_offer_alerts` | List the alerts linked to a token, and optionally renew them. |
