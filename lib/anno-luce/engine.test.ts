@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import { distributeConsumption } from "@/lib/anno-luce/profiles";
 import { buildWindowMonths, resolveActivation } from "@/lib/anno-luce/window";
+import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { OfferKernel } from "@/lib/offerte/kernel";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
@@ -55,6 +56,34 @@ function kernel(partial: Partial<OfferKernel> & Pick<OfferKernel, "variabile" | 
     dispacciamentoEurKwh: 0,
     ...partial,
   };
+}
+
+function round2(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+function assertMonthBreakdowns(offer: AnnoLuceOfferForecast, expectDiscount = false) {
+  assert.equal(offer.months.length, 12);
+  let sawDiscount = false;
+  for (const month of offer.months) {
+    const breakdown = month.breakdown;
+    assert.ok(breakdown, `missing breakdown for ${offer.name} ${month.start}`);
+    const sum = round2(
+      breakdown.energyEur +
+        breakdown.pcvEur +
+        breakdown.regulatedEur +
+        breakdown.taxesEur +
+        breakdown.discountsEur,
+    );
+    assert.equal(sum, month.eur);
+    assert.ok(breakdown.energyEur >= 0);
+    assert.ok(breakdown.pcvEur >= 0);
+    assert.ok(breakdown.regulatedEur >= 0);
+    assert.ok(breakdown.taxesEur >= 0);
+    assert.ok(breakdown.discountsEur <= 0);
+    if (breakdown.discountsEur < 0) sawDiscount = true;
+  }
+  if (expectDiscount) assert.equal(sawDiscount, true);
 }
 
 function forwardFrom(startMonth: string, pun = 0.12): PunForwardBlend {
@@ -182,6 +211,65 @@ describe("buildAnnoLuceForecast", () => {
     assert.ok((forecast.bestVariable?.annualEurHigh ?? 0) > (forecast.bestVariable?.annualEur ?? 0));
     const kwhSum = forecast.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
     assert.ok(Math.abs(kwhSum - 2700) < 0.1);
+    assert.ok(forecast.current);
+    assert.ok(forecast.bestFixed);
+    assert.ok(forecast.bestVariable);
+    assertMonthBreakdowns(forecast.current);
+    assertMonthBreakdowns(forecast.bestFixed);
+    assertMonthBreakdowns(forecast.bestVariable);
+  });
+
+  it("fills monthly breakdowns that sum to month.eur for discounted offers", () => {
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        annual_consumption_kwh: 2700,
+        current_offer: {
+          price_type: "fixed",
+          energy_eur_kwh: 0.18,
+          pcv_eur_year: 144,
+          discount_eur: 60,
+          discount_kind: "year",
+        },
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: forwardFrom("2027-02"),
+      shape: null,
+      bestFixed: {
+        kernel: kernel({
+          variabile: false,
+          codOfferta: "FIXD",
+          energyFissoF0: 0.11,
+          eurYearFixed: 72,
+          scontoEurYear: 48,
+        }),
+        name: "Fisso scontato",
+        seller: "Venditore A",
+        url: null,
+        role: "best_fixed",
+      },
+      bestVariable: {
+        kernel: kernel({
+          variabile: true,
+          codOfferta: "VARD",
+          spreadF0: 0.008,
+          eurYearFixed: 60,
+          scontoEurYear: 36,
+        }),
+        name: "Variabile scontata",
+        seller: "Venditore B",
+        url: null,
+        role: "best_variable",
+      },
+    });
+
+    assert.ok(forecast.current);
+    assert.ok(forecast.bestFixed);
+    assert.ok(forecast.bestVariable);
+    assertMonthBreakdowns(forecast.current, true);
+    assertMonthBreakdowns(forecast.bestFixed, true);
+    assertMonthBreakdowns(forecast.bestVariable, true);
   });
 
   it("tells the user to stay when savings are negligible", () => {

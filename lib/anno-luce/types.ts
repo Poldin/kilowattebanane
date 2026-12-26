@@ -78,6 +78,15 @@ export type AnnoLuceActivation = {
   note: string;
 };
 
+export type AnnoLuceMonthBreakdown = {
+  energyEur: number;
+  pcvEur: number;
+  regulatedEur: number;
+  taxesEur: number;
+  /** Negative when a discount reduces the bill, otherwise 0. */
+  discountsEur: number;
+};
+
 export type AnnoLuceCashMonth = {
   index: number;
   start: string;
@@ -85,6 +94,8 @@ export type AnnoLuceCashMonth = {
   kwh: number;
   eur: number;
   punEurKwh: number | null;
+  /** Absent on snapshots stored before monthly breakdowns were added. */
+  breakdown?: AnnoLuceMonthBreakdown;
 };
 
 export type AnnoLuceOfferForecast = {
