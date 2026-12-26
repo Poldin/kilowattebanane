@@ -1,6 +1,6 @@
 "use client";
 
-import { Info } from "lucide-react";
+import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ShareButton } from "@/components/ShareButton";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
@@ -13,6 +13,7 @@ import {
   ANNO_LUCE_PROFILES,
   type AnnoLuceForecast,
   type AnnoLuceInput,
+  type AnnoLuceMonthBreakdown,
   type AnnoLuceOfferForecast,
 } from "@/lib/anno-luce/types";
 
@@ -31,6 +32,14 @@ type Accordion = { kind: "params" } | { kind: "offer"; key: string } | null;
 
 function euroHero(value: number) {
   return `€${euro0.format(Math.round(value))}`;
+}
+
+function euroExact(value: number) {
+  return `€${euro2.format(value)}`;
+}
+
+function euroDiscount(value: number) {
+  return `−€${euro2.format(Math.abs(value))}`;
 }
 
 function kwhHero(value: number) {
@@ -185,7 +194,9 @@ export function AnnoLuceStudio({
                   type="button"
                   onClick={() => toggleOffer(key)}
                   aria-pressed={on}
-                  className="inline-flex items-center px-3 py-1.5 text-sm"
+                  className={`inline-flex items-center px-3 py-1.5 text-sm ${
+                    on ? "hover:bg-white/10" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  }`}
                 >
                   {offerLabel(offer)}
                 </button>
@@ -194,7 +205,9 @@ export function AnnoLuceStudio({
                   onClick={() => toggleAccordion({ kind: "offer", key })}
                   aria-label={`Dettagli ${offerLabel(offer)}`}
                   aria-expanded={accordion?.kind === "offer" && accordion.key === key}
-                  className="border-l border-current/20 px-2"
+                  className={`border-l px-2 transition-colors ${
+                    on ? tone.pillInfoOnClass : tone.pillInfoOffClass
+                  }`}
                 >
                   <Info className="h-3.5 w-3.5" />
                 </button>
@@ -250,57 +263,21 @@ export function AnnoLuceStudio({
         ) : null}
       </header>
 
-      <div className="mt-6 flex gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
-        {forecast.window.months.map((month, index) => {
-          const monthNumber = Number(month.start.slice(5, 7));
-          const kwh = forecast.profile.kwhByMonth[index] ?? 0;
-          const bestMonth = best?.months[index]?.eur ?? null;
-          const note = monthNote(best, index, 12);
-          return (
-            <article
-              key={month.start}
-              className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
-            >
-              <MonthArt
-                month={monthNumber}
-                label={monthCardIt(month.start)}
-                alt={month.labelLong}
-                cardIndex={index}
-              />
-              <div className="px-3 py-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-2xl font-semibold tabular-nums">
-                    {bestMonth == null ? "—" : euroHero(bestMonth)}
-                  </p>
-                  <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
-                </div>
-                {best ? (
-                  <div className="mt-1 min-w-0">
-                    <OfferBadge offer={best} />
-                  </div>
-                ) : null}
-                {activeOffers
-                  .filter((offer) => !best || offerKey(offer) !== offerKey(best))
-                  .map((offer) => {
-                    const eur = offer.months[index]?.eur ?? 0;
-                    const delta = bestMonth == null ? null : eur - bestMonth;
-                    return (
-                      <div key={offerKey(offer)} className="mt-1 flex min-w-0 items-center justify-between gap-1.5">
-                        <OfferBadge offer={offer} />
-                        {delta == null ? null : (
-                          <span className="shrink-0 text-xs tabular-nums text-neutral-500">
-                            {delta >= 0 ? "+" : "−"}
-                            {euroHero(Math.abs(delta))}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                {note ? <p className="mt-1 truncate text-xs text-neutral-500">{note}</p> : null}
-              </div>
-            </article>
-          );
-        })}
+      <div className="mt-6 flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
+        {forecast.window.months.map((month, index) => (
+          <MonthCashCard
+            key={month.start}
+            monthStart={month.start}
+            monthLabel={month.labelLong}
+            monthNumber={Number(month.start.slice(5, 7))}
+            cardIndex={index}
+            kwh={forecast.profile.kwhByMonth[index] ?? 0}
+            best={best}
+            bestMonth={best?.months[index] ?? null}
+            otherOffers={activeOffers.filter((offer) => !best || offerKey(offer) !== offerKey(best))}
+            note={monthNote(best, index, 12)}
+          />
+        ))}
       </div>
 
       <AnnoLuceChart
@@ -361,6 +338,106 @@ export function AnnoLuceStudio({
         <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>
       </details>
     </article>
+  );
+}
+
+function MonthCashCard({
+  monthStart,
+  monthLabel,
+  monthNumber,
+  cardIndex,
+  kwh,
+  best,
+  bestMonth,
+  otherOffers,
+  note,
+}: {
+  monthStart: string;
+  monthLabel: string;
+  monthNumber: number;
+  cardIndex: number;
+  kwh: number;
+  best: AnnoLuceOfferForecast | null;
+  bestMonth: AnnoLuceOfferForecast["months"][number] | null;
+  otherOffers: AnnoLuceOfferForecast[];
+  note: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const bestEur = bestMonth?.eur ?? null;
+  const breakdown = bestMonth?.breakdown;
+
+  return (
+    <article className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <MonthArt month={monthNumber} label={monthCardIt(monthStart)} alt={monthLabel} cardIndex={cardIndex} />
+      <div className="px-3 py-2.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-2xl font-semibold tabular-nums">{bestEur == null ? "—" : euroHero(bestEur)}</p>
+          <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
+        </div>
+        {best ? (
+          <div className="mt-1 min-w-0">
+            <OfferBadge offer={best} />
+          </div>
+        ) : null}
+        {breakdown ? (
+          <div className="mt-1.5">
+            <button
+              type="button"
+              onClick={() => setOpen((current) => !current)}
+              aria-expanded={open}
+              className="inline-flex items-center gap-0.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            >
+              Dettaglio
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+            {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
+          </div>
+        ) : null}
+        {otherOffers.map((offer, offerIndex) => {
+          const eur = offer.months[cardIndex]?.eur ?? 0;
+          const delta = bestEur == null ? null : eur - bestEur;
+          return (
+            <div
+              key={offerKey(offer)}
+              className={`flex min-w-0 items-center justify-between gap-1.5 ${
+                offerIndex === 0 && open ? "mt-2" : "mt-1"
+              }`}
+            >
+              <OfferBadge offer={offer} />
+              {delta == null ? null : (
+                <span className="shrink-0 text-xs tabular-nums text-neutral-500">
+                  {delta >= 0 ? "+" : "−"}
+                  {euroHero(Math.abs(delta))}
+                </span>
+              )}
+            </div>
+          );
+        })}
+        {note ? <p className="mt-1 truncate text-xs text-neutral-500">{note}</p> : null}
+      </div>
+    </article>
+  );
+}
+
+function MonthBreakdownList({ breakdown }: { breakdown: AnnoLuceMonthBreakdown }) {
+  const rows: Array<{ label: string; value: string }> = [
+    { label: "Energia", value: euroExact(breakdown.energyEur) },
+    { label: "Quota fissa (PCV)", value: euroExact(breakdown.pcvEur) },
+    { label: "Rete e oneri ARERA", value: euroExact(breakdown.regulatedEur) },
+    { label: "Imposte e IVA", value: euroExact(breakdown.taxesEur) },
+  ];
+  if (breakdown.discountsEur !== 0) {
+    rows.push({ label: "Sconti", value: euroDiscount(breakdown.discountsEur) });
+  }
+  return (
+    <dl className="mt-1.5 space-y-0.5 text-xs text-neutral-600 dark:text-neutral-400">
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-baseline justify-between gap-2">
+          <dt>{row.label}</dt>
+          <dd className="tabular-nums">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

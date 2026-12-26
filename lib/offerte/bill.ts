@@ -31,12 +31,27 @@ export type BillBreakdown = {
   dispacciamento?: number;
 };
 
+/** Monthly cash components that add up to `BillMonth.eur` before rounding. */
+export type BillMonthBreakdown = {
+  /** Materia energia: consumption × price / PUN+spread, including network losses. */
+  energyEur: number;
+  /** Vendor commercial fixed fee (PCV) for the month. */
+  pcvEur: number;
+  /** ARERA network + system charges: trasporto, potenza, oneri, dispacciamento. */
+  regulatedEur: number;
+  /** Accise + IVA for the month. */
+  taxesEur: number;
+  /** Discount applied this month; negative when it reduces the bill, otherwise 0. */
+  discountsEur: number;
+};
+
 export type BillMonth = {
   index: number;
   start: string;
   label: string;
   eur: number;
   punEurKwh: number | null;
+  breakdown: BillMonthBreakdown;
 };
 
 export type BillEstimate = {
@@ -315,6 +330,13 @@ export function estimateOfferBill(
       label: start ? formatMonthShortIt(start) : `mese ${i + 1}`,
       eur,
       punEurKwh: punMonth,
+      breakdown: {
+        energyEur: materiaM,
+        pcvEur: quotaFissaM,
+        regulatedEur: quotaPotenzaM + dispM + reteM + oneriM,
+        taxesEur: acciseM + iva,
+        discountsEur: sconti > 0 ? -sconti : 0,
+      },
     });
 
     if (i < 12) {

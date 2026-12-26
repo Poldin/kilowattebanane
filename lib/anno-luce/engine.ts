@@ -1,4 +1,4 @@
-import { estimateOfferBill, kernelBandPrices } from "@/lib/offerte/bill";
+import { estimateOfferBill, kernelBandPrices, type BillMonthBreakdown } from "@/lib/offerte/bill";
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
@@ -7,6 +7,7 @@ import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/pr
 import type {
   AnnoLuceForecast,
   AnnoLuceInput,
+  AnnoLuceMonthBreakdown,
   AnnoLuceOfferBundle,
   AnnoLuceOfferForecast,
   AnnoLuceVerdict,
@@ -26,6 +27,35 @@ export const ANNO_LUCE_DISCLAIMER =
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
+}
+
+/** Round monthly bill parts to cents and nudge the largest part so they sum to `monthEur`. */
+function roundMonthBreakdown(raw: BillMonthBreakdown, monthEur: number): AnnoLuceMonthBreakdown {
+  const energyEur = round2(raw.energyEur);
+  const pcvEur = round2(raw.pcvEur);
+  const regulatedEur = round2(raw.regulatedEur);
+  const taxesEur = round2(raw.taxesEur);
+  let discountsEur = round2(raw.discountsEur);
+  if (discountsEur === 0) discountsEur = 0;
+  const residual = round2(monthEur - (energyEur + pcvEur + regulatedEur + taxesEur + discountsEur));
+  if (residual === 0) {
+    return { energyEur, pcvEur, regulatedEur, taxesEur, discountsEur };
+  }
+  const parts: Array<keyof AnnoLuceMonthBreakdown> = [
+    "energyEur",
+    "pcvEur",
+    "regulatedEur",
+    "taxesEur",
+    "discountsEur",
+  ];
+  const rounded = { energyEur, pcvEur, regulatedEur, taxesEur, discountsEur };
+  let adjust: keyof AnnoLuceMonthBreakdown = "taxesEur";
+  for (const key of parts) {
+    if (Math.abs(rounded[key]) > Math.abs(rounded[adjust])) adjust = key;
+  }
+  rounded[adjust] = round2(rounded[adjust] + residual);
+  if (rounded.discountsEur === 0) rounded.discountsEur = 0;
+  return rounded;
 }
 
 function round0(value: number) {
@@ -96,13 +126,15 @@ function priceOffer(
 
   const months = options.window.map((month, index) => {
     const point = bill.months[index];
+    const eur = round2(point?.eur ?? 0);
     return {
       index: month.index,
       start: month.start,
       label: month.label,
       kwh: round2(options.kwhByMonth[index] ?? 0),
-      eur: round2(point?.eur ?? 0),
+      eur,
       punEurKwh: point?.punEurKwh ?? null,
+      breakdown: point?.breakdown ? roundMonthBreakdown(point.breakdown, eur) : undefined,
     };
   });
 
