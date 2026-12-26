@@ -3,6 +3,7 @@
   height: 14.5rem;
   overflow: hidden;
   background: #e7e5e4;
+  user-select: none;
 }
 
 @media (min-width: 640px) {
@@ -18,10 +19,11 @@
   height: 132%;
   max-width: none;
   object-fit: cover;
+  pointer-events: none;
+  user-select: none;
   transform: translate3d(0, 0, 0) scale(1.06);
   animation: anno-luce-kenburns 18s ease-in-out infinite alternate;
   animation-delay: var(--anno-luce-delay, 0s);
-  will-change: transform;
 }
 
 .anno-luce-month-fx,

@@ -167,7 +167,7 @@ export function AnnoLuceStudio({
         >
           Parametri
         </button>
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
           {offers.map((offer) => {
             const key = offerKey(offer);
             const on = activeKeys.includes(key);
@@ -249,7 +249,7 @@ export function AnnoLuceStudio({
         ) : null}
       </header>
 
-      <div className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+      <div className="mt-6 flex gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
         {forecast.window.months.map((month, index) => {
           const monthNumber = Number(month.start.slice(5, 7));
           const kwh = forecast.profile.kwhByMonth[index] ?? 0;
@@ -258,7 +258,7 @@ export function AnnoLuceStudio({
           return (
             <article
               key={month.start}
-              className="w-[232px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
+              className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
               <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
               <div className="px-3 py-2.5">
