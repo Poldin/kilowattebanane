@@ -243,24 +243,30 @@ export function AnnoLuceStudio({
           return (
             <article
               key={month.start}
-              className="w-[220px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
+              className="w-[232px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
               <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
-              <div className="p-3">
-                <p className="text-sm text-neutral-500">{month.labelLong}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums">
-                  {bestMonth == null ? "—" : euroHero(bestMonth)}
-                </p>
-                {best ? <p className="text-xs text-neutral-500">{offerLabel(best)}</p> : null}
-                <p className="mt-2 text-xs text-neutral-500">{kwh0.format(kwh)} kWh</p>
-                {activeOffers.length > 1
-                  ? activeOffers.map((offer) => (
-                      <p key={offerKey(offer)} className="text-xs text-neutral-600 dark:text-neutral-400">
-                        {offerLabel(offer)} {euroHero(offer.months[index]?.eur ?? 0)}
+              <div className="px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {bestMonth == null ? "—" : euroHero(bestMonth)}
+                  </p>
+                  <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
+                </div>
+                {best ? <p className="mt-1 truncate text-xs text-neutral-600 dark:text-neutral-400">{offerLabel(best)}</p> : null}
+                {activeOffers
+                  .filter((offer) => !best || offerKey(offer) !== offerKey(best))
+                  .map((offer) => {
+                    const eur = offer.months[index]?.eur ?? 0;
+                    const delta = bestMonth == null ? null : eur - bestMonth;
+                    return (
+                      <p key={offerKey(offer)} className="truncate text-xs text-neutral-500">
+                        {offerLabel(offer)}
+                        {delta == null ? "" : ` ${delta >= 0 ? "+" : "−"}${euroHero(Math.abs(delta))}`}
                       </p>
-                    ))
-                  : null}
-                {note ? <p className="mt-1 text-xs text-neutral-500">{note}</p> : null}
+                    );
+                  })}
+                {note ? <p className="mt-1 truncate text-xs text-neutral-500">{note}</p> : null}
               </div>
             </article>
           );

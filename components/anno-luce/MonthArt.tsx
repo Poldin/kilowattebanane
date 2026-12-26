@@ -40,6 +40,7 @@ export function MonthArt({
       />
       <div className={`anno-luce-month-fx anno-luce-month-fx-${season}`} aria-hidden />
       <div className="anno-luce-month-vignette" aria-hidden />
+      <p className="anno-luce-month-label">{label}</p>
     </div>
   );
 }

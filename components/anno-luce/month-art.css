@@ -1,13 +1,13 @@
 .anno-luce-month {
   position: relative;
-  height: 7.5rem;
+  height: 14.5rem;
   overflow: hidden;
   background: #e7e5e4;
 }
 
 @media (min-width: 640px) {
   .anno-luce-month {
-    height: 8.25rem;
+    height: 15.75rem;
   }
 }
 
@@ -32,13 +32,20 @@
 }
 
 .anno-luce-month-vignette {
-  background: linear-gradient(to top, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.08) 28%, transparent 52%);
+  background: linear-gradient(to top, rgb(10 10 10 / 0.42), rgb(10 10 10 / 0.08) 34%, transparent 58%);
 }
 
-@media (prefers-color-scheme: dark) {
-  .anno-luce-month-vignette {
-    background: linear-gradient(to top, rgb(10 10 10 / 0.55), rgb(10 10 10 / 0.08) 28%, transparent 52%);
-  }
+.anno-luce-month-label {
+  pointer-events: none;
+  position: absolute;
+  left: 0.7rem;
+  bottom: 0.55rem;
+  margin: 0;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.45);
 }
 
 .anno-luce-month-fx-winter {
