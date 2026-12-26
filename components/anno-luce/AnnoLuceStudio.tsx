@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { ShareButton } from "@/components/ShareButton";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
-import { OfferBadge, OfferDot, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
+import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { monthCardIt } from "@/lib/anno-luce/window";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
@@ -185,9 +185,8 @@ export function AnnoLuceStudio({
                   type="button"
                   onClick={() => toggleOffer(key)}
                   aria-pressed={on}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm"
+                  className="inline-flex items-center px-3 py-1.5 text-sm"
                 >
-                  <OfferDot offer={offer} className={on ? "" : "opacity-80"} />
                   {offerLabel(offer)}
                 </button>
                 <button
@@ -247,11 +246,6 @@ export function AnnoLuceStudio({
                 <span className="tabular-nums">{euroHero(offer.annualEur)}</span>
               </span>
             ))}
-            {best && activeOffers.length > 1 ? (
-              <span className="tabular-nums">
-                scarto {euroHero(Math.max(...activeOffers.map((offer) => offer.annualEur)) - best.annualEur)}
-              </span>
-            ) : null}
           </p>
         ) : null}
       </header>
@@ -324,8 +318,8 @@ export function AnnoLuceStudio({
               {activeOffers.map((offer) => (
                 <th key={offerKey(offer)} className="py-2 pr-3 font-medium">
                   <span className="inline-flex items-center gap-1.5">
-                    <OfferDot offer={offer} sizeClass="h-2 w-2" />
-                    {offerLabel(offer)} €
+                    <OfferBadge offer={offer} />
+                    <span>€</span>
                   </span>
                 </th>
               ))}
