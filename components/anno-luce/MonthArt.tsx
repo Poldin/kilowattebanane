@@ -27,7 +27,7 @@ export function MonthArt({
   const season = seasonFor(month);
   const delay = `${-(cardIndex * 1.7).toFixed(1)}s`;
   return (
-    <div className="anno-luce-month" style={{ "--anno-luce-delay": delay } as CSSProperties}>
+    <div className="anno-luce-month select-none" style={{ "--anno-luce-delay": delay } as CSSProperties}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={monthFile(month)}
@@ -36,9 +36,12 @@ export function MonthArt({
         height={400}
         loading={cardIndex < 4 ? "eager" : "lazy"}
         decoding="async"
-        className="anno-luce-month-photo"
+        draggable={false}
+        className="anno-luce-month-photo pointer-events-none select-none"
       />
-      <div className={`anno-luce-month-fx anno-luce-month-fx-${season}`} aria-hidden />
+      {season === "winter" ? null : (
+        <div className={`anno-luce-month-fx anno-luce-month-fx-${season}`} aria-hidden />
+      )}
       <div className="anno-luce-month-vignette" aria-hidden />
       <p className="anno-luce-month-label">{label}</p>
     </div>

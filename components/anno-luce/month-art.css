@@ -3,6 +3,7 @@
   height: 14.5rem;
   overflow: hidden;
   background: #e7e5e4;
+  user-select: none;
 }
 
 @media (min-width: 640px) {
@@ -18,10 +19,11 @@
   height: 132%;
   max-width: none;
   object-fit: cover;
+  pointer-events: none;
+  user-select: none;
   transform: translate3d(0, 0, 0) scale(1.06);
   animation: anno-luce-kenburns 18s ease-in-out infinite alternate;
   animation-delay: var(--anno-luce-delay, 0s);
-  will-change: transform;
 }
 
 .anno-luce-month-fx,
@@ -46,15 +48,6 @@
   font-weight: 500;
   letter-spacing: 0.01em;
   text-shadow: 0 1px 8px rgb(0 0 0 / 0.45);
-}
-
-.anno-luce-month-fx-winter {
-  opacity: 0.34;
-  background-image:
-    radial-gradient(circle, rgb(255 255 255 / 0.9) 0 1px, transparent 1.6px),
-    radial-gradient(circle, rgb(255 255 255 / 0.7) 0 1.2px, transparent 1.8px);
-  background-size: 28px 34px, 42px 48px;
-  animation: anno-luce-snow 14s linear infinite;
 }
 
 .anno-luce-month-fx-mist {
@@ -110,15 +103,6 @@
   }
 }
 
-@keyframes anno-luce-snow {
-  from {
-    background-position: 0 0, 12px 0;
-  }
-  to {
-    background-position: 10px 68px, -8px 84px;
-  }
-}
-
 @keyframes anno-luce-mist {
   from {
     background-position: 0% 50%;
@@ -148,7 +132,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .anno-luce-month-photo,
-  .anno-luce-month-fx-winter,
   .anno-luce-month-fx-mist,
   .anno-luce-month-fx-spring,
   .anno-luce-month-fx-summer,

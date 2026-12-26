@@ -14,12 +14,12 @@ import {
   type AnnoLuceOfferForecast,
 } from "@/lib/anno-luce/types";
 
-const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 const euro2 = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 const kwhPrice = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 4,
@@ -29,6 +29,14 @@ type Accordion = { kind: "params" } | { kind: "offer"; key: string } | null;
 
 function euroHero(value: number) {
   return `€${euro0.format(Math.round(value))}`;
+}
+
+function kwhHero(value: number) {
+  return `${kwh0.format(Math.round(value))} kWh`;
+}
+
+function stimaAnnoLuceTitle(annualEur: number, annualKwh: number) {
+  return `Stima anno luce ${euroHero(annualEur)} · ${kwhHero(annualKwh)}`;
 }
 
 function collectOffers(forecast: AnnoLuceForecast) {
@@ -146,9 +154,7 @@ export function AnnoLuceStudio({
 
   return (
     <article>
-      <p className="text-sm font-medium text-neutral-500">Anno Luce</p>
-
-      <div className="mt-4 flex items-stretch gap-2">
+      <div className="flex items-stretch gap-2">
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -161,7 +167,7 @@ export function AnnoLuceStudio({
         >
           Parametri
         </button>
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
           {offers.map((offer) => {
             const key = offerKey(offer);
             const on = activeKeys.includes(key);
@@ -218,8 +224,17 @@ export function AnnoLuceStudio({
       ) : null}
 
       <header className="mt-8">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          {best ? `Miglior anno luce a ${euroHero(best.annualEur)}` : "Nessuna offerta attiva"}
+        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+          {best ? (
+            <>
+              Stima anno luce{" "}
+              <span className="whitespace-nowrap tabular-nums">{euroHero(best.annualEur)}</span>
+              {" · "}
+              <span className="whitespace-nowrap tabular-nums">{kwhHero(forecast.profile.annualKwh)}</span>
+            </>
+          ) : (
+            "Nessuna offerta attiva"
+          )}
         </h1>
         <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
         {activeOffers.length > 1 ? (
@@ -234,7 +249,7 @@ export function AnnoLuceStudio({
         ) : null}
       </header>
 
-      <div className="mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+      <div className="mt-6 flex gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
         {forecast.window.months.map((month, index) => {
           const monthNumber = Number(month.start.slice(5, 7));
           const kwh = forecast.profile.kwhByMonth[index] ?? 0;
@@ -243,7 +258,7 @@ export function AnnoLuceStudio({
           return (
             <article
               key={month.start}
-              className="w-[232px] shrink-0 snap-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
+              className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
               <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
               <div className="px-3 py-2.5">
@@ -312,7 +327,7 @@ export function AnnoLuceStudio({
         <ShareButton
           url={pageUrl}
           title="Anno Luce · kilowatt e banane"
-          text={best ? `Miglior anno luce a ${euroHero(best.annualEur)}` : "Anno Luce"}
+          text={best ? stimaAnnoLuceTitle(best.annualEur, forecast.profile.annualKwh) : "Anno Luce"}
           ariaLabel="Condividi questa previsione Anno Luce"
         />
       </div>
