@@ -18,10 +18,12 @@ function monthFile(month: number) {
 export function MonthArt({
   month,
   label,
+  alt,
   cardIndex,
 }: {
   month: number;
   label: string;
+  alt: string;
   cardIndex: number;
 }) {
   const season = seasonFor(month);
@@ -31,7 +33,7 @@ export function MonthArt({
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={monthFile(month)}
-        alt={label}
+        alt={alt}
         width={640}
         height={400}
         loading={cardIndex < 4 ? "eager" : "lazy"}

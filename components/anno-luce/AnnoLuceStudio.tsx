@@ -6,6 +6,7 @@ import { ShareButton } from "@/components/ShareButton";
 import { AnnoLuceChart, offerKey, offerLabel } from "@/components/anno-luce/AnnoLuceChart";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { monthCardIt } from "@/lib/anno-luce/window";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import {
   ANNO_LUCE_PROFILES,
@@ -260,7 +261,12 @@ export function AnnoLuceStudio({
               key={month.start}
               className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800"
             >
-              <MonthArt month={monthNumber} label={month.labelLong} cardIndex={index} />
+              <MonthArt
+                month={monthNumber}
+                label={monthCardIt(month.start)}
+                alt={month.labelLong}
+                cardIndex={index}
+              />
               <div className="px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-2xl font-semibold tabular-nums">
