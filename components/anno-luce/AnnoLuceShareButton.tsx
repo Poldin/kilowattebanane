@@ -51,14 +51,14 @@ export function AnnoLuceShareButton() {
       type="button"
       onClick={share}
       aria-label={copied ? "Link copiato" : "Condividi Anno Luce"}
-      className="inline-flex min-h-10 min-w-[12.25rem] items-center gap-1.5 rounded-full border border-neutral-300 px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-900 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-600 dark:focus-visible:ring-offset-background"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-300 px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:border-neutral-700 dark:hover:bg-neutral-900 dark:focus-visible:ring-neutral-600 dark:focus-visible:ring-offset-background"
     >
       {copied ? (
         <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
       ) : (
         <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
       )}
-      {copied ? "Link copiato" : "Condividi Anno Luce"}
+      {copied ? "Copiato" : "Condividi"}
     </button>
   );
 }

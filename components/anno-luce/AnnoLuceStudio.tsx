@@ -97,6 +97,7 @@ export function AnnoLuceStudio({
   const [useMonthly, setUseMonthly] = useState(Boolean(draft.monthly_kwh?.length === 12));
 
   const activeOffers = offers.filter((offer) => activeKeys.includes(offerKey(offer)));
+  const rankedActiveOffers = activeOffers.toSorted((a, b) => a.annualEur - b.annualEur);
   const best = bestActive(activeOffers);
   const expiry = new Intl.DateTimeFormat("it-IT", {
     day: "numeric",
@@ -159,7 +160,8 @@ export function AnnoLuceStudio({
 
   return (
     <article>
-      <div className="flex items-stretch gap-2">
+      <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
+        <AnnoLuceShareButton />
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -172,43 +174,41 @@ export function AnnoLuceStudio({
         >
           Parametri
         </button>
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
-          {offers.map((offer) => {
-            const key = offerKey(offer);
-            const on = activeKeys.includes(key);
-            const tone = offerTone(offer);
-            return (
-              <div
-                key={key}
-                className={`flex shrink-0 items-stretch overflow-hidden rounded-full border ${
-                  on ? tone.pillOnClass : tone.pillOffClass
+        {offers.map((offer) => {
+          const key = offerKey(offer);
+          const on = activeKeys.includes(key);
+          const tone = offerTone(offer);
+          return (
+            <div
+              key={key}
+              className={`flex shrink-0 items-stretch overflow-hidden rounded-full border ${
+                on ? tone.pillOnClass : tone.pillOffClass
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => toggleOffer(key)}
+                aria-pressed={on}
+                className={`inline-flex items-center px-3 py-1.5 text-sm ${
+                  on ? "hover:bg-white/10" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleOffer(key)}
-                  aria-pressed={on}
-                  className={`inline-flex items-center px-3 py-1.5 text-sm ${
-                    on ? "hover:bg-white/10" : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  }`}
-                >
-                  {offerLabel(offer)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion({ kind: "offer", key })}
-                  aria-label={`Dettagli ${offerLabel(offer)}`}
-                  aria-expanded={accordion?.kind === "offer" && accordion.key === key}
-                  className={`border-l px-2 transition-colors ${
-                    on ? tone.pillInfoOnClass : tone.pillInfoOffClass
-                  }`}
-                >
-                  <Info className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+                {offerLabel(offer)}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleAccordion({ kind: "offer", key })}
+                aria-label={`Dettagli ${offerLabel(offer)}`}
+                aria-expanded={accordion?.kind === "offer" && accordion.key === key}
+                className={`border-l px-2 transition-colors ${
+                  on ? tone.pillInfoOnClass : tone.pillInfoOffClass
+                }`}
+              >
+                <Info className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {accordion?.kind === "params" ? (
@@ -232,9 +232,6 @@ export function AnnoLuceStudio({
       ) : null}
 
       <header className="mt-8">
-        <div className="mb-3">
-          <AnnoLuceShareButton />
-        </div>
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           {best ? (
             <>
@@ -248,15 +245,24 @@ export function AnnoLuceStudio({
           )}
         </h1>
         <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
-        {activeOffers.length > 1 ? (
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-neutral-600 dark:text-neutral-400">
-            {activeOffers.map((offer) => (
-              <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-                <OfferBadge offer={offer} />
-                <span className="tabular-nums">{euroHero(offer.annualEur)}</span>
-              </span>
-            ))}
-          </p>
+        {rankedActiveOffers.length > 0 ? (
+          <table className="mt-4 w-full max-w-md divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+            <tbody>
+              {rankedActiveOffers.map((offer) => {
+                const cheapest = best != null && offerKey(offer) === offerKey(best);
+                return (
+                  <tr key={offerKey(offer)}>
+                    <td className="py-1.5 pr-4 align-middle">
+                      <OfferBadge offer={offer} />
+                    </td>
+                    <td className={`py-1.5 text-right align-middle tabular-nums ${cheapest ? "font-semibold" : ""}`}>
+                      {euroHero(offer.annualEur)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         ) : null}
       </header>
 
@@ -355,20 +361,20 @@ function MonthCashCard({
   const breakdown = bestMonth?.breakdown;
 
   return (
-    <article className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+    <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
       <MonthArt month={monthNumber} label={monthCardIt(monthStart)} alt={monthLabel} cardIndex={cardIndex} />
       <div className="px-3 py-2.5">
+        {best ? (
+          <div className="mb-1 min-w-0">
+            <OfferBadge offer={best} />
+          </div>
+        ) : null}
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-2xl font-semibold tabular-nums">{bestEur == null ? "—" : euroHero(bestEur)}</p>
           <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
         </div>
-        {best ? (
-          <div className="mt-1 min-w-0">
-            <OfferBadge offer={best} />
-          </div>
-        ) : null}
         {breakdown ? (
-          <div className="mt-1.5">
+          <div className="mt-1">
             <button
               type="button"
               onClick={() => setOpen((current) => !current)}
