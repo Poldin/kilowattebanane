@@ -250,22 +250,13 @@ export function AnnoLuceStudio({
             <tbody>
               {rankedActiveOffers.map((offer) => {
                 const cheapest = best != null && offerKey(offer) === offerKey(best);
-                const low = offer.annualEurLow;
-                const high = offer.annualEurHigh;
                 return (
                   <tr key={offerKey(offer)}>
-                    <td className="py-2.5 pr-4 align-middle">
+                    <td className="py-1.5 pr-4 align-middle">
                       <OfferBadge offer={offer} />
                     </td>
-                    <td className="py-2.5 text-right align-middle">
-                      <div className={`tabular-nums ${cheapest ? "font-semibold" : ""}`}>
-                        {euroHero(offer.annualEur)}
-                      </div>
-                      {low != null && high != null ? (
-                        <div className="mt-0.5 text-xs tabular-nums text-neutral-500">
-                          {euroHero(low)}–{euroHero(high)}
-                        </div>
-                      ) : null}
+                    <td className={`py-1.5 text-right align-middle tabular-nums ${cheapest ? "font-semibold" : ""}`}>
+                      {euroHero(offer.annualEur)}
                     </td>
                   </tr>
                 );
@@ -370,20 +361,20 @@ function MonthCashCard({
   const breakdown = bestMonth?.breakdown;
 
   return (
-    <article className="w-[232px] shrink-0 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+    <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
       <MonthArt month={monthNumber} label={monthCardIt(monthStart)} alt={monthLabel} cardIndex={cardIndex} />
       <div className="px-3 py-2.5">
+        {best ? (
+          <div className="mb-1 min-w-0">
+            <OfferBadge offer={best} />
+          </div>
+        ) : null}
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-2xl font-semibold tabular-nums">{bestEur == null ? "—" : euroHero(bestEur)}</p>
           <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
         </div>
-        {best ? (
-          <div className="mt-1 min-w-0">
-            <OfferBadge offer={best} />
-          </div>
-        ) : null}
         {breakdown ? (
-          <div className="mt-1.5">
+          <div className="mt-1">
             <button
               type="button"
               onClick={() => setOpen((current) => !current)}
