@@ -23,7 +23,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function AnnoLucePage({ params }: Props) {
   const { id } = await params;
   const loaded = await loadAnnoLuceSnapshot(id);
-  const pageUrl = `${publicSiteUrl()}/anno-luce/${id}`;
 
   return (
     <SignupProvider>
@@ -34,7 +33,6 @@ export default async function AnnoLucePage({ params }: Props) {
             <AnnoLuceView
               snapshotId={id}
               forecast={loaded.row.payload}
-              pageUrl={pageUrl}
               expiresAt={loaded.row.expires_at}
             />
           ) : (

@@ -2,8 +2,8 @@
 
 import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
-import { ShareButton } from "@/components/ShareButton";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
+import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
@@ -46,10 +46,6 @@ function kwhHero(value: number) {
   return `${kwh0.format(Math.round(value))} kWh`;
 }
 
-function stimaAnnoLuceTitle(annualEur: number, annualKwh: number) {
-  return `Stima anno luce ${euroHero(annualEur)} · ${kwhHero(annualKwh)}`;
-}
-
 function collectOffers(forecast: AnnoLuceForecast) {
   const list: AnnoLuceOfferForecast[] = [];
   const seen = new Set<string>();
@@ -85,12 +81,10 @@ function monthNote(offer: AnnoLuceOfferForecast | null, index: number, windowMon
 export function AnnoLuceStudio({
   snapshotId,
   initialForecast,
-  pageUrl,
   expiresAt,
 }: {
   snapshotId: string;
   initialForecast: AnnoLuceForecast;
-  pageUrl: string;
   expiresAt: string;
 }) {
   const [forecast, setForecast] = useState(initialForecast);
@@ -238,6 +232,9 @@ export function AnnoLuceStudio({
       ) : null}
 
       <header className="mt-8">
+        <div className="mb-3">
+          <AnnoLuceShareButton />
+        </div>
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           {best ? (
             <>
@@ -316,15 +313,6 @@ export function AnnoLuceStudio({
             ))}
           </tbody>
         </table>
-      </div>
-
-      <div className="mt-8">
-        <ShareButton
-          url={pageUrl}
-          title="Anno Luce · kilowatt e banane"
-          text={best ? stimaAnnoLuceTitle(best.annualEur, forecast.profile.annualKwh) : "Anno Luce"}
-          ariaLabel="Condividi questa previsione Anno Luce"
-        />
       </div>
 
       <details className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
