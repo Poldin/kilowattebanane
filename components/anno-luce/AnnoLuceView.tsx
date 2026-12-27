@@ -4,19 +4,16 @@ import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 export function AnnoLuceView({
   snapshotId,
   forecast,
-  pageUrl,
   expiresAt,
 }: {
   snapshotId: string;
   forecast: AnnoLuceForecast;
-  pageUrl: string;
   expiresAt: string;
 }) {
   return (
     <AnnoLuceStudio
       snapshotId={snapshotId}
       initialForecast={forecast}
-      pageUrl={pageUrl}
       expiresAt={expiresAt}
     />
   );
