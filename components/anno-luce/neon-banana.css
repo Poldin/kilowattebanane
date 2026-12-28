@@ -1,0 +1,117 @@
+.neon-banana {
+  --nb-cycle: 19s;
+  --nb-delay: 0s;
+}
+
+.neon-banana-figure {
+  transform-box: fill-box;
+  transform-origin: 50% 82%;
+  animation: neon-banana-cycle var(--nb-cycle) ease-in-out var(--nb-delay) infinite;
+}
+
+.neon-banana-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: neon-banana-look 5.2s ease-in-out infinite;
+}
+
+@keyframes neon-banana-look {
+  0%,
+  22% {
+    transform: translate(0, 0);
+  }
+  30% {
+    transform: translate(42px, -10px);
+  }
+  38% {
+    transform: translate(36px, 8px);
+  }
+  48% {
+    transform: translate(-34px, -4px);
+  }
+  56% {
+    transform: translate(-18px, 6px);
+  }
+  66%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes neon-banana-cycle {
+  0%,
+  67% {
+    transform: translateY(0) rotate(0deg) scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 3px #fde047) drop-shadow(0 0 7px #facc15);
+  }
+  71% {
+    transform: translateY(0) rotate(1deg) scale(1);
+    opacity: 0.58;
+    filter: drop-shadow(0 0 2px #fde047);
+  }
+  73% {
+    opacity: 0.92;
+    filter: drop-shadow(0 0 4px #fde047);
+  }
+  75% {
+    opacity: 0.34;
+    filter: drop-shadow(0 0 1px #ca8a04);
+  }
+  79% {
+    transform: translateY(3px) rotate(11deg) scale(0.96);
+    opacity: 0.26;
+    filter: none;
+  }
+  82% {
+    transform: translateY(2px) rotate(8deg) scale(0.97);
+    opacity: 0.7;
+    filter: drop-shadow(0 0 3px #eab308);
+  }
+  84% {
+    transform: translateY(3px) rotate(12deg) scale(0.95);
+    opacity: 0.18;
+    filter: none;
+  }
+  86.5% {
+    transform: translateY(1px) rotate(5deg) scale(0.99);
+    opacity: 0.78;
+    filter: drop-shadow(0 0 4px #facc15);
+  }
+  88.5% {
+    transform: translateY(3px) rotate(10deg) scale(0.96);
+    opacity: 0.22;
+    filter: none;
+  }
+  90.5% {
+    transform: translateY(1px) rotate(4deg) scale(0.99);
+    opacity: 0.72;
+    filter: drop-shadow(0 0 3px #facc15);
+  }
+  92.5% {
+    transform: translateY(-6px) rotate(-4deg) scale(1.16);
+    opacity: 1;
+    filter: drop-shadow(0 0 6px #fde047) drop-shadow(0 0 12px #facc15);
+  }
+  94.5% {
+    transform: translateY(1px) rotate(1deg) scale(0.98);
+    opacity: 1;
+    filter: drop-shadow(0 0 4px #fde047) drop-shadow(0 0 8px #facc15);
+  }
+  96%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 3px #fde047) drop-shadow(0 0 7px #facc15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon-banana-figure,
+  .neon-banana-eyes {
+    animation: none !important;
+    transform: none;
+    opacity: 1;
+    filter: drop-shadow(0 0 3px #fde047) drop-shadow(0 0 7px #facc15);
+  }
+}
