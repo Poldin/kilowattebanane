@@ -30,18 +30,18 @@ export const metadata: Metadata = {
   },
 };
 
-const SITUATIONS = [
+const ASSISTANT_SUPPORT = [
   {
-    title: "Il prezzo fisso sta per scadere",
-    body: "Le condizioni attuali finiscono e non sai se rinnovare o passare a un'altra offerta.",
+    title: "Gli parli come sempre",
+    body: "Racconti la tua casa a parole tue, oppure gli passi una bolletta, e lui raccoglie i dati giusti.",
   },
   {
-    title: "La tariffa variabile sale",
-    body: "Il prezzo di questo mese non dice quanto pagherai nei mesi successivi.",
+    title: "Tu hai i consumi, noi i prezzi",
+    body: "L'assistente unisce le tue abitudini con i dati di Kilowatt e Banane sulle offerte e sul mercato dell'energia.",
   },
   {
-    title: "Le offerte sembrano tutte uguali",
-    body: "Nomi e sconti si somigliano, e confrontarle sulla spesa dei prossimi 12 mesi è difficile.",
+    title: "Puoi chiedergli il perché",
+    body: "Ti spiega cosa pesa di più sulla tua spesa e se ti conviene restare con la tua offerta o cambiarla.",
   },
 ] as const;
 
@@ -85,12 +85,16 @@ export default async function AnnoLuceLandingPage() {
             </a>
           </header>
 
-          <section className="mt-12" aria-labelledby="anno-luce-situations">
-            <h2 id="anno-luce-situations" className="text-xl font-semibold tracking-tight">
-              Quando serve
+          <section className="mt-12" aria-labelledby="anno-luce-assistant">
+            <h2 id="anno-luce-assistant" className="text-xl font-semibold tracking-tight">
+              Fatti supportare da chi ti conosce già
             </h2>
+            <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato ad Anno Luce, ti
+              aiuta a gestire anche la luce.
+            </p>
             <ul className="mt-4 space-y-5">
-              {SITUATIONS.map((item) => (
+              {ASSISTANT_SUPPORT.map((item) => (
                 <li key={item.title}>
                   <h3 className="text-base font-medium tracking-tight">{item.title}</h3>
                   <p className="mt-1 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
@@ -99,6 +103,16 @@ export default async function AnnoLuceLandingPage() {
                 </li>
               ))}
             </ul>
+            <p className="mt-5 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Così decidi con qualcuno che parte dal tuo caso, invece di confrontare le tariffe da
+              solo.
+            </p>
+            <p className="mt-6 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Per iniziare, copia queste istruzioni e incollale nel tuo assistente AI.
+            </p>
+            <div className="mt-6">
+              <AnnoLuceCopyPrompt />
+            </div>
           </section>
 
           <section className="mt-12" aria-labelledby="anno-luce-preview">
