@@ -59,7 +59,7 @@ export default async function AnnoLuceLandingPage() {
               <AnnoLuceBrand />
             </p>
             <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
-              Quanto ti costerà davvero la luce quest&apos;anno?
+              Quanto ti costerà la luce nei prossimi 12 mesi?
             </h1>
             <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
               Il prezzo di oggi non ti dice cosa pagherai a febbraio o ad agosto. Anno Luce stima la
