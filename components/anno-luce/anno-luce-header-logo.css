@@ -1,0 +1,20 @@
+@keyframes anno-luce-banana-in {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anno-luce-banana-in {
+  animation: anno-luce-banana-in 280ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anno-luce-banana-in {
+    animation: none;
+  }
+}

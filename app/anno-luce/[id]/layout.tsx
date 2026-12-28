@@ -1,0 +1,12 @@
+import { Bungee } from "next/font/google";
+
+const bungee = Bungee({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-bungee",
+  display: "swap",
+});
+
+export default function AnnoLuceLayout({ children }: LayoutProps<"/anno-luce/[id]">) {
+  return <div className={`${bungee.variable} contents`}>{children}</div>;
+}

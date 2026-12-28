@@ -1,3 +1,4 @@
+import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceStudio } from "@/components/anno-luce/AnnoLuceStudio";
 import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 
@@ -28,10 +29,20 @@ export function AnnoLuceMissing({ kind }: { kind: "missing" | "expired" | "unava
         : "Previsione non trovata";
   const text =
     kind === "expired"
-      ? "I link di Anno Luce restano attivi 30 giorni e poi scadono. Chiedi una nuova previsione."
+      ? (
+        <>
+          I link di <AnnoLuceBrand className="text-[0.92em]" /> restano attivi 30 giorni e poi scadono. Chiedi
+          una nuova previsione.
+        </>
+      )
       : kind === "unavailable"
         ? "Non riusciamo a leggere questa previsione in questo momento. Riprova tra qualche minuto."
-        : "Questo indirizzo non corrisponde a una previsione Anno Luce. Controlla il link o chiedine uno nuovo.";
+        : (
+          <>
+            Questo indirizzo non corrisponde a una previsione <AnnoLuceBrand className="text-[0.92em]" />.
+            Controlla il link o chiedine uno nuovo.
+          </>
+        );
   return (
     <div className="py-10">
       <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
