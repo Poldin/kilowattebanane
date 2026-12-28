@@ -1,6 +1,7 @@
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
+import { italyGridBalanceOutputSchema } from "@/lib/mcp/grid-balance-schema";
 import {
   getForeignFlow,
   getInstalledCapacity,
@@ -229,42 +230,11 @@ export function registerTernaTools(server: McpServerLike) {
 
 **NOT for:** day-ahead prices (use get_day_ahead_prices) or household bills.
 
-**Returns:** available, error, source ("Terna"), costs ({date, up_cost_eur, down_cost_eur, net_cost_eur = up - down, sessions, by_session}) or null, imbalance ({date, net_unbalance_mwh, sign, hours_long, hours_short, macrozones, avg_price_eur_mwh, min_price_eur_mwh, max_price_eur_mwh, prices_by_macrozone}) or null, page_url. Updated once a day.
+**Returns:** available, error, source ("Terna"), costs ({date, up_cost_eur, down_cost_eur, net_cost_eur = up - down, sessions, by_session}) or null, imbalance ({date, net_unbalance_mwh, sign, hours_long, hours_short, macrozones, avg_price_eur_mwh, min_price_eur_mwh, max_price_eur_mwh, prices_by_macrozone}) or null, page_url. hours_long and hours_short are hours and can be fractional because Terna publishes quarter-hour imbalance (for example 20.25). Updated once a day.
 
 **Important:** if available is false the data is not stored yet; say so and never estimate. Read-only.`,
       inputSchema,
-      outputSchema: z.object({
-        available: z.boolean(),
-        error: z.string().nullable(),
-        source: SOURCE,
-        costs: z
-          .object({
-            date: z.string(),
-            up_cost_eur: z.number(),
-            down_cost_eur: z.number(),
-            net_cost_eur: z.number(),
-            sessions: z.array(z.string()),
-            by_session: z.array(z.object({ session_type: z.string(), up_cost_eur: z.number(), down_cost_eur: z.number() })),
-          })
-          .nullable(),
-        imbalance: z
-          .object({
-            date: z.string(),
-            net_unbalance_mwh: z.number(),
-            sign: z.enum(["lunga", "corta", "equilibrata"]),
-            hours_long: z.number().int(),
-            hours_short: z.number().int(),
-            macrozones: z.array(
-              z.object({ macrozone: z.string(), unbalance_mwh: z.number(), hours_long: z.number().int(), hours_short: z.number().int() }),
-            ),
-            avg_price_eur_mwh: z.number().nullable(),
-            min_price_eur_mwh: z.number().nullable(),
-            max_price_eur_mwh: z.number().nullable(),
-            prices_by_macrozone: z.array(z.object({ macrozone: z.string(), avg_price_eur_mwh: z.number() })),
-          })
-          .nullable(),
-        page_url: z.string(),
-      }),
+      outputSchema: italyGridBalanceOutputSchema,
       annotations: READ_ONLY,
     },
     async () => {

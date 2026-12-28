@@ -1,18 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addCalendarDays, romeToday } from "@/lib/generation/time";
+import { aggregateMacrozonalImbalance, type MacrozonalImbalance } from "@/lib/terna/imbalance";
+import { slotHours } from "@/lib/terna/slots";
 
 export const TERNA_SOURCE = "Terna";
-
-/** Ore coperte da ogni punto, dedotte dalla distanza tra punti consecutivi (1 h, 15 min...). */
-function slotHours(slots: string[]) {
-  const times = [...new Set(slots)].map((s) => Date.parse(s)).sort((a, b) => a - b);
-  const gaps: number[] = [];
-  for (let i = 1; i < times.length; i++) gaps.push((times[i] - times[i - 1]) / 3_600_000);
-  gaps.sort((a, b) => a - b);
-  const median = gaps[Math.floor(gaps.length / 2)];
-  return median && median > 0 && median <= 1 ? median : 1;
-}
 
 function num(value: unknown): number | null {
   if (value == null) return null;
@@ -652,18 +644,7 @@ export type GridBalance = {
     sessions: string[];
     by_session: { session_type: string; up_cost_eur: number; down_cost_eur: number }[];
   } | null;
-  imbalance: {
-    date: string;
-    net_unbalance_mwh: number;
-    sign: "lunga" | "corta" | "equilibrata";
-    hours_long: number;
-    hours_short: number;
-    macrozones: { macrozone: string; unbalance_mwh: number; hours_long: number; hours_short: number }[];
-    avg_price_eur_mwh: number | null;
-    min_price_eur_mwh: number | null;
-    max_price_eur_mwh: number | null;
-    prices_by_macrozone: { macrozone: string; avg_price_eur_mwh: number }[];
-  } | null;
+  imbalance: MacrozonalImbalance | null;
 };
 
 async function loadMsdCosts(): Promise<GridBalance["costs"]> {
@@ -719,14 +700,6 @@ async function loadMsdCosts(): Promise<GridBalance["costs"]> {
   };
 }
 
-function signOf(row: { sign: unknown; unbalance_mwh: unknown }) {
-  const s = typeof row.sign === "string" ? row.sign.trim() : "";
-  if (s === "+") return 1;
-  if (s === "-" || s === "−") return -1;
-  const v = num(row.unbalance_mwh);
-  return v == null ? 0 : Math.sign(v);
-}
-
 async function loadImbalance(): Promise<GridBalance["imbalance"]> {
   const supabase = createAdminClient();
   const { data: latest, error: e1 } = await supabase
@@ -750,59 +723,7 @@ async function loadImbalance(): Promise<GridBalance["imbalance"]> {
   ]);
   if (error) throw new Error(error.message);
   if (!data?.length) return null;
-
-  // Nazionale per ora: somma delle macrozone. Segno "+" = aggregato positivo = sistema lungo.
-  const byHour = new Map<string, number>();
-  const byZone = new Map<string, { mwh: number; long: number; short: number }>();
-  for (const row of data) {
-    const v = num(row.unbalance_mwh) ?? 0;
-    const sg = signOf(row);
-    const signed = sg < 0 ? -Math.abs(v) : Math.abs(v);
-    const h = String(row.reference_at);
-    byHour.set(h, (byHour.get(h) ?? 0) + signed);
-    const z = String(row.macrozone);
-    const acc = byZone.get(z) ?? { mwh: 0, long: 0, short: 0 };
-    acc.mwh += signed;
-    if (sg > 0) acc.long += 1;
-    else if (sg < 0) acc.short += 1;
-    byZone.set(z, acc);
-  }
-  const hours = [...byHour.values()];
-  // Dal 2025 Terna pubblica a 15 minuti: le "ore" lunghe/corte si contano in ore vere, non in punti.
-  const slotH = slotHours([...byHour.keys()]);
-  const toHours = (n: number) => Math.round(n * slotH * 100) / 100;
-  const net = hours.reduce((s, v) => s + v, 0);
-
-  const priceRows = (prices.error ? [] : prices.data ?? []).filter((r) => num(r.unbalance_price_eur_mwh) != null);
-  const values = priceRows.map((r) => num(r.unbalance_price_eur_mwh) as number);
-  const avg = values.length ? values.reduce((s, v) => s + v, 0) / values.length : null;
-  const zoneP = new Map<string, number[]>();
-  for (const r of priceRows) {
-    const z = String(r.macrozone);
-    zoneP.set(z, [...(zoneP.get(z) ?? []), num(r.unbalance_price_eur_mwh) as number]);
-  }
-
-  return {
-    date: day,
-    net_unbalance_mwh: Math.round(net),
-    sign: net > 0 ? "lunga" : net < 0 ? "corta" : "equilibrata",
-    hours_long: toHours(hours.filter((v) => v > 0).length),
-    hours_short: toHours(hours.filter((v) => v < 0).length),
-    macrozones: [...byZone.entries()]
-      .map(([macrozone, v]) => ({
-        macrozone,
-        unbalance_mwh: Math.round(v.mwh),
-        hours_long: v.long,
-        hours_short: v.short,
-      }))
-      .sort((a, b) => a.macrozone.localeCompare(b.macrozone)),
-    avg_price_eur_mwh: avg == null ? null : round2(avg),
-    min_price_eur_mwh: values.length ? round2(Math.min(...values)) : null,
-    max_price_eur_mwh: values.length ? round2(Math.max(...values)) : null,
-    prices_by_macrozone: [...zoneP.entries()]
-      .map(([macrozone, vs]) => ({ macrozone, avg_price_eur_mwh: round2(vs.reduce((s, v) => s + v, 0) / vs.length) }))
-      .sort((a, b) => a.macrozone.localeCompare(b.macrozone)),
-  };
+  return aggregateMacrozonalImbalance(day, data, prices.error ? [] : prices.data ?? []);
 }
 
 async function loadGridBalance(): Promise<GridBalance | null> {
