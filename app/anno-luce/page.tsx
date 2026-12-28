@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 const title = "Anno Luce";
 const description =
-  "Quanto ti costerà davvero la luce quest'anno? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
+  "Quanto ti costerà la luce nei prossimi 12 mesi? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
 
 export const metadata: Metadata = {
   title,
@@ -61,10 +61,22 @@ export default async function AnnoLuceLandingPage() {
             <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
               Quanto ti costerà la luce nei prossimi 12 mesi?
             </h1>
-            <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
-              Il prezzo di oggi non ti dice cosa pagherai a febbraio o ad agosto. Anno Luce stima la
-              tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.
-            </p>
+            <div className="mt-4 max-w-xl space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
+              <p>Il prezzo che pagherai per le prossime bollette dipende da:</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>quanto consumerai (lo misuriamo in kWh)</li>
+                <li>quanto ti costerà ogni kWh</li>
+              </ol>
+              <p>Le tue abitudini e l&apos;attenzione anche ai piccoli gesti di risparmio possono incidere sul tuo consumo.</p>
+              <p>
+                La tua tariffa e le notizie positive o negative che influenzano il costo mondiale
+                dell&apos;energia, invece, modificano il costo di ogni kWh.
+              </p>
+              <p>
+                Anno Luce ti aiuta a prevedere quanto consumerai e quanto potrebbe costarti ogni kWh.
+                Così puoi decidere consapevolmente.
+              </p>
+            </div>
             <a
               href="#anno-luce-start"
               className="mt-6 inline-flex items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 dark:bg-neutral-100 dark:text-neutral-900"
