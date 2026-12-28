@@ -62,19 +62,15 @@ export default async function AnnoLuceLandingPage() {
               Quanto ti costerà la luce nei prossimi 12 mesi?
             </h1>
             <div className="mt-4 max-w-xl space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
-              <p>Il prezzo che pagherai per le prossime bollette dipende da:</p>
+              <p>Il prezzo che pagherai dipende da:</p>
               <ol className="list-decimal space-y-1 pl-5">
-                <li>quanto consumerai (lo misuriamo in kWh)</li>
+                <li>quanto consumerai</li>
                 <li>quanto ti costerà ogni kWh</li>
               </ol>
-              <p>Le tue abitudini e l&apos;attenzione anche ai piccoli gesti di risparmio possono incidere sul tuo consumo.</p>
               <p>
-                La tua tariffa e le notizie positive o negative che influenzano il costo mondiale
-                dell&apos;energia, invece, modificano il costo di ogni kWh.
-              </p>
-              <p>
-                Anno Luce ti aiuta a prevedere quanto consumerai e quanto potrebbe costarti ogni kWh.
-                Così puoi decidere consapevolmente.
+                Grazie a <AnnoLuceBrand className="align-baseline text-[0.86em] leading-none" /> ti
+                aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai
+                cosa ti conviene fare.
               </p>
             </div>
             <a
