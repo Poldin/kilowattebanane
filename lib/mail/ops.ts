@@ -4,6 +4,7 @@ import { OpsKpiEmail } from "@/emails/ops-kpi";
 import { opsAlertEmail, resendFrom } from "@/lib/app-url";
 import { isPermanentlySuppressed, SuppressedEmailError } from "@/lib/mail/suppression";
 import { formatOpsKpiText, loadOpsKpiReport } from "@/lib/mail/ops-kpis";
+import { deliverOpsKpiWebhook, type OpsKpiWebhookResult } from "@/lib/mail/ops-webhook";
 import { createSecretClient } from "@/lib/supabase/secret";
 
 type OpsRunRow = {
@@ -51,10 +52,11 @@ export async function sendOpsKpiEmail(options: { force?: boolean } = {}) {
   });
   if (claimError) throw new Error(claimError.message);
 
+  let text = "";
   try {
     if (await isPermanentlySuppressed(opsAlertEmail())) throw new SuppressedEmailError();
     const html = await render(OpsKpiEmail({ report }));
-    const text = formatOpsKpiText(report);
+    text = formatOpsKpiText(report);
     const { error } = await getResend().emails.send({
       from: resendFrom(),
       to: opsAlertEmail(),
@@ -74,8 +76,6 @@ export async function sendOpsKpiEmail(options: { force?: boolean } = {}) {
         last_error: null,
       })
       .eq("report_date", report.reportDate);
-
-    return { skipped: false as const, report };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Ops KPI mail failed";
     await supabase
@@ -88,4 +88,21 @@ export async function sendOpsKpiEmail(options: { force?: boolean } = {}) {
       .eq("report_date", report.reportDate);
     throw error;
   }
+
+  let webhook: OpsKpiWebhookResult;
+  try {
+    webhook = await deliverOpsKpiWebhook({
+      date: report.reportDate,
+      subject: report.subject,
+      text,
+      warnings: report.alerts,
+    });
+  } catch {
+    webhook = { skipped: false, ok: false, status: null, error: "webhook delivery failed" };
+  }
+  if (!webhook.skipped && !webhook.ok) {
+    console.warn("[mail/ops] kpi webhook failed", { status: webhook.status, error: webhook.error });
+  }
+
+  return { skipped: false as const, report, webhook };
 }
