@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import { AnnoLuceHeaderLogo } from "@/components/anno-luce/AnnoLuceHeaderLogo";
 import { CER_SIGNUP_BUTTON_CLASS } from "@/components/cer/CerPodCta";
 import { useCerSignupOptional } from "@/components/cer/CerSignupProvider";
 import { useSignup } from "@/components/SignupForm";
@@ -13,6 +14,18 @@ const LOGO_TEXT = "kilowatt e banane";
 const LOGO_EMOJI = "💡e 🍌🍌🍌";
 const CER_HEADER_PATHS = new Set(["/comunita-energetiche", "/cer-stats"]);
 
+function subscribeNoop() {
+  return () => {};
+}
+
+function clientTrue() {
+  return true;
+}
+
+function serverFalse() {
+  return false;
+}
+
 export type HeaderPartner = {
   name: string;
   logoSrc: string;
@@ -22,19 +35,21 @@ export type HeaderPartner = {
 export function Header({ partner }: { partner?: HeaderPartner } = {}) {
   const pathname = usePathname();
   const isCerPage = CER_HEADER_PATHS.has(pathname);
+  const isAnnoLucePage = pathname.startsWith("/anno-luce");
   const { openSignup } = useSignup();
   const cerSignup = useCerSignupOptional();
-  const [logoReady, setLogoReady] = useState(false);
+  const logoReady = useSyncExternalStore(subscribeNoop, clientTrue, serverFalse);
   const tick = useSyncedTick(10_000);
   const showEmoji = logoReady && tick % 2 === 1;
   const current = showEmoji ? LOGO_EMOJI : LOGO_TEXT;
-  const { text: typed, isTyping } = useTypewriter(logoReady ? current : LOGO_TEXT, 55);
+  const { text: typed, isTyping } = useTypewriter(
+    isAnnoLucePage ? LOGO_TEXT : logoReady ? current : LOGO_TEXT,
+    55,
+  );
 
-  useEffect(() => {
-    setLogoReady(true);
-  }, []);
-
-  const wordmark = (
+  const wordmark = isAnnoLucePage ? (
+    <AnnoLuceHeaderLogo />
+  ) : (
     <KilowattWordmark
       typed={logoReady ? typed : LOGO_TEXT}
       isTyping={logoReady && isTyping}
@@ -79,23 +94,25 @@ export function Header({ partner }: { partner?: HeaderPartner } = {}) {
             >
               offerte
             </Link>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCerPage && cerSignup) {
-                  cerSignup.openSignup();
-                  return;
+            {isAnnoLucePage ? null : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCerPage && cerSignup) {
+                    cerSignup.openSignup();
+                    return;
+                  }
+                  openSignup();
+                }}
+                className={
+                  isCerPage
+                    ? CER_SIGNUP_BUTTON_CLASS
+                    : "rounded-md border border-neutral-200 bg-transparent px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900"
                 }
-                openSignup();
-              }}
-              className={
-                isCerPage
-                  ? CER_SIGNUP_BUTTON_CLASS
-                  : "rounded-md border border-neutral-200 bg-transparent px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900"
-              }
-            >
-              {isCerPage ? "Iscriviti a una CER" : "Iscriviti gratis"}
-            </button>
+              >
+                {isCerPage ? "Iscriviti a una CER" : "Iscriviti gratis"}
+              </button>
+            )}
           </div>
         </div>
       )}

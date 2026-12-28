@@ -2,6 +2,7 @@
 
 import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
@@ -235,7 +236,10 @@ export function AnnoLuceStudio({
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
           {best ? (
             <>
-              Stima anno luce{" "}
+              <span className="whitespace-nowrap">
+                Stima{" "}
+                <AnnoLuceBrand className="text-[0.86em] leading-none sm:text-[0.9em]" />
+              </span>{" "}
               <span className="whitespace-nowrap tabular-nums">{euroHero(best.annualEur)}</span>
               {" · "}
               <span className="whitespace-nowrap tabular-nums">{kwhHero(forecast.profile.annualKwh)}</span>
