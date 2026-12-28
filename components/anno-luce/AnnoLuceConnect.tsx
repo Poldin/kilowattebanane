@@ -1,5 +1,4 @@
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
-import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { MCP_INSTALL_LINKS, MCP_MANUAL_MARKS } from "@/lib/mcp/connect-install";
 import { MCP_ENDPOINT_URL } from "@/lib/mcp/connect-prompt";
 
@@ -33,11 +32,9 @@ export function AnnoLuceConnect() {
   const stack = AI_MARKS.slice(0, 5);
 
   return (
-    <section className="mt-6" aria-labelledby="anno-luce-connect">
-      <h2 id="anno-luce-connect" className="text-base font-semibold tracking-tight">
-        Collega il tuo assistente
-      </h2>
-      <p className="mt-2 text-pretty text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+    <details className="mt-6 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+      <summary className="cursor-pointer text-sm font-medium">Collega il tuo assistente</summary>
+      <p className="mt-3 text-pretty text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
         Aggiungi il server MCP di Kilowatt e Banane, poi incolla il prompt. Non serve una chiave.
       </p>
 
@@ -111,10 +108,6 @@ export function AnnoLuceConnect() {
           server MCP personalizzato e lascia l&apos;autenticazione vuota.
         </p>
       </div>
-
-      <div className="mt-4">
-        <AnnoLuceCopyPrompt idleLabel="Copia il prompt Anno Luce" />
-      </div>
-    </section>
+    </details>
   );
 }

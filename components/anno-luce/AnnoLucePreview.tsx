@@ -7,7 +7,7 @@ const EXAMPLE_BEST: AnnoLuceOfferForecast = {
   role: "best_fixed",
   source: "ml",
   offerCode: null,
-  name: "DOLOMITI FISSO LUCE 120",
+  name: "Nuova offerta fissa",
   seller: null,
   priceType: "fixed",
   plan: null,
@@ -40,10 +40,7 @@ const EXAMPLE_MONTHS = [
 export function AnnoLucePreview() {
   return (
     <figure className="mt-4">
-      <figcaption className="text-sm text-neutral-500">
-        Esempio di pagina risultato. I numeri sono inventati e non sono una stima.
-      </figcaption>
-      <div className="mt-3 overflow-hidden rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
+      <div className="overflow-hidden rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
         <p className="text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
           <span className="whitespace-nowrap">
             Stima <AnnoLuceBrand className="text-[0.86em] leading-none" />

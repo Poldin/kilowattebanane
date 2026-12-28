@@ -10,7 +10,7 @@ import { publicSiteUrl } from "@/lib/app-url";
 
 const title = "Anno Luce";
 const description =
-  "Stima quanto spenderai di luce nei prossimi 12 mesi e se ti conviene cambiare offerta.";
+  "Quanto ti costerà davvero la luce quest'anno? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
 
 export const metadata: Metadata = {
   title,
@@ -26,6 +26,21 @@ export const metadata: Metadata = {
   },
 };
 
+const SITUATIONS = [
+  {
+    title: "Il prezzo fisso sta per scadere",
+    body: "Le condizioni attuali finiscono e non sai se rinnovare o passare a un'altra offerta.",
+  },
+  {
+    title: "La tariffa variabile sale",
+    body: "Il prezzo di questo mese non dice quanto pagherai nei mesi successivi.",
+  },
+  {
+    title: "Le offerte sembrano tutte uguali",
+    body: "Nomi e sconti si somigliano, e confrontarle sulla spesa dei prossimi 12 mesi è difficile.",
+  },
+] as const;
+
 export default function AnnoLuceLandingPage() {
   return (
     <SignupProvider>
@@ -33,22 +48,50 @@ export default function AnnoLuceLandingPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <header>
-            <h1 className="text-4xl leading-none sm:text-5xl">
+            <p className="text-4xl leading-none sm:text-5xl">
               <AnnoLuceBrand />
+            </p>
+            <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+              Quanto ti costerà davvero la luce quest&apos;anno?
             </h1>
             <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
-              Stima quanto spenderai di luce nei prossimi 12 mesi e se ti conviene cambiare offerta.
+              Il prezzo di oggi non ti dice cosa pagherai a febbraio o ad agosto. Anno Luce stima la
+              tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.
             </p>
+            <a
+              href="#anno-luce-start"
+              className="mt-6 inline-flex items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 dark:bg-neutral-100 dark:text-neutral-900"
+            >
+              Inizia
+            </a>
           </header>
 
-          <div className="mt-6">
-            <AnnoLuceCopyPrompt />
-            <AnnoLuceConnect />
-          </div>
+          <section className="mt-12" aria-labelledby="anno-luce-situations">
+            <h2 id="anno-luce-situations" className="text-xl font-semibold tracking-tight">
+              Quando serve
+            </h2>
+            <ul className="mt-4 space-y-5">
+              {SITUATIONS.map((item) => (
+                <li key={item.title}>
+                  <h3 className="text-base font-medium tracking-tight">{item.title}</h3>
+                  <p className="mt-1 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                    {item.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-          <section className="mt-12" aria-labelledby="anno-luce-steps">
-            <h2 id="anno-luce-steps" className="text-xl font-semibold tracking-tight">
-              Come si usa
+          <section className="mt-12" aria-labelledby="anno-luce-preview">
+            <h2 id="anno-luce-preview" className="text-xl font-semibold tracking-tight">
+              Esempio
+            </h2>
+            <AnnoLucePreview />
+          </section>
+
+          <section id="anno-luce-start" className="mt-12 scroll-mt-20" aria-labelledby="anno-luce-start-title">
+            <h2 id="anno-luce-start-title" className="text-xl font-semibold tracking-tight">
+              Come si inizia
             </h2>
             <ol className="mt-4 space-y-4">
               <li className="flex gap-3">
@@ -76,13 +119,10 @@ export default function AnnoLuceLandingPage() {
                 </p>
               </li>
             </ol>
-          </section>
-
-          <section className="mt-12" aria-labelledby="anno-luce-preview">
-            <h2 id="anno-luce-preview" className="text-xl font-semibold tracking-tight">
-              La pagina risultato
-            </h2>
-            <AnnoLucePreview />
+            <div className="mt-6">
+              <AnnoLuceCopyPrompt />
+            </div>
+            <AnnoLuceConnect />
           </section>
 
           <section className="mt-12" aria-labelledby="anno-luce-method">
@@ -91,8 +131,8 @@ export default function AnnoLuceLandingPage() {
             </h2>
             <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
               Le offerte arrivano dal Portale Offerte di ARERA. I prezzi delle offerte variabili sono
-              stimati sulla curva forward/futures, quindi possono cambiare. Il link al risultato è
-              anonimo e scade dopo 30 giorni.
+              stimati sui prezzi attesi per i prossimi mesi, quindi possono cambiare. Il link al
+              risultato è anonimo e scade dopo 30 giorni.
             </p>
           </section>
         </main>

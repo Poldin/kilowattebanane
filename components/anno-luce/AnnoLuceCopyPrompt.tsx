@@ -29,14 +29,9 @@ async function copyText(text: string) {
   }
 }
 
-export function AnnoLuceCopyPrompt({
-  className = "",
-  idleLabel = "Copia il prompt Anno Luce",
-}: {
-  className?: string;
-  idleLabel?: string;
-}) {
+export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
   const [copied, setCopied] = useState(false);
+  const [showPasteHint, setShowPasteHint] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -50,28 +45,36 @@ export function AnnoLuceCopyPrompt({
     if (!ok) return;
     navigator.vibrate?.(30);
     setCopied(true);
+    setShowPasteHint(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2000);
   }, []);
 
   return (
-    <button
-      type="button"
-      onClick={onCopy}
-      className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] sm:w-auto ${
-        copied
-          ? "bg-[#165B44] text-white focus-visible:outline-[#165B44] dark:bg-[#1F7A58]"
-          : "bg-neutral-900 text-yellow-50 focus-visible:outline-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:focus-visible:outline-neutral-100"
-      } ${className}`.trim()}
-    >
-      <span
-        key={copied ? "done" : "idle"}
-        aria-hidden
-        className={`flex shrink-0 ${copied ? "kwb-copy-pop" : ""}`}
+    <div className={className}>
+      <button
+        type="button"
+        onClick={onCopy}
+        className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] sm:w-auto ${
+          copied
+            ? "bg-[#165B44] text-white focus-visible:outline-[#165B44] dark:bg-[#1F7A58]"
+            : "bg-neutral-900 text-yellow-50 focus-visible:outline-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:focus-visible:outline-neutral-100"
+        }`}
       >
-        {copied ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <Copy className="h-4 w-4" strokeWidth={2} />}
-      </span>
-      <span aria-live="polite">{copied ? "Copiato!" : idleLabel}</span>
-    </button>
+        <span
+          key={copied ? "done" : "idle"}
+          aria-hidden
+          className={`flex shrink-0 ${copied ? "kwb-copy-pop" : ""}`}
+        >
+          {copied ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <Copy className="h-4 w-4" strokeWidth={2} />}
+        </span>
+        <span aria-live="polite">{copied ? "Copiato!" : "Calcola il mio anno luce"}</span>
+      </button>
+      {showPasteHint ? (
+        <p className="mt-3 text-pretty text-sm leading-relaxed text-neutral-700 dark:text-neutral-300" aria-live="polite">
+          Prompt copiato. Incollalo nel tuo assistente AI.
+        </p>
+      ) : null}
+    </div>
   );
 }
