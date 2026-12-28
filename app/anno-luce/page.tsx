@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -6,7 +7,10 @@ import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
+import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
+
+export const dynamic = "force-dynamic";
 
 const title = "Anno Luce";
 const description =
@@ -41,7 +45,10 @@ const SITUATIONS = [
   },
 ] as const;
 
-export default function AnnoLuceLandingPage() {
+export default async function AnnoLuceLandingPage() {
+  await connection();
+  const preview = landingPreviewWindow();
+
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
@@ -86,7 +93,7 @@ export default function AnnoLuceLandingPage() {
             <h2 id="anno-luce-preview" className="text-xl font-semibold tracking-tight">
               Esempio
             </h2>
-            <AnnoLucePreview />
+            <AnnoLucePreview preview={preview} />
           </section>
 
           <section id="anno-luce-start" className="mt-12 scroll-mt-20" aria-labelledby="anno-luce-start-title">
@@ -99,7 +106,7 @@ export default function AnnoLuceLandingPage() {
                   1
                 </span>
                 <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                  Copia il prompt.
+                  Copia le istruzioni.
                 </p>
               </li>
               <li className="flex gap-3">
@@ -107,7 +114,7 @@ export default function AnnoLuceLandingPage() {
                   2
                 </span>
                 <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                  Incollalo nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.
+                  Incollale nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.
                 </p>
               </li>
               <li className="flex gap-3">

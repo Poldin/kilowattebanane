@@ -1,8 +1,11 @@
 "use client";
 
-import { Check, Copy } from "lucide-react";
+import { Check } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
 import { ANNO_LUCE_CONNECT_PROMPT } from "@/lib/mcp/connect-prompt";
+
+const CTA_MARKS = AI_MARKS.slice(0, 3);
 
 async function copyText(text: string) {
   try {
@@ -27,6 +30,33 @@ async function copyText(text: string) {
   } catch {
     return false;
   }
+}
+
+function Mark({ mark }: { mark: AiMark }) {
+  if (mark.monogram) {
+    return <span className="text-[11px] font-semibold leading-none text-[#111111]">{mark.monogram}</span>;
+  }
+  return (
+    <svg viewBox="0 0 24 24" className="h-[14px] w-[14px]" aria-hidden>
+      <path fill={mark.hex} d={mark.path} />
+    </svg>
+  );
+}
+
+function AssistantMarks() {
+  return (
+    <span className="flex items-center" aria-hidden>
+      {CTA_MARKS.map((mark, index) => (
+        <span
+          key={mark.name}
+          className="-ml-1.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white ring-2 ring-neutral-900 first:ml-0 dark:ring-neutral-100"
+          style={{ zIndex: CTA_MARKS.length - index }}
+        >
+          <Mark mark={mark} />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
@@ -55,7 +85,7 @@ export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
       <button
         type="button"
         onClick={onCopy}
-        className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] sm:w-auto ${
+        className={`inline-flex w-full max-w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-3 text-sm font-semibold transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] sm:w-auto sm:px-5 ${
           copied
             ? "bg-[#165B44] text-white focus-visible:outline-[#165B44] dark:bg-[#1F7A58]"
             : "bg-neutral-900 text-yellow-50 focus-visible:outline-neutral-900 dark:bg-neutral-100 dark:text-neutral-900 dark:focus-visible:outline-neutral-100"
@@ -66,13 +96,13 @@ export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
           aria-hidden
           className={`flex shrink-0 ${copied ? "kwb-copy-pop" : ""}`}
         >
-          {copied ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <Copy className="h-4 w-4" strokeWidth={2} />}
+          {copied ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <AssistantMarks />}
         </span>
-        <span aria-live="polite">{copied ? "Copiato!" : "Calcola il mio anno luce"}</span>
+        <span aria-live="polite">{copied ? "Copiato!" : "Copia le istruzioni per l'AI"}</span>
       </button>
       {showPasteHint ? (
         <p className="mt-3 text-pretty text-sm leading-relaxed text-neutral-700 dark:text-neutral-300" aria-live="polite">
-          Prompt copiato. Incollalo nel tuo assistente AI.
+          Istruzioni copiate. Incollale nel tuo assistente AI.
         </p>
       ) : null}
     </div>
