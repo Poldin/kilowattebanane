@@ -1,0 +1,143 @@
+import type { Metadata } from "next";
+import { Footer } from "@/components/Footer";
+import { Header } from "@/components/Header";
+import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
+import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
+import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
+import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
+import { publicSiteUrl } from "@/lib/app-url";
+
+const title = "Anno Luce";
+const description =
+  "Quanto ti costerà davvero la luce quest'anno? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
+
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical: `${publicSiteUrl()}/anno-luce` },
+  openGraph: {
+    title: `${title} · kilowatt e banane`,
+    description,
+    url: `${publicSiteUrl()}/anno-luce`,
+    locale: "it_IT",
+    type: "website",
+    siteName: "kilowatt e banane",
+  },
+};
+
+const SITUATIONS = [
+  {
+    title: "Il prezzo fisso sta per scadere",
+    body: "Le condizioni attuali finiscono e non sai se rinnovare o passare a un'altra offerta.",
+  },
+  {
+    title: "La tariffa variabile sale",
+    body: "Il prezzo di questo mese non dice quanto pagherai nei mesi successivi.",
+  },
+  {
+    title: "Le offerte sembrano tutte uguali",
+    body: "Nomi e sconti si somigliano, e confrontarle sulla spesa dei prossimi 12 mesi è difficile.",
+  },
+] as const;
+
+export default function AnnoLuceLandingPage() {
+  return (
+    <SignupProvider>
+      <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
+        <Header />
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
+          <header>
+            <p className="text-4xl leading-none sm:text-5xl">
+              <AnnoLuceBrand />
+            </p>
+            <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+              Quanto ti costerà davvero la luce quest&apos;anno?
+            </h1>
+            <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
+              Il prezzo di oggi non ti dice cosa pagherai a febbraio o ad agosto. Anno Luce stima la
+              tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.
+            </p>
+            <a
+              href="#anno-luce-start"
+              className="mt-6 inline-flex items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 dark:bg-neutral-100 dark:text-neutral-900"
+            >
+              Inizia
+            </a>
+          </header>
+
+          <section className="mt-12" aria-labelledby="anno-luce-situations">
+            <h2 id="anno-luce-situations" className="text-xl font-semibold tracking-tight">
+              Quando serve
+            </h2>
+            <ul className="mt-4 space-y-5">
+              {SITUATIONS.map((item) => (
+                <li key={item.title}>
+                  <h3 className="text-base font-medium tracking-tight">{item.title}</h3>
+                  <p className="mt-1 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                    {item.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="mt-12" aria-labelledby="anno-luce-preview">
+            <h2 id="anno-luce-preview" className="text-xl font-semibold tracking-tight">
+              Esempio
+            </h2>
+            <AnnoLucePreview />
+          </section>
+
+          <section id="anno-luce-start" className="mt-12 scroll-mt-20" aria-labelledby="anno-luce-start-title">
+            <h2 id="anno-luce-start-title" className="text-xl font-semibold tracking-tight">
+              Come si inizia
+            </h2>
+            <ol className="mt-4 space-y-4">
+              <li className="flex gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-yellow-50 dark:bg-neutral-100 dark:text-neutral-900">
+                  1
+                </span>
+                <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  Copia il prompt.
+                </p>
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-yellow-50 dark:bg-neutral-100 dark:text-neutral-900">
+                  2
+                </span>
+                <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  Incollalo nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.
+                </p>
+              </li>
+              <li className="flex gap-3">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-yellow-50 dark:bg-neutral-100 dark:text-neutral-900">
+                  3
+                </span>
+                <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                  Apri la tua pagina Anno Luce.
+                </p>
+              </li>
+            </ol>
+            <div className="mt-6">
+              <AnnoLuceCopyPrompt />
+            </div>
+            <AnnoLuceConnect />
+          </section>
+
+          <section className="mt-12" aria-labelledby="anno-luce-method">
+            <h2 id="anno-luce-method" className="text-xl font-semibold tracking-tight">
+              Come funziona la stima
+            </h2>
+            <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Le offerte arrivano dal Portale Offerte di ARERA. I prezzi delle offerte variabili sono
+              stimati sui prezzi attesi per i prossimi mesi, quindi possono cambiare. Il link al
+              risultato è anonimo e scade dopo 30 giorni.
+            </p>
+          </section>
+        </main>
+        <Footer />
+      </div>
+    </SignupProvider>
+  );
+}

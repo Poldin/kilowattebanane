@@ -7,6 +7,6 @@ const bungee = Bungee({
   display: "swap",
 });
 
-export default function AnnoLuceLayout({ children }: LayoutProps<"/anno-luce/[id]">) {
+export default function AnnoLuceSectionLayout({ children }: LayoutProps<"/anno-luce">) {
   return <div className={`${bungee.variable} contents`}>{children}</div>;
 }
