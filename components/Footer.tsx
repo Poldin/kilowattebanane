@@ -1,9 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import { NeonBanana } from "@/components/anno-luce/NeonBanana";
 import { ShareButton } from "@/components/ShareButton";
 import { useSignup } from "@/components/SignupForm";
 import { PRICES_SECTION_ID, SHOW_TODAY_PRICES_EVENT } from "@/lib/market-zones";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function reducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function serverFalse() {
+  return false;
+}
 
 const SHARE_TITLE = "kilowatt e banane🍌🍌🍌";
 const SHARE_TEXT =
@@ -14,6 +30,11 @@ const itemClass =
 
 export function Footer() {
   const { openSignup } = useSignup();
+  const reduceMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    reducedMotionSnapshot,
+    serverFalse,
+  );
 
   function showTodayPrices() {
     const el = document.getElementById(PRICES_SECTION_ID);
@@ -29,15 +50,20 @@ export function Footer() {
     <footer className="mt-auto border-t border-neutral-200 dark:border-neutral-800">
       <div className="mx-auto grid w-full max-w-3xl gap-8 px-1 py-8 sm:px-6 md:grid-cols-3 md:items-start md:gap-6 md:py-10">
         <div>
-          <Link
-            href="/"
-            className="inline-block font-medium tracking-tight text-foreground text-sm sm:text-base"
-          >
-            kilowatt e banane
-          </Link>
-          <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            consuma meglio l&apos;energia
-          </p>
+          <div className="flex items-center gap-2.5">
+            <NeonBanana animate={!reduceMotion} timing="footer" size="footer" />
+            <div>
+              <Link
+                href="/"
+                className="inline-block font-medium tracking-tight text-foreground text-sm sm:text-base"
+              >
+                kilowatt e banane
+              </Link>
+              <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+                consuma meglio l&apos;energia
+              </p>
+            </div>
+          </div>
         </div>
 
         <nav aria-labelledby="footer-risorse">

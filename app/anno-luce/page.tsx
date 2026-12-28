@@ -30,18 +30,25 @@ export const metadata: Metadata = {
   },
 };
 
-const ASSISTANT_SUPPORT = [
+const FAQ = [
   {
-    title: "Gli parli come sempre",
-    body: "Racconti la tua casa a parole tue, oppure gli passi una bolletta, e lui raccoglie i dati giusti.",
+    question: "Come funziona la stima?",
+    answer:
+      "Le offerte arrivano dal Portale Offerte di ARERA. La stima combina i tuoi consumi mese per mese con il costo di ogni offerta. I prezzi delle offerte variabili sono stimati sui prezzi attesi per i prossimi mesi, quindi possono cambiare.",
   },
   {
-    title: "Tu hai i consumi, noi i prezzi",
-    body: "L'assistente unisce le tue abitudini con i dati di Kilowatt e Banane sulle offerte e sul mercato dell'energia.",
+    question: "Quali dati servono?",
+    answer:
+      "I tuoi consumi, cosa hai in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), la potenza del contatore e, se la conosci, la tua offerta attuale. Il CAP serve per le offerte della tua zona; senza CAP confrontiamo solo quelle nazionali. Puoi partire anche da una bolletta o dai consumi scaricati dal Portale Consumi. Non servono nome, email, POD o indirizzo.",
   },
   {
-    title: "Puoi chiedergli il perché",
-    body: "Ti spiega cosa pesa di più sulla tua spesa e se ti conviene restare con la tua offerta o cambiarla.",
+    question: "La mia pagina è anonima?",
+    answer: "Sì. Il link al risultato non contiene dati personali e scade dopo 30 giorni.",
+  },
+  {
+    question: "Con quali assistenti AI funziona?",
+    answer:
+      "Con gli assistenti che permettono di aggiungere un connettore MCP, come Claude, ChatGPT o Gemini. Non serve nessuna chiave. In ChatGPT le azioni complete dipendono dal piano.",
   },
 ] as const;
 
@@ -70,7 +77,7 @@ export default async function AnnoLuceLandingPage() {
               <p>
                 Grazie a <AnnoLuceBrand className="align-baseline text-[0.86em] leading-none" /> ti
                 aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai
-                cosa ti conviene fare.
+                sempre cosa ti conviene fare.
               </p>
             </div>
             <a
@@ -89,21 +96,7 @@ export default async function AnnoLuceLandingPage() {
               Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato ad Anno Luce, ti
               aiuta a gestire anche la luce.
             </p>
-            <ul className="mt-4 space-y-5">
-              {ASSISTANT_SUPPORT.map((item) => (
-                <li key={item.title}>
-                  <h3 className="text-base font-medium tracking-tight">{item.title}</h3>
-                  <p className="mt-1 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                    {item.body}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-5 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-              Così decidi con qualcuno che parte dal tuo caso, invece di confrontare le tariffe da
-              solo.
-            </p>
-            <p className="mt-6 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+            <p className="mt-4 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
               Per iniziare, copia queste istruzioni e incollale nel tuo assistente AI.
             </p>
             <div className="mt-6">
@@ -154,15 +147,22 @@ export default async function AnnoLuceLandingPage() {
             <AnnoLuceConnect />
           </section>
 
-          <section className="mt-12" aria-labelledby="anno-luce-method">
-            <h2 id="anno-luce-method" className="text-xl font-semibold tracking-tight">
-              Come funziona la stima
+          <section className="mt-12" aria-labelledby="anno-luce-faq">
+            <h2 id="anno-luce-faq" className="text-xl font-semibold tracking-tight">
+              Domande frequenti
             </h2>
-            <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-              Le offerte arrivano dal Portale Offerte di ARERA. I prezzi delle offerte variabili sono
-              stimati sui prezzi attesi per i prossimi mesi, quindi possono cambiare. Il link al
-              risultato è anonimo e scade dopo 30 giorni.
-            </p>
+            <div className="mt-4 divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+              {FAQ.map((item) => (
+                <details key={item.question} className="group py-3">
+                  <summary className="cursor-pointer list-none text-base font-medium tracking-tight marker:content-none [&::-webkit-details-marker]:hidden">
+                    {item.question}
+                  </summary>
+                  <p className="mt-2 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+                    {item.answer}
+                  </p>
+                </details>
+              ))}
+            </div>
           </section>
         </main>
         <Footer />
