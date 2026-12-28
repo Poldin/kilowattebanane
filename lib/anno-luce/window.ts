@@ -2,6 +2,7 @@ import {
   addIsoDays,
   addIsoMonths,
   calendarMonthStarts,
+  defaultOfferStartDate,
   monthStart,
   romeToday,
 } from "@/lib/offerte/dates";
@@ -105,6 +106,24 @@ export function buildWindowMonths(startMonth: string): AnnoLuceWindowMonth[] {
     labelLong: monthLongIt(start),
   }));
 }
+
+/**
+ * Landing example window: 12 months starting the month after today in Europe/Rome.
+ * Viewed in March, this is April through the following March.
+ */
+export function landingPreviewWindow(now = new Date()) {
+  const startMonth = defaultOfferStartDate(now).slice(0, 7);
+  const months = buildWindowMonths(startMonth);
+  const first = months[0]!;
+  const last = months[11]!;
+  return {
+    startMonth,
+    months,
+    label: windowLabel(first.start, last.start),
+  };
+}
+
+export type LandingPreviewWindow = ReturnType<typeof landingPreviewWindow>;
 
 /**
  * First real switch month in Europe/Rome.

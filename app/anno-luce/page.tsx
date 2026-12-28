@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
@@ -6,11 +7,14 @@ import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
+import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
+
+export const dynamic = "force-dynamic";
 
 const title = "Anno Luce";
 const description =
-  "Quanto ti costerà davvero la luce quest'anno? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
+  "Quanto ti costerà la luce nei prossimi 12 mesi? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
 
 export const metadata: Metadata = {
   title,
@@ -41,7 +45,10 @@ const SITUATIONS = [
   },
 ] as const;
 
-export default function AnnoLuceLandingPage() {
+export default async function AnnoLuceLandingPage() {
+  await connection();
+  const preview = landingPreviewWindow();
+
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
@@ -52,15 +59,27 @@ export default function AnnoLuceLandingPage() {
               <AnnoLuceBrand />
             </p>
             <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
-              Quanto ti costerà davvero la luce quest&apos;anno?
+              Quanto ti costerà la luce nei prossimi 12 mesi?
             </h1>
-            <p className="mt-4 max-w-xl text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
-              Il prezzo di oggi non ti dice cosa pagherai a febbraio o ad agosto. Anno Luce stima la
-              tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.
-            </p>
+            <div className="mt-4 max-w-xl space-y-4 text-pretty text-base leading-relaxed text-neutral-600 sm:text-lg dark:text-neutral-400">
+              <p>Il prezzo che pagherai per le prossime bollette dipende da:</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>quanto consumerai (lo misuriamo in kWh)</li>
+                <li>quanto ti costerà ogni kWh</li>
+              </ol>
+              <p>Le tue abitudini e l&apos;attenzione anche ai piccoli gesti di risparmio possono incidere sul tuo consumo.</p>
+              <p>
+                La tua tariffa e le notizie positive o negative che influenzano il costo mondiale
+                dell&apos;energia, invece, modificano il costo di ogni kWh.
+              </p>
+              <p>
+                Anno Luce ti aiuta a prevedere quanto consumerai e quanto potrebbe costarti ogni kWh.
+                Così puoi decidere consapevolmente.
+              </p>
+            </div>
             <a
               href="#anno-luce-start"
-              className="mt-6 inline-flex items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 dark:bg-neutral-100 dark:text-neutral-900"
+              className="mt-6 inline-flex w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
             >
               Inizia
             </a>
@@ -86,7 +105,7 @@ export default function AnnoLuceLandingPage() {
             <h2 id="anno-luce-preview" className="text-xl font-semibold tracking-tight">
               Esempio
             </h2>
-            <AnnoLucePreview />
+            <AnnoLucePreview preview={preview} />
           </section>
 
           <section id="anno-luce-start" className="mt-12 scroll-mt-20" aria-labelledby="anno-luce-start-title">
@@ -99,7 +118,7 @@ export default function AnnoLuceLandingPage() {
                   1
                 </span>
                 <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                  Copia il prompt.
+                  Copia le istruzioni.
                 </p>
               </li>
               <li className="flex gap-3">
@@ -107,7 +126,7 @@ export default function AnnoLuceLandingPage() {
                   2
                 </span>
                 <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                  Incollalo nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.
+                  Incollale nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.
                 </p>
               </li>
               <li className="flex gap-3">
