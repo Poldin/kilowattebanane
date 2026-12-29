@@ -1,0 +1,264 @@
+import { z } from "zod";
+import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
+import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno-luce/update-input";
+import { resolveActivation } from "@/lib/anno-luce/window";
+import { aliasEnum } from "@/lib/mcp/offers-inputs";
+
+export const PROFILE_ALIASES = {
+  standard: "standard",
+  famiglia: "standard",
+  pompa_di_calore: "pompa_di_calore",
+  "pompa di calore": "pompa_di_calore",
+  heat_pump: "pompa_di_calore",
+  climatizzatore: "climatizzatore",
+  ac: "climatizzatore",
+  condizionatore: "climatizzatore",
+  fotovoltaico: "fotovoltaico",
+  photovoltaic: "fotovoltaico",
+  fv: "fotovoltaico",
+  auto_elettrica: "auto_elettrica",
+  ev: "auto_elettrica",
+  "auto elettrica": "auto_elettrica",
+} as const;
+
+export const CUSTOMER_TYPE_ALIASES = {
+  domestico: "household",
+  famiglia: "household",
+  casa: "household",
+  non_domestico: "business",
+  azienda: "business",
+  impresa: "business",
+} as const;
+
+export const PRICE_TYPE_ALIASES = {
+  fisso: "fixed",
+  fissa: "fixed",
+  variabile: "variable",
+  indexed: "variable",
+  indicizzato: "variable",
+  qualsiasi: "any",
+} as const;
+
+export const monthlyItem = z.union([
+  z.number().min(0),
+  z.strictObject({
+    kwh: z.number().min(0),
+    f1: z.number().min(0).optional(),
+    f2: z.number().min(0).optional(),
+    f3: z.number().min(0).optional(),
+  }),
+]);
+
+export const currentOfferSchema = z.looseObject({
+  offer_code: z.string().max(80).optional().describe("ARERA offer code of the current contract, if known."),
+  price_type: z.preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable"])).optional(),
+  band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica"]).optional(),
+  energy_eur_kwh: z.number().optional().describe("Fixed offer: energy price EUR/kWh before network losses."),
+  energy_f1_eur_kwh: z.number().optional(),
+  energy_f2_eur_kwh: z.number().optional(),
+  energy_f3_eur_kwh: z.number().optional(),
+  energy_f23_eur_kwh: z.number().optional(),
+  spread_eur_kwh: z.number().optional().describe("Variable offer: spread over PUN, EUR/kWh before losses."),
+  spread_f1_eur_kwh: z.number().optional(),
+  spread_f2_eur_kwh: z.number().optional(),
+  spread_f3_eur_kwh: z.number().optional(),
+  spread_f23_eur_kwh: z.number().optional(),
+  pcv_eur_month: z.number().optional().describe("Seller commercial fixed fee, EUR/month."),
+  pcv_eur_year: z.number().optional().describe("Seller commercial fixed fee, EUR/year."),
+  discount_eur: z.number().optional(),
+  discount_kind: z.enum(["una_tantum", "year", "month"]).optional(),
+  discount_expires_month: z
+    .string()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional()
+    .describe("Last month the current-offer discount applies, YYYY-MM."),
+});
+
+const consumptionAndPreferenceFields = {
+  annual_consumption_kwh: z.number().min(500).max(20000).optional(),
+  monthly_kwh: z
+    .array(monthlyItem)
+    .length(12)
+    .optional()
+    .describe("12 monthly kWh values in window order (first = activation month). Each item can be a number or {kwh, f1, f2, f3}."),
+  consumption_by_band: z
+    .strictObject({
+      f1: z.number().min(0),
+      f2: z.number().min(0),
+      f3: z.number().min(0),
+    })
+    .optional(),
+  household_profile: z
+    .preprocess(aliasEnum(PROFILE_ALIASES), z.enum(ANNO_LUCE_PROFILES))
+    .optional()
+    .describe("Used when monthly_kwh is omitted: standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica."),
+  contracted_power_kw: z.number().min(0.5).optional(),
+  resident: z.boolean().optional(),
+  customer_type: z.preprocess(aliasEnum(CUSTOMER_TYPE_ALIASES), z.enum(["household", "business"])).optional(),
+  cap: z.string().max(40).optional().describe("5-digit CAP of the supply. Omit for national offers only."),
+  price_type: z.preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"])).optional(),
+  band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica", "any"]).optional(),
+  market: z.enum(["free", "placet", "any"]).optional(),
+  green_only: z.boolean().optional(),
+  current_offer: currentOfferSchema.optional(),
+};
+
+export const forecastParameterFields = {
+  start_month: z
+    .string()
+    .optional()
+    .describe("Optional activation month YYYY-MM. Omit to compute it from today in Europe/Rome."),
+  ...consumptionAndPreferenceFields,
+};
+
+/** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
+export const updateForecastParameterFields = consumptionAndPreferenceFields;
+
+export function parseForecastParameters(args: Record<string, unknown>): AnnoLuceInput {
+  const capRaw = typeof args.cap === "string" ? args.cap.replace(/\D/g, "") : "";
+  return {
+    start_month: typeof args.start_month === "string" ? args.start_month : undefined,
+    annual_consumption_kwh:
+      typeof args.annual_consumption_kwh === "number" ? args.annual_consumption_kwh : undefined,
+    monthly_kwh: Array.isArray(args.monthly_kwh) ? (args.monthly_kwh as AnnoLuceInput["monthly_kwh"]) : undefined,
+    consumption_by_band: args.consumption_by_band as AnnoLuceInput["consumption_by_band"],
+    household_profile: args.household_profile as AnnoLuceInput["household_profile"],
+    contracted_power_kw: typeof args.contracted_power_kw === "number" ? args.contracted_power_kw : undefined,
+    resident: typeof args.resident === "boolean" ? args.resident : undefined,
+    customer_type: args.customer_type === "business" ? "business" : args.customer_type === "household" ? "household" : undefined,
+    cap: capRaw.length === 5 ? capRaw : undefined,
+    price_type: args.price_type as AnnoLuceInput["price_type"],
+    band_structure: args.band_structure as AnnoLuceInput["band_structure"],
+    market: args.market as AnnoLuceInput["market"],
+    green_only: typeof args.green_only === "boolean" ? args.green_only : undefined,
+    current_offer: args.current_offer as AnnoLuceInput["current_offer"],
+  };
+}
+
+export function compactOffer(offer: AnnoLuceForecast["recommended"]) {
+  if (!offer) return null;
+  return {
+    role: offer.role,
+    offer_code: offer.offerCode,
+    name: offer.name,
+    seller: offer.seller,
+    price_type: offer.priceType,
+    annual_eur: offer.annualEur,
+    annual_eur_low: offer.annualEurLow,
+    annual_eur_high: offer.annualEurHigh,
+    url: offer.url,
+    highlights: offer.highlights,
+    months: offer.months.map((month) => ({
+      month: month.start.slice(0, 7),
+      kwh: month.kwh,
+      eur: month.eur,
+    })),
+  };
+}
+
+export function forecastOutput<T extends Record<string, unknown> = Record<string, never>>(
+  forecast: AnnoLuceForecast,
+  id: string,
+  pageUrl: string,
+  expiresAt: string | null,
+  extra: T = {} as T,
+) {
+  return {
+    ok: true as const,
+    id,
+    page_url: pageUrl,
+    expires_at: expiresAt,
+    verdict: forecast.verdict,
+    window: {
+      start_month: forecast.window.startMonth,
+      end_month: forecast.window.endMonth,
+      label: forecast.window.label,
+      activation_date: forecast.window.activationDate,
+      activation_note: forecast.window.activationNote,
+    },
+    profile: forecast.profile,
+    current: compactOffer(forecast.current),
+    recommended: compactOffer(forecast.recommended),
+    best_fixed: compactOffer(forecast.bestFixed),
+    best_variable: compactOffer(forecast.bestVariable),
+    assumptions: forecast.assumptions,
+    caveats: forecast.caveats,
+    disclaimer: forecast.disclaimer,
+    ...extra,
+  } as {
+    ok: true;
+    id: string;
+    page_url: string;
+    expires_at: string | null;
+    verdict: AnnoLuceForecast["verdict"];
+    window: {
+      start_month: string;
+      end_month: string;
+      label: string;
+      activation_date: string;
+      activation_note: string;
+    };
+    profile: AnnoLuceForecast["profile"];
+    current: ReturnType<typeof compactOffer>;
+    recommended: ReturnType<typeof compactOffer>;
+    best_fixed: ReturnType<typeof compactOffer>;
+    best_variable: ReturnType<typeof compactOffer>;
+    assumptions: string[];
+    caveats: string[];
+    disclaimer: string;
+  } & T;
+}
+
+export function summaryText(
+  forecast: AnnoLuceForecast,
+  pageUrl: string,
+  pageKind: "shareable" | "private" = "shareable",
+) {
+  const rec = forecast.recommended;
+  const range =
+    rec?.priceType === "variable" && rec.annualEurLow != null && rec.annualEurHigh != null
+      ? ` Variable range ${Math.round(rec.annualEurLow)}–${Math.round(rec.annualEurHigh)} €.`
+      : "";
+  return [
+    forecast.verdict.title + ".",
+    forecast.verdict.summary,
+    `Window ${forecast.window.label}.`,
+    rec ? `Best offer ${rec.name}: ${Math.round(rec.annualEur)} € / 12 months.${range}` : "",
+    forecast.current ? `Current: ${Math.round(forecast.current.annualEur)} €.` : "",
+    pageKind === "private" ? `Private page: ${pageUrl}` : `Shareable page: ${pageUrl}`,
+    forecast.disclaimer,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function storedParameters(
+  input: AnnoLuceInput,
+  options: { snapshotStartMonth?: string | null; now?: Date } = {},
+) {
+  const now = options.now ?? new Date();
+  const originalStart = originalMonthlyWindowStart(input, options.snapshotStartMonth);
+  const aligned = alignStoredForecastInput(input, {
+    snapshotStartMonth: options.snapshotStartMonth,
+    now,
+  });
+  const customerType = aligned.customer_type === "business" ? "business" : "household";
+  const canAlign = aligned.monthly_kwh?.length === 12 && Boolean(originalStart);
+  const firstMonth = canAlign ? resolveActivation({ now, customerType }).startMonth : (originalStart ?? null);
+  return {
+    monthly_kwh_first_month: firstMonth,
+    annual_consumption_kwh: aligned.annual_consumption_kwh ?? null,
+    monthly_kwh: aligned.monthly_kwh ?? null,
+    consumption_by_band: input.consumption_by_band ?? null,
+    household_profile: input.household_profile ?? null,
+    contracted_power_kw: input.contracted_power_kw ?? null,
+    resident: input.resident ?? null,
+    customer_type: input.customer_type ?? null,
+    cap: input.cap ?? null,
+    price_type: input.price_type ?? null,
+    band_structure: input.band_structure ?? null,
+    market: input.market ?? null,
+    green_only: input.green_only ?? null,
+    current_offer: input.current_offer ?? null,
+  };
+}

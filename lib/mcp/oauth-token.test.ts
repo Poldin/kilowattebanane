@@ -9,7 +9,7 @@ import {
   securitySchemesForTool,
   withToolSecuritySchemes,
 } from "@/lib/mcp/oauth-challenge";
-import { annoLuceLinkedConnectPrompt } from "@/lib/mcp/connect-prompt";
+import { ANNO_LUCE_CONNECT_PROMPT, annoLuceLinkedConnectPrompt } from "@/lib/mcp/connect-prompt";
 import { safeOAuthRedirect } from "@/lib/anno-luce/oauth-redirect";
 import { prefersToolAuthChallenge } from "@/lib/mcp/oauth-resource";
 
@@ -166,5 +166,13 @@ describe("oauth userinfo and redirects", () => {
     assert.match(prompt, /save_to_account: true/);
     assert.doesNotMatch(prompt, /chiedimi l'email/);
     assert.doesNotMatch(prompt, /aggiornamento mensile/);
+  });
+
+  it("asks the public Anno Luce prompt to choose account save before forecasting", () => {
+    const askAt = ANNO_LUCE_CONNECT_PROMPT.indexOf("Prima di chiamare forecast_anno_luce");
+    const saveAt = ANNO_LUCE_CONNECT_PROMPT.indexOf("save_to_account: true");
+    assert.ok(askAt >= 0);
+    assert.ok(saveAt > askAt);
+    assert.match(ANNO_LUCE_CONNECT_PROMPT, /stima anonima una tantum/);
   });
 });

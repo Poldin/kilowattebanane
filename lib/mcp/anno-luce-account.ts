@@ -1,19 +1,22 @@
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import {
+  deleteAccountForecast,
   listAccountForecasts,
   manageAccountNotifications,
   readAccountForecast,
   updateAccountForecast,
 } from "@/lib/anno-luce/owned-mcp";
 import { currentMcpUser } from "@/lib/mcp/oauth-context";
-import type { AnnoLuceInput } from "@/lib/anno-luce/types";
+import { parseForecastParameters, updateForecastParameterFields } from "@/lib/mcp/anno-luce-inputs";
+import type { ForecastParameterPatch } from "@/lib/anno-luce/update-input";
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 export const LIST_ANNO_LUCE_TOOL = "list_anno_luce_forecasts";
 export const GET_ANNO_LUCE_TOOL = "get_anno_luce_forecast";
 export const UPDATE_ANNO_LUCE_TOOL = "update_anno_luce_forecast";
+export const DELETE_ANNO_LUCE_TOOL = "delete_anno_luce_forecast";
 export const MANAGE_ANNO_LUCE_NOTIFICATIONS_TOOL = "manage_anno_luce_notifications";
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -33,15 +36,44 @@ function requireUser() {
   return { user, result: null };
 }
 
-const currentOfferSchema = z.looseObject({
-  offer_code: z.string().max(80).optional(),
-  price_type: z.enum(["fixed", "variable"]).optional(),
-  band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica"]).optional(),
-  energy_eur_kwh: z.number().optional(),
-  spread_eur_kwh: z.number().optional(),
-  pcv_eur_month: z.number().optional(),
-  pcv_eur_year: z.number().optional(),
-});
+function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
+  const parsed = parseForecastParameters(args);
+  const patch: ForecastParameterPatch = {};
+  if (parsed.annual_consumption_kwh != null) patch.annual_consumption_kwh = parsed.annual_consumption_kwh;
+  if (parsed.monthly_kwh) patch.monthly_kwh = parsed.monthly_kwh;
+  if (parsed.consumption_by_band) patch.consumption_by_band = parsed.consumption_by_band;
+  if (parsed.household_profile) patch.household_profile = parsed.household_profile;
+  if (parsed.contracted_power_kw != null) patch.contracted_power_kw = parsed.contracted_power_kw;
+  if (parsed.resident !== undefined) patch.resident = parsed.resident;
+  if (parsed.customer_type) patch.customer_type = parsed.customer_type;
+  if (parsed.cap) patch.cap = parsed.cap;
+  if (parsed.price_type) patch.price_type = parsed.price_type;
+  if (parsed.band_structure) patch.band_structure = parsed.band_structure;
+  if (parsed.market) patch.market = parsed.market;
+  if (parsed.green_only !== undefined) patch.green_only = parsed.green_only;
+  if (parsed.current_offer) patch.current_offer = parsed.current_offer;
+  return patch;
+}
+
+const NOTIFICATIONS_DESCRIPTION = `Adds, changes or removes reminders and alerts for one owned Anno Luce forecast. Requires the Anno Luce account. Pass forecast_id when several forecasts exist. The active list is also returned by get_anno_luce_forecast.
+
+**Actions and required fields:**
+- add_reminder: date (YYYY-MM-DD, Europe/Rome) and action_text. Optional recurrence: once, weekly, monthly, quarterly.
+- update_reminder: reminder_id, plus any of date, action_text, recurrence.
+- remove_reminder: reminder_id.
+- follow_offer: offer_code.
+- unfollow_offer: offer_code.
+- set_variation_threshold: variation_threshold_pct (1-80).
+- clear_variation_threshold: no extra field.
+- set_delivery: notify_email and/or webhook_url (https URL, or null to remove the webhook).
+
+**Default reminder:** saving a forecast creates a periodic reminder, usually monthly, that recomputes the estimate and asks the person to refresh consumption. Removing that default reminder stops the periodic update.
+
+**Following an offer:** daily checks notify if the followed offer changes price, discounts or conditions, is close to its subscription expiry, leaves the market, or if the seller has a relevant problem (no longer on the MASE list, a recent sanction or commitment). Offer codes are in the forecast: current.offer_code, recommended.offer_code, best_fixed.offer_code, best_variable.offer_code.
+
+**Variation threshold:** once a day the estimate is recomputed with current prices. A notice is sent only when the euro total moves by more than the chosen percent versus the last saved estimate, and again only if it later moves by more than that percent from the last alerted value.
+
+**Delivery:** notices for the same forecast on the same day are grouped into one email and/or one webhook. Email uses the account address. The webhook secret is returned once when a webhook URL is first set.`;
 
 export function registerAnnoLuceAccountTools(server: McpServerLike) {
   server.registerTool(
@@ -49,7 +81,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Elenco stime Anno Luce",
       description:
-        "Lists the signed-in user's private Anno Luce forecasts: name, latest estimate in euro, next update date, and the private link. Requires the Anno Luce account. Does not change sharing, webhooks or account settings.",
+        "Lists the signed-in user's private Anno Luce forecasts: forecast_name label, latest estimate in euro, next update date, and the private account link. Requires the Anno Luce account. Does not change sharing or account settings.",
       inputSchema: z.strictObject({}),
       outputSchema: z.looseObject({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -66,7 +98,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
             : forecasts
                 .map(
                   (row) =>
-                    `${row.name}: ${row.latest_estimate_eur == null ? "—" : `${Math.round(row.latest_estimate_eur)} €`}, next update ${row.next_update_at}, ${row.private_link}`,
+                    `${row.forecast_name}: ${row.latest_estimate_eur == null ? "—" : `${Math.round(row.latest_estimate_eur)} €`}, next update ${row.next_update_at}, ${row.private_link}`,
                 )
                 .join(" ");
         return toolResult(text, output, false);
@@ -83,7 +115,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Leggi una stima Anno Luce",
       description:
-        "Reads one private Anno Luce forecast, its version history and the active reminders and notifications. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account.",
+        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh is aligned to the current activation window, and parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]. Account forecasts do not expire: expires_at is null. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
       }),
@@ -96,9 +128,11 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
       try {
         const result = await readAccountForecast(auth.user.userId, forecast_id);
         if (!result.ok) return toolResult(result.error, result, true);
+        const annual =
+          result.recommended?.annual_eur ?? result.best_fixed?.annual_eur ?? result.latest_estimate_eur;
         return toolResult(
-          `${result.name}: ${result.latest_estimate_eur == null ? "—" : `${Math.round(result.latest_estimate_eur)} €`}. ${result.private_link}`,
-          result,
+          `${result.forecast_name}: ${annual == null ? "—" : `${Math.round(annual)} €`}. Private page: ${result.private_link}`,
+          result as Record<string, unknown>,
           false,
         );
       } catch (error) {
@@ -114,40 +148,87 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Aggiorna una stima Anno Luce",
       description:
-        "Updates one owned Anno Luce forecast with last month's kWh and, optionally, a new current offer. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Sharing, webhooks and account settings stay on the website.",
+        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences and current offer. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
-        last_month_kwh: z.number().min(0).max(20000).describe("kWh consumed last month."),
-        current_offer: currentOfferSchema.optional().describe("New current offer, only if the contract changed."),
+        last_month_kwh: z
+          .number()
+          .min(0)
+          .max(20000)
+          .optional()
+          .describe("kWh consumed in the previous calendar month, Europe/Rome. Optional when other changes are given."),
+        forecast_name: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("New label for this forecast, up to 40 characters. Not a person's name."),
+        ...updateForecastParameterFields,
       }),
       outputSchema: z.looseObject({}),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ forecast_id, last_month_kwh, current_offer }) => {
+    async (raw) => {
       const auth = requireUser();
       if (!auth.user) return auth.result;
+      const args = raw as Record<string, unknown>;
+      const capRaw = typeof args.cap === "string" ? args.cap.replace(/\D/g, "") : "";
+      if (typeof args.cap === "string" && args.cap.trim() && capRaw.length !== 5) {
+        const output = { ok: false, error: "cap must be a 5-digit Italian postal code. Nothing was changed." };
+        return toolResult(output.error, output, true);
+      }
       try {
         const result = await updateAccountForecast({
           userId: auth.user.userId,
-          forecastId: forecast_id,
-          lastMonthKwh: last_month_kwh,
-          currentOffer: current_offer as AnnoLuceInput["current_offer"],
+          forecastId: typeof args.forecast_id === "string" ? args.forecast_id : undefined,
+          lastMonthKwh: typeof args.last_month_kwh === "number" ? args.last_month_kwh : undefined,
+          parameters: parameterPatch(args),
+          name: typeof args.forecast_name === "string" ? args.forecast_name : undefined,
         });
         if (!result.ok) return toolResult(result.error, result as Record<string, unknown>, true);
+        const renamedOnly = "renamed" in result && result.renamed === true && !("verdict" in result);
         return toolResult(
-          `Updated forecast. Next update ${result.next_update_at}. ${result.private_link}`,
-          {
-            ok: true,
-            forecast_id: result.forecast_id,
-            next_update_at: result.next_update_at,
-            private_link: result.private_link,
-            verdict: result.forecast.verdict,
-          },
+          renamedOnly
+            ? `Renamed forecast. ${result.private_link}`
+            : `Updated forecast. Next update ${result.next_update_at}. Private page: ${result.private_link}`,
+          result as Record<string, unknown>,
           false,
         );
       } catch (error) {
+        const message = error instanceof Error ? error.message : "The forecast could not be updated.";
         console.error("mcp update_anno_luce_forecast", error instanceof Error ? error.message : "error");
-        const output = { ok: false, error: "The forecast could not be updated. Nothing was changed." };
+        const output = { ok: false, error: `${message} Nothing was changed.` };
+        return toolResult(output.error, output, true);
+      }
+    },
+  );
+
+  server.registerTool(
+    DELETE_ANNO_LUCE_TOOL,
+    {
+      title: "Elimina una stima Anno Luce",
+      description:
+        "Deletes one owned Anno Luce forecast, including its reminders, followed offers and version history. Pass confirm true only after the person explicitly asks to delete it. Pass forecast_id when several forecasts exist. Requires the Anno Luce account.",
+      inputSchema: z.strictObject({
+        forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
+        confirm: z.boolean().describe("Must be true. Ask the person to confirm before deleting."),
+      }),
+      outputSchema: z.looseObject({}),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ forecast_id, confirm }) => {
+      const auth = requireUser();
+      if (!auth.user) return auth.result;
+      try {
+        const result = await deleteAccountForecast({
+          userId: auth.user.userId,
+          forecastId: forecast_id,
+          confirm,
+        });
+        if (!result.ok) return toolResult(result.error, result as Record<string, unknown>, true);
+        return toolResult("Forecast deleted.", result as Record<string, unknown>, false);
+      } catch (error) {
+        console.error("mcp delete_anno_luce_forecast", error instanceof Error ? error.message : "error");
+        const output = { ok: false, error: "The forecast could not be deleted. Nothing was changed." };
         return toolResult(output.error, output, true);
       }
     },
@@ -157,8 +238,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     MANAGE_ANNO_LUCE_NOTIFICATIONS_TOOL,
     {
       title: "Gestisci aggiornamenti e notifiche Anno Luce",
-      description:
-        "Adds, changes or removes dated reminders, followed offers, the estimate-variation threshold, and email or webhook delivery for one owned Anno Luce forecast. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. The active list is also returned by get_anno_luce_forecast.",
+      description: NOTIFICATIONS_DESCRIPTION,
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         action: z
@@ -172,14 +252,26 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
             "clear_variation_threshold",
             "set_delivery",
           ])
-          .describe("What to change."),
-        reminder_id: z.string().uuid().optional().describe("Reminder id from get_anno_luce_forecast."),
-        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Reminder day, YYYY-MM-DD, Europe/Rome."),
-        action_text: z.string().min(1).max(120).optional().describe("What the person should do, in plain Italian."),
-        recurrence: z.enum(["once", "weekly", "monthly", "quarterly"]).optional().describe("once, weekly, monthly or quarterly."),
-        offer_code: z.string().min(8).max(40).optional().describe("Portale Offerte offer code to follow or stop following."),
-        variation_threshold_pct: z.number().min(1).max(80).optional().describe("Notify when the estimate moves by more than this percent."),
-        notify_email: z.boolean().optional().describe("Turn email delivery on or off."),
+          .describe(
+            "add_reminder needs date and action_text. update_reminder and remove_reminder need reminder_id. follow_offer and unfollow_offer need offer_code. set_variation_threshold needs variation_threshold_pct. set_delivery uses notify_email and/or webhook_url.",
+          ),
+        reminder_id: z.string().uuid().optional().describe("Reminder id from get_anno_luce_forecast. Required to update or remove a reminder."),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Reminder day, YYYY-MM-DD, Europe/Rome. Required for add_reminder."),
+        action_text: z.string().min(1).max(120).optional().describe("What the person should do, in plain Italian. Required for add_reminder."),
+        recurrence: z.enum(["once", "weekly", "monthly", "quarterly"]).optional().describe("once, weekly, monthly or quarterly. Default for a new reminder is once."),
+        offer_code: z
+          .string()
+          .min(8)
+          .max(40)
+          .optional()
+          .describe("Portale Offerte offer code from the forecast (current, recommended, best_fixed or best_variable)."),
+        variation_threshold_pct: z
+          .number()
+          .min(1)
+          .max(80)
+          .optional()
+          .describe("Notify when the estimate moves by more than this percent versus the last saved total."),
+        notify_email: z.boolean().optional().describe("Turn account email delivery on or off."),
         webhook_url: z.string().max(500).nullable().optional().describe("https webhook URL, or null to remove it."),
       }),
       outputSchema: z.looseObject({}),

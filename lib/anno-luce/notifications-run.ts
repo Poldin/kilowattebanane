@@ -43,6 +43,7 @@ import {
 import { loadOfferWatchSnapshot, parseOfferWatchSnapshot } from "@/lib/anno-luce/offer-watch";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { alignStoredForecastInput, storedMonthlyKwh } from "@/lib/anno-luce/update-input";
 import { deliverAnnoLuceWebhook } from "@/lib/anno-luce/webhook";
 import { annoLuceOwnedNoticePrompt } from "@/lib/mcp/connect-prompt";
 import { parseFrequency } from "@/lib/anno-luce/frequency";
@@ -310,7 +311,12 @@ async function collectVariations(
     if (!forecast || forecast.variation_threshold_pct == null) continue;
     progressed = true;
     try {
-      const computed = await runAnnoLuceForecast(forecast.forecast_input, now);
+      const snapshotStart = await snapshotStartMonthForVariation(forecast);
+      const aligned = alignStoredForecastInput(forecast.forecast_input, {
+        snapshotStartMonth: snapshotStart,
+        now,
+      });
+      const computed = await runAnnoLuceForecast(aligned, now);
       const nextAnnual = recommendedAnnual(computed);
       const previous = forecast.last_annual_eur;
       const lastAlerted = parseVariationAlertKey(forecast.variation_alert_key);
@@ -350,6 +356,25 @@ async function collectVariations(
     }
   }
   return progressed;
+}
+
+async function snapshotStartMonthForVariation(forecast: AnnoLuceForecastRow) {
+  if (forecast.forecast_input.start_month) return forecast.forecast_input.start_month;
+  const latest = await loadAnnoLuceSnapshot(forecast.latest_snapshot_id);
+  if (latest.status !== "ok") return null;
+  const payload = latest.row.payload;
+  if (payload.input?.start_month) return payload.input.start_month;
+  const monthly = storedMonthlyKwh(forecast.forecast_input);
+  const snap = payload.profile.kwhByMonth;
+  if (
+    monthly &&
+    monthly.length === 12 &&
+    snap?.length === 12 &&
+    monthly.every((value, index) => Math.abs(value - (snap[index] ?? Number.NaN)) < 0.05)
+  ) {
+    return payload.window.startMonth;
+  }
+  return payload.window.startMonth;
 }
 
 async function pendingFor(pending: Map<string, Pending>, forecast: AnnoLuceForecastRow) {

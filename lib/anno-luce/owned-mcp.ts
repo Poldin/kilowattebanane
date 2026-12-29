@@ -1,10 +1,12 @@
 import { publicSiteUrl } from "@/lib/app-url";
 import {
   applyOwnedForecastUpdate,
+  deleteOwnedForecast,
   listForecastVersions,
   listOwnedForecasts,
   ownedForecastById,
   ownedForecastPath,
+  snapshotStartMonthForOwned,
   type AnnoLuceForecastRow,
 } from "@/lib/anno-luce/account";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
@@ -19,7 +21,8 @@ import {
   unfollowOffer,
   updateReminder,
 } from "@/lib/anno-luce/notifications-store";
-import type { AnnoLuceInput } from "@/lib/anno-luce/types";
+import type { ForecastParameterPatch } from "@/lib/anno-luce/update-input";
+import { forecastOutput, storedParameters } from "@/lib/mcp/anno-luce-inputs";
 
 export function chooseOwnedForecast(
   forecasts: Array<{ id: string; label: string | null }>,
@@ -47,7 +50,7 @@ export async function listAccountForecasts(userId: string) {
   const rows = await listOwnedForecasts(userId);
   return rows.map((row) => ({
     forecast_id: row.id,
-    name: forecastName(row),
+    forecast_name: forecastName(row),
     latest_estimate_eur: row.last_annual_eur,
     next_update_at: row.next_update_at,
     private_link: `${publicSiteUrl()}${ownedForecastPath(row.id)}`,
@@ -66,31 +69,35 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
   }
   const history = await listForecastVersions(owned.id, userId);
   const notifications = await forecastNotificationState(owned);
+  const pageUrl = `${publicSiteUrl()}${ownedForecastPath(owned.id)}`;
+  const snapshotStart = await snapshotStartMonthForOwned(owned);
   return {
-    ok: true as const,
-    forecast_id: owned.id,
-    name: forecastName(owned),
-    latest_estimate_eur: owned.last_annual_eur,
-    next_update_at: owned.next_update_at,
-    private_link: `${publicSiteUrl()}${ownedForecastPath(owned.id)}`,
-    forecast: snapshot.row.payload,
-    notifications: publicNotificationState(notifications),
-    history: history.map((version) => ({
-      version_id: version.id,
-      reason: version.reason,
-      annual_eur: version.annual_eur,
-      annual_kwh: version.annual_kwh,
-      best_offer_name: version.best_offer_name,
-      created_at: version.created_at,
-    })),
+    ...forecastOutput(snapshot.row.payload, owned.id, pageUrl, null, {
+      forecast_id: owned.id,
+      forecast_name: forecastName(owned),
+      latest_estimate_eur: owned.last_annual_eur,
+      next_update_at: owned.next_update_at,
+      private_link: pageUrl,
+      parameters: storedParameters(owned.forecast_input, { snapshotStartMonth: snapshotStart }),
+      notifications: publicNotificationState(notifications),
+      history: history.map((version) => ({
+        version_id: version.id,
+        reason: version.reason,
+        annual_eur: version.annual_eur,
+        annual_kwh: version.annual_kwh,
+        best_offer_name: version.best_offer_name,
+        created_at: version.created_at,
+      })),
+    }),
   };
 }
 
 export async function updateAccountForecast(options: {
   userId: string;
   forecastId?: string;
-  lastMonthKwh: number;
-  currentOffer?: AnnoLuceInput["current_offer"];
+  lastMonthKwh?: number;
+  parameters?: ForecastParameterPatch;
+  name?: string | null;
 }) {
   const rows = await listOwnedForecasts(options.userId);
   const chosen = chooseOwnedForecast(rows, options.forecastId);
@@ -99,16 +106,49 @@ export async function updateAccountForecast(options: {
     userId: options.userId,
     forecastId: chosen.id,
     lastMonthKwh: options.lastMonthKwh,
-    currentOffer: options.currentOffer,
+    parameters: options.parameters,
+    name: options.name,
   });
   if (!updated.ok) return updated;
+  const owned = await ownedForecastById(updated.forecastId, options.userId);
+  const pageUrl = `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`;
+  if (!updated.forecast) {
+    return {
+      ok: true as const,
+      forecast_id: updated.forecastId,
+      forecast_name: owned ? forecastName(owned) : "Stima senza etichetta",
+      next_update_at: updated.nextUpdateAt,
+      private_link: pageUrl,
+      renamed: true,
+    };
+  }
+  const snapshotStart = owned ? await snapshotStartMonthForOwned(owned) : null;
   return {
-    ok: true as const,
-    forecast_id: updated.forecastId,
-    next_update_at: updated.nextUpdateAt,
-    private_link: `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`,
-    forecast: updated.forecast,
+    ...forecastOutput(updated.forecast, updated.forecastId, pageUrl, null, {
+      forecast_id: updated.forecastId,
+      forecast_name: owned ? forecastName(owned) : "Stima senza etichetta",
+      next_update_at: updated.nextUpdateAt,
+      private_link: pageUrl,
+      parameters: owned
+        ? storedParameters(owned.forecast_input, { snapshotStartMonth: snapshotStart })
+        : storedParameters({}),
+    }),
   };
+}
+
+export async function deleteAccountForecast(options: {
+  userId: string;
+  forecastId?: string;
+  confirm?: boolean;
+}) {
+  const rows = await listOwnedForecasts(options.userId);
+  const chosen = chooseOwnedForecast(rows, options.forecastId);
+  if (!chosen.ok) return chosen;
+  return deleteOwnedForecast({
+    userId: options.userId,
+    forecastId: chosen.id,
+    confirm: options.confirm === true,
+  });
 }
 
 export async function manageAccountNotifications(options: {

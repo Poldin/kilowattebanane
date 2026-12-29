@@ -143,25 +143,29 @@ export default function McpPage() {
               <span className="font-mono text-sm text-foreground">forecast_anno_luce</span>
               {" — "}Anno Luce: previsione a 12 mesi di flusso energetico (kWh) e flusso di cassa (€)
               dal mese di attivazione reale, contratto attuale contro le migliori offerte fisse e
-              variabili, con link condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>.
-              Le variabili sono una previsione sulla curva futures, con intervallo.
-              Senza accesso resta anonima. Con l&apos;account Anno Luce, <span className="font-mono text-sm">save_to_account</span> salva la stima in privato.
+              variabili. Le variabili sono una previsione sulla curva futures, con intervallo.
+              Il percorso principale è l&apos;account Anno Luce: da collegati la stima si salva in privato, con link <span className="font-mono text-sm">/anno-luce/f/&lt;forecast_id&gt;</span>.
+              Senza accesso resta anonima, con pagina condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>; il vecchio promemoria via email resta disponibile.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">list_anno_luce_forecasts</span>
-              {" — "}elenca le stime private dell&apos;account: nome, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
+              {" — "}elenca le stime private dell&apos;account: etichetta, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_anno_luce_forecast</span>
-              {" — "}legge una stima privata, la sua cronologia e gli aggiornamenti e le notifiche attivi. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
+              {" — "}legge una stima privata con gli stessi campi di <span className="font-mono text-sm">forecast_anno_luce</span>, i parametri salvati, la cronologia e le notifiche attive. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
-              {" — "}aggiorna una stima dell&apos;account con i kWh del mese scorso e, se serve, la nuova offerta. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
+              {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, etichetta <span className="font-mono text-sm">forecast_name</span>. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">delete_anno_luce_forecast</span>
+              {" — "}elimina una stima dell&apos;account solo con <span className="font-mono text-sm">confirm: true</span>. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">manage_anno_luce_notifications</span>
-              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
+              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. Il promemoria predefinito è l&apos;aggiornamento periodico: toglierlo ferma quell&apos;aggiornamento. Gli avvisi dello stesso giorno arrivano in una sola email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

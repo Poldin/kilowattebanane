@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
-import { ANNO_LUCE_TABLE, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { ANNO_LUCE_TABLE, loadAnnoLuceSnapshot, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import {
   defaultSnapshotExpiry,
@@ -18,7 +18,11 @@ import {
   normalizeAnnoLuceEmail,
   updateTokenFor,
 } from "@/lib/anno-luce/tokens";
-import { applyMonthlyUpdate, essentialForecastInput } from "@/lib/anno-luce/update-input";
+import {
+  applyMonthlyUpdate,
+  storedInputAfterForecast,
+  storedMonthlyKwh,
+} from "@/lib/anno-luce/update-input";
 import { sendAnnoLuceConfirmEmail, sendAnnoLuceReminderEmail } from "@/lib/anno-luce/mail";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
 import { CONFIRM_WINDOW_MS, confirmSendDecision } from "@/lib/anno-luce/confirm-limit";
@@ -146,6 +150,7 @@ export async function startAnnoLuceSubscription(options: {
   email: string;
   input: AnnoLuceInput;
   snapshotId: string;
+  startMonth?: string;
   now?: Date;
 }): Promise<
   | {
@@ -182,7 +187,10 @@ export async function startAnnoLuceSubscription(options: {
       confirm_sent_at: now.toISOString(),
       confirm_sends: 1,
       update_token_hash: hashSecret(updateToken),
-      forecast_input: essentialForecastInput(options.input),
+      forecast_input: storedInputAfterForecast(
+        options.input,
+        options.startMonth ?? options.input.start_month ?? "",
+      ),
       latest_snapshot_id: options.snapshotId,
       next_update_at: nextIso,
     })
@@ -299,10 +307,12 @@ export async function updateAnnoLuceSubscription(options: {
   if (row.unsubscribed_at) return { ok: false, error: "This monthly update was cancelled. Nothing was estimated." };
 
   const now = options.now ?? new Date();
+  const snapshotStart = await snapshotStartMonthForSubscription(row);
   const input = applyMonthlyUpdate(
     row.forecast_input,
     { last_month_kwh: options.lastMonthKwh, current_offer: options.currentOffer },
     now,
+    snapshotStart,
   );
   const forecast = await runAnnoLuceForecast(input, now);
   const saved = await saveAnnoLuceSnapshot(forecast);
@@ -313,7 +323,7 @@ export async function updateAnnoLuceSubscription(options: {
   const { error: updateError } = await client
     .from(ANNO_LUCE_SUBSCRIPTIONS)
     .update({
-      forecast_input: essentialForecastInput(input),
+      forecast_input: storedInputAfterForecast(input, forecast.window.startMonth),
       latest_snapshot_id: saved.id,
       next_update_at: nextIso,
       reminder_sent_for: null,
@@ -413,6 +423,25 @@ export async function purgeUnverifiedAnnoLuceEmails(now = new Date()) {
     .select("id");
   if (error) throw new Error(error.message);
   return data?.length ?? 0;
+}
+
+async function snapshotStartMonthForSubscription(row: AnnoLuceSubscriptionRow) {
+  if (row.forecast_input.start_month) return row.forecast_input.start_month;
+  const latest = await loadAnnoLuceSnapshot(row.latest_snapshot_id);
+  if (latest.status !== "ok") return null;
+  const payload = latest.row.payload;
+  if (payload.input?.start_month) return payload.input.start_month;
+  const monthly = storedMonthlyKwh(row.forecast_input);
+  const snap = payload.profile.kwhByMonth;
+  if (
+    monthly &&
+    monthly.length === 12 &&
+    snap?.length === 12 &&
+    monthly.every((value, index) => Math.abs(value - (snap[index] ?? Number.NaN)) < 0.05)
+  ) {
+    return payload.window.startMonth;
+  }
+  return payload.window.startMonth;
 }
 
 export { isActiveSubscription };
