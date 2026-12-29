@@ -27,13 +27,9 @@ export default async function AnnoLuceLoginPage({
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
-        <Header />
+        <Header logoHref="/anno-luce" hideAccountButton />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
-          <AnnoLuceLoginForm
-            key={initialTab}
-            initialTab={initialTab}
-            oauthConsent={safeNext.startsWith("/anno-luce/oauth/consent")}
-          />
+          <AnnoLuceLoginForm key={initialTab} initialTab={initialTab} />
         </main>
         <Footer />
       </div>

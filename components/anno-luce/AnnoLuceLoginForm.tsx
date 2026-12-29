@@ -50,10 +50,8 @@ function authErrorCode(error: { code?: string; message?: string } | null) {
 
 export function AnnoLuceLoginForm({
   initialTab = "accedi",
-  oauthConsent = false,
 }: {
   initialTab?: Tab;
-  oauthConsent?: boolean;
 }) {
   const router = useRouter();
   const passwordHintId = useId();
@@ -368,21 +366,10 @@ export function AnnoLuceLoginForm({
           : tab === "registrati"
             ? "Registrati"
             : "Accedi";
-  const intro =
-    step === "form"
-      ? oauthConsent
-        ? "Entra o crea l'account per autorizzare l'assistente."
-        : tab === "registrati"
-          ? "Crea un account con email e password per vedere le tue stime Anno Luce."
-          : "Entra con email e password, oppure crea un account per vedere le tue stime Anno Luce."
-      : null;
 
   const header = (
     <div>
       <h1 className="text-3xl font-semibold tracking-tight">{heading}</h1>
-      {intro ? (
-        <p className="mt-3 max-w-xl text-base leading-relaxed text-neutral-600 dark:text-neutral-400">{intro}</p>
-      ) : null}
     </div>
   );
 
@@ -557,14 +544,6 @@ export function AnnoLuceLoginForm({
   return (
     <div className="space-y-6">
       {header}
-      <div className="flex border-b border-neutral-200 dark:border-neutral-800" role="tablist" aria-label="Accesso o registrazione">
-        <TabButton selected={tab === "accedi"} onClick={() => switchTab("accedi")}>
-          Accedi
-        </TabButton>
-        <TabButton selected={tab === "registrati"} onClick={() => switchTab("registrati")}>
-          Registrati
-        </TabButton>
-      </div>
 
       {tab === "accedi" ? (
         <form
@@ -624,15 +603,6 @@ export function AnnoLuceLoginForm({
           >
             Registrati
           </button>
-          {error === "Questo indirizzo ha già un account. Accedi." ? (
-            <button
-              type="button"
-              onClick={() => switchTab("accedi")}
-              className="block text-sm text-neutral-700 underline dark:text-neutral-300"
-            >
-              Vai ad Accedi
-            </button>
-          ) : null}
         </form>
       )}
 
@@ -661,33 +631,33 @@ export function AnnoLuceLoginForm({
           {error}
         </p>
       ) : null}
-    </div>
-  );
-}
 
-function TabButton({
-  selected,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      onClick={onClick}
-      className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
-        selected
-          ? "border-neutral-900 text-foreground dark:border-neutral-100"
-          : "border-transparent text-neutral-500 hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
+      <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        {tab === "accedi" ? (
+          <>
+            Vuoi registrarti?{" "}
+            <button
+              type="button"
+              onClick={() => switchTab("registrati")}
+              className="font-medium text-foreground underline"
+            >
+              Registrati
+            </button>
+          </>
+        ) : (
+          <>
+            Hai già un account?{" "}
+            <button
+              type="button"
+              onClick={() => switchTab("accedi")}
+              className="font-medium text-foreground underline"
+            >
+              Accedi
+            </button>
+          </>
+        )}
+      </p>
+    </div>
   );
 }
 
