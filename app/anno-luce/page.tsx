@@ -176,11 +176,17 @@ export default async function AnnoLuceLandingPage() {
               prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo
               mese.
             </p>
+            <p
+              id="anno-luce-share-prompt"
+              className="mt-6 text-base font-medium tracking-tight text-foreground"
+            >
+              A chi lo puoi consigliare?
+            </p>
             <AnnoLuceShareButton
               url={shareUrl}
               title={shareTitle}
               text={shareText}
-              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
             />
           </section>
         </main>
