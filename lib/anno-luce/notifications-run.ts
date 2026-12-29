@@ -11,18 +11,19 @@ import {
   recomputeOwnedForecastScheduled,
   type AnnoLuceForecastRow,
 } from "@/lib/anno-luce/account";
-import { romeDay } from "@/lib/anno-luce/day";
+import { romeDay, romeDayStart } from "@/lib/anno-luce/day";
 import { sendAnnoLuceNotificationsEmail } from "@/lib/anno-luce/mail";
 import {
   freshOfferAlerts,
   groupNotificationMessage,
   nextReminderDueAt,
   offerWatchAlerts,
+  parseVariationAlertKey,
   reminderIsDue,
   reminderNotice,
   scheduledUpdateNotice,
+  shouldSendVariationAlert,
   variationAlertKey,
-  variationMoved,
   variationNotice,
   variationReason,
   type NotificationItem,
@@ -30,6 +31,7 @@ import {
 import {
   ANNO_LUCE_OFFER_WATCHES,
   ANNO_LUCE_REMINDERS,
+  backfillMissingDefaultReminders,
   ensureDefaultReminder,
   type OfferWatchRow,
   type ReminderRow,
@@ -38,22 +40,31 @@ import { loadOfferWatchSnapshot, parseOfferWatchSnapshot } from "@/lib/anno-luce
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { deliverAnnoLuceWebhook } from "@/lib/anno-luce/webhook";
-import { annoLuceOwnedNotificationsPrompt } from "@/lib/mcp/connect-prompt";
+import { annoLuceOwnedNoticePrompt } from "@/lib/mcp/connect-prompt";
 import { parseFrequency } from "@/lib/anno-luce/frequency";
 
-const BUDGET_MS = 45_000;
+const FUNCTION_BUDGET_MS = 55_000;
+const DELIVERY_RESERVE_MS = 12_000;
 const CLAIM_STALE_MS = 10 * 60 * 1000;
 const PAGE = 20;
+
+type PendingReminder = {
+  id: string;
+  dueAt: string;
+  recurrence: ReminderRow["recurrence"];
+  isDefault: boolean;
+};
 
 type Pending = {
   forecast: AnnoLuceForecastRow;
   items: NotificationItem[];
-  reminderIds: Array<{ id: string; dueAt: string; recurrence: ReminderRow["recurrence"] }>;
+  reminders: PendingReminder[];
   watches: Array<{ id: string; snapshot: OfferWatchRow["snapshot"]; sentKeys: string[]; name: string }>;
   variationKey?: string | null;
+  variationChecked?: boolean;
 };
 
-export async function runDueOwnedNotifications(now = new Date()) {
+export async function runDueOwnedNotifications(now = new Date(), startedAt = Date.now()) {
   const stats = {
     reminders: 0,
     offers: 0,
@@ -61,30 +72,42 @@ export async function runDueOwnedNotifications(now = new Date()) {
     delivered: 0,
     skipped: 0,
     failed: 0,
+    defaultsCreated: 0,
   };
-  const started = Date.now();
   const pending = new Map<string, Pending>();
   const seenReminders = new Set<string>();
   const seenWatches = new Set<string>();
   const seenVariations = new Set<string>();
+  const collectUntil = startedAt + FUNCTION_BUDGET_MS - DELIVERY_RESERVE_MS;
+  const deliverUntil = startedAt + FUNCTION_BUDGET_MS;
 
-  while (Date.now() - started < BUDGET_MS) {
-    const progressed = await collectDueReminders(now, started, pending, stats, seenReminders);
+  stats.defaultsCreated = await backfillMissingDefaultReminders();
+
+  while (Date.now() < collectUntil) {
+    const progressed = await collectDueReminders(now, collectUntil, pending, stats, seenReminders);
     if (!progressed) break;
   }
-  while (Date.now() - started < BUDGET_MS) {
-    const progressed = await collectOfferWatches(now, started, pending, stats, seenWatches);
+  while (Date.now() < collectUntil) {
+    const progressed = await collectOfferWatches(now, collectUntil, pending, stats, seenWatches);
     if (!progressed) break;
   }
-  while (Date.now() - started < BUDGET_MS) {
-    const progressed = await collectVariations(now, started, pending, stats, seenVariations);
+  while (Date.now() < collectUntil) {
+    const progressed = await collectVariations(now, collectUntil, pending, stats, seenVariations);
     if (!progressed) break;
   }
 
   for (const group of pending.values()) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (Date.now() >= deliverUntil) break;
     try {
-      await deliverGroup(group, now);
+      if (group.items.length === 0) {
+        await markGroupDone(group, now);
+        continue;
+      }
+      const delivered = await deliverGroup(group, now);
+      if (!delivered) {
+        stats.failed += 1;
+        continue;
+      }
       await markGroupDone(group, now);
       stats.delivered += 1;
     } catch (error) {
@@ -98,7 +121,7 @@ export async function runDueOwnedNotifications(now = new Date()) {
 
 async function collectDueReminders(
   now: Date,
-  started: number,
+  collectUntil: number,
   pending: Map<string, Pending>,
   stats: { reminders: number; skipped: number; failed: number },
   seen: Set<string>,
@@ -110,13 +133,13 @@ async function collectDueReminders(
     .eq("active", true)
     .lte("due_at", now.toISOString())
     .order("due_at", { ascending: true })
-    .limit(PAGE);
+    .range(seen.size, seen.size + PAGE - 1);
   if (error) throw new Error(error.message);
   if (!data?.length) return false;
 
   let progressed = false;
   for (const raw of data ?? []) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (Date.now() >= collectUntil) break;
     const reminder = {
       id: String(raw.id),
       forecast_id: String(raw.forecast_id),
@@ -139,60 +162,77 @@ async function collectDueReminders(
     if (!forecast) continue;
     await ensureDefaultReminder(forecast);
     const group = await pendingFor(pending, forecast);
-    group.items.push(reminderNotice(reminder.action_text));
-    group.reminderIds.push({ id: reminder.id, dueAt: reminder.due_at, recurrence: reminder.recurrence });
-    stats.reminders += 1;
 
     if (reminder.is_default) {
       const alreadyUpdatedToday =
         forecast.last_update_at != null && romeDay(forecast.last_update_at) === romeDay(now);
       if (!alreadyUpdatedToday) {
-        if (claimDecision({ ...forecast, now }) !== "claim") continue;
+        if (claimDecision({ ...forecast, now }) !== "claim") {
+          stats.skipped += 1;
+          continue;
+        }
         const claimed = await claimOwnedUpdate(forecast, now);
-        if (!claimed) continue;
+        if (!claimed) {
+          stats.skipped += 1;
+          continue;
+        }
         try {
           const recomputed = await recomputeOwnedForecastScheduled(forecast, now);
-          group.items.push(scheduledUpdateNotice(recomputed.changeLine));
+          group.items.push(scheduledUpdateNotice(recomputed.changeLine, reminder.action_text));
           group.forecast = (await ownedForecastById(forecast.id, forecast.user_id)) ?? forecast;
         } catch (updateError) {
           stats.failed += 1;
           console.error("anno-luce owned update", updateError instanceof Error ? updateError.message : "error");
           await releaseClaim(forecast);
+          continue;
         }
+      } else {
+        group.items.push(reminderNotice(reminder.action_text));
       }
+    } else {
+      group.items.push(reminderNotice(reminder.action_text));
     }
+
+    group.reminders.push({
+      id: reminder.id,
+      dueAt: reminder.due_at,
+      recurrence: reminder.recurrence,
+      isDefault: reminder.is_default,
+    });
+    stats.reminders += 1;
   }
   return progressed;
 }
 
 async function collectOfferWatches(
   now: Date,
-  started: number,
+  collectUntil: number,
   pending: Map<string, Pending>,
   stats: { offers: number },
   seen: Set<string>,
 ) {
   const client = createSecretClient();
   const today = romeDay(now);
+  const dayStart = romeDayStart(today)?.toISOString() ?? now.toISOString();
   const { data, error } = await client
     .from(ANNO_LUCE_OFFER_WATCHES)
     .select("id, forecast_id, user_id, offer_code, offer_name, snapshot, sent_keys, last_checked_at, active")
     .eq("active", true)
+    .or(`last_checked_at.is.null,last_checked_at.lt.${dayStart}`)
     .order("last_checked_at", { ascending: true, nullsFirst: true })
-    .limit(80);
+    .range(seen.size, seen.size + 79);
   if (error) throw new Error(error.message);
   if (!data?.length) return false;
 
   let progressed = false;
   for (const raw of data ?? []) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (Date.now() >= collectUntil) break;
     if (seen.has(String(raw.id))) continue;
     seen.add(String(raw.id));
     const snapshot = parseOfferWatchSnapshot(raw.snapshot);
     if (!snapshot) continue;
     const forecast = await ownedForecastById(String(raw.forecast_id), String(raw.user_id));
     if (!forecast) continue;
-    if (raw.last_checked_at && romeDay(String(raw.last_checked_at)) === today) continue;
     progressed = true;
     let next = snapshot;
     try {
@@ -204,6 +244,7 @@ async function collectOfferWatches(
       console.error("anno-luce offer watch", error instanceof Error ? error.message : "error");
       continue;
     }
+    if (!next.priceKey) next = { ...next, priceKey: snapshot.priceKey };
     const alerts = freshOfferAlerts(
       offerWatchAlerts(snapshot, next, today),
       Array.isArray(raw.sent_keys) ? raw.sent_keys.map(String) : [],
@@ -225,44 +266,49 @@ async function collectOfferWatches(
 
 async function collectVariations(
   now: Date,
-  started: number,
+  collectUntil: number,
   pending: Map<string, Pending>,
   stats: { variations: number },
   seen: Set<string>,
 ) {
   const client = createSecretClient();
+  const today = romeDay(now);
+  const dayStart = romeDayStart(today)?.toISOString() ?? now.toISOString();
   const { data, error } = await client
     .from(ANNO_LUCE_FORECASTS)
-    .select(
-      "id, user_id, label, forecast_input, latest_snapshot_id, next_update_at, update_frequency, notify_email, webhook_url, public_share_id, last_annual_eur, last_update_at, update_claimed_for, variation_threshold_pct, variation_checked_at, variation_alert_key, created_at, updated_at",
-    )
+    .select("id, user_id")
     .not("variation_threshold_pct", "is", null)
+    .or(`variation_checked_at.is.null,variation_checked_at.lt.${dayStart}`)
     .order("variation_checked_at", { ascending: true, nullsFirst: true })
-    .limit(PAGE);
+    .range(seen.size, seen.size + PAGE - 1);
   if (error) throw new Error(error.message);
   if (!data?.length) return false;
 
   let progressed = false;
   for (const raw of data ?? []) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (Date.now() >= collectUntil) break;
     if (seen.has(String(raw.id))) continue;
     seen.add(String(raw.id));
     const forecast = await ownedForecastById(String(raw.id), String(raw.user_id));
     if (!forecast || forecast.variation_threshold_pct == null) continue;
-    if (forecast.variation_checked_at && romeDay(forecast.variation_checked_at) === romeDay(now)) continue;
     progressed = true;
     try {
       const computed = await runAnnoLuceForecast(forecast.forecast_input, now);
       const nextAnnual = recommendedAnnual(computed);
       const previous = forecast.last_annual_eur;
-      const key = nextAnnual == null ? null : variationAlertKey(nextAnnual, bestOffer(computed)?.name ?? null);
+      const lastAlerted = parseVariationAlertKey(forecast.variation_alert_key);
       const group = await pendingFor(pending, forecast);
+      group.variationChecked = true;
       group.variationKey = forecast.variation_alert_key;
       if (
+        shouldSendVariationAlert({
+          savedEur: previous,
+          computedEur: nextAnnual,
+          thresholdPct: forecast.variation_threshold_pct,
+          lastAlertedEur: lastAlerted,
+        }) &&
         previous != null &&
-        nextAnnual != null &&
-        variationMoved(previous, nextAnnual, forecast.variation_threshold_pct) &&
-        key !== forecast.variation_alert_key
+        nextAnnual != null
       ) {
         const saved = await loadAnnoLuceSnapshot(forecast.latest_snapshot_id);
         const previousBest = saved.status === "ok" ? bestOffer(saved.row.payload) : null;
@@ -279,13 +325,9 @@ async function collectVariations(
             }),
           }),
         );
-        group.variationKey = key;
+        group.variationKey = variationAlertKey(nextAnnual);
         stats.variations += 1;
       }
-      await client
-        .from(ANNO_LUCE_FORECASTS)
-        .update({ variation_checked_at: now.toISOString() })
-        .eq("id", forecast.id);
     } catch (error) {
       console.error("anno-luce variation", error instanceof Error ? error.message : "error");
     }
@@ -296,19 +338,24 @@ async function collectVariations(
 async function pendingFor(pending: Map<string, Pending>, forecast: AnnoLuceForecastRow) {
   const existing = pending.get(forecast.id);
   if (existing) return existing;
-  const created: Pending = { forecast, items: [], reminderIds: [], watches: [] };
+  const created: Pending = { forecast, items: [], reminders: [], watches: [] };
   pending.set(forecast.id, created);
   return created;
 }
 
 async function deliverGroup(group: Pending, now: Date) {
-  if (group.items.length === 0) return;
   const pageUrl = `${publicSiteUrl()}${ownedForecastPath(group.forecast.id)}`;
-  const pastePrompt = annoLuceOwnedNotificationsPrompt(group.forecast.id);
   const body = groupNotificationMessage(group.items);
+  const pastePrompt = annoLuceOwnedNoticePrompt(group.forecast.id, body.replace(/\n+/g, " "));
   const day = romeDay(now);
+  const wantsEmail = group.forecast.notify_email;
+  const wantsWebhook = Boolean(group.forecast.webhook_url);
+  if (!wantsEmail && !wantsWebhook) return true;
 
-  if (group.forecast.notify_email) {
+  let emailOk = !wantsEmail;
+  let webhookOk = !wantsWebhook;
+
+  if (wantsEmail) {
     const email = await accountEmail(group.forecast.user_id);
     if (email) {
       try {
@@ -319,36 +366,48 @@ async function deliverGroup(group: Pending, now: Date) {
           pastePrompt,
           idempotencyKey: `anno-luce-notifications/${group.forecast.id}/${day}`,
         });
+        emailOk = true;
       } catch (mailError) {
         console.error("anno-luce notifications mail", mailError instanceof Error ? mailError.message : "error");
       }
     }
   }
 
-  if (group.forecast.webhook_url) {
-    await deliverAnnoLuceWebhook(
-      group.forecast.id,
-      group.forecast.webhook_url,
-      {
-        event: "anno_luce.notifications",
-        forecast_id: group.forecast.id,
-        page_url: pageUrl,
-        day,
-        items: group.items,
-        message: body,
-        mcp_tool: "manage_anno_luce_notifications",
-        paste_prompt: pastePrompt,
-      },
-      "anno_luce.notifications",
-      `${group.forecast.id}:${day}`,
-    );
+  if (wantsWebhook && group.forecast.webhook_url) {
+    try {
+      const result = await deliverAnnoLuceWebhook(
+        group.forecast.id,
+        group.forecast.webhook_url,
+        {
+          event: "anno_luce.notifications",
+          forecast_id: group.forecast.id,
+          page_url: pageUrl,
+          day,
+          items: group.items,
+          message: body,
+          mcp_tool: "update_anno_luce_forecast",
+          paste_prompt: pastePrompt,
+        },
+        "anno_luce.notifications",
+        `${group.forecast.id}:${day}`,
+      );
+      webhookOk = result.ok;
+    } catch (webhookError) {
+      console.error("anno-luce notifications webhook", webhookError instanceof Error ? webhookError.message : "error");
+    }
   }
+
+  return emailOk || webhookOk;
 }
 
 async function markGroupDone(group: Pending, now: Date) {
   const client = createSecretClient();
-  for (const reminder of group.reminderIds) {
-    const nextDue = nextReminderDueAt(reminder.dueAt, reminder.recurrence);
+  for (const reminder of group.reminders) {
+    const nextDue = reminder.isDefault
+      ? reminder.recurrence
+        ? group.forecast.next_update_at
+        : null
+      : nextReminderDueAt(reminder.dueAt, reminder.recurrence);
     if (nextDue) {
       await client
         .from(ANNO_LUCE_REMINDERS)
@@ -381,11 +440,11 @@ async function markGroupDone(group: Pending, now: Date) {
       })
       .eq("id", watch.id);
   }
-  if (group.variationKey !== undefined) {
+  if (group.variationChecked) {
     await client
       .from(ANNO_LUCE_FORECASTS)
       .update({
-        variation_alert_key: group.variationKey,
+        variation_alert_key: group.variationKey ?? null,
         variation_checked_at: now.toISOString(),
         updated_at: now.toISOString(),
       })

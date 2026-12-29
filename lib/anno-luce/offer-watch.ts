@@ -86,19 +86,21 @@ export async function loadOfferWatchSnapshot(offerCode: string): Promise<OfferWa
     name,
     active,
     validTo: text(row.valid_to).slice(0, 10) || null,
-    priceKey: hashKey({
-      variabile: kernel?.variabile ?? null,
-      eurYearFixed: kernel?.eurYearFixed ?? null,
-      energy: [
-        kernel?.energyFissoF0,
-        kernel?.energyFissoF1,
-        kernel?.energyFissoF2,
-        kernel?.energyFissoF3,
-        kernel?.energyFissoF23,
-      ],
-      spread: [kernel?.spreadF0, kernel?.spreadF1, kernel?.spreadF2, kernel?.spreadF3, kernel?.spreadF23],
-      coefficiente: kernel?.coefficiente ?? null,
-    }),
+    priceKey: kernel
+      ? hashKey({
+          variabile: kernel.variabile,
+          eurYearFixed: kernel.eurYearFixed,
+          energy: [
+            kernel.energyFissoF0,
+            kernel.energyFissoF1,
+            kernel.energyFissoF2,
+            kernel.energyFissoF3,
+            kernel.energyFissoF23,
+          ],
+          spread: [kernel.spreadF0, kernel.spreadF1, kernel.spreadF2, kernel.spreadF3, kernel.spreadF23],
+          coefficiente: kernel.coefficiente,
+        })
+      : "",
     discountKey: hashKey(discounts),
     conditionKey: hashKey({
       durata: row.durata ?? null,

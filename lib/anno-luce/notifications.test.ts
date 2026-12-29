@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  deliveryDisplayLines,
   freshOfferAlerts,
   groupNotificationMessage,
   nextReminderDueAt,
@@ -11,6 +10,7 @@ import {
   reminderDisplayLine,
   reminderIsDue,
   reminderNotice,
+  shouldSendVariationAlert,
   variationAlertKey,
   variationDisplayLine,
   variationMoved,
@@ -38,19 +38,14 @@ describe("notification display lines", () => {
     );
     assert.equal(offerWatchDisplayLine("Enel Flex"), "Avviso se cambia Enel Flex");
     assert.equal(variationDisplayLine(10), "Avviso se la stima varia più del 10%");
-    assert.deepEqual(deliveryDisplayLines({ notifyEmail: true, hasWebhook: true }), [
-      "Ti avvisiamo via email",
-      "Ti avvisiamo anche sul webhook",
-    ]);
     const lines = notificationDisplayLines({
       reminders: [{ dueAt: "2027-01-29T00:00:00.000Z", actionText: "Aggiorna la stima con i nuovi consumi" }],
       offers: [{ name: "Enel Flex" }],
       variationThresholdPct: 10,
-      notifyEmail: true,
-      hasWebhook: false,
     });
     assert.equal(lines[0], "29 gennaio · Aggiorna la stima con i nuovi consumi");
-    assert.doesNotMatch(lines.join(" "), /offer_code|webhook_url|forecast_id/);
+    assert.equal(lines.length, 3);
+    assert.doesNotMatch(lines.join(" "), /email|webhook|offer_code|forecast_id/i);
   });
 });
 
@@ -131,6 +126,11 @@ describe("offer monitoring", () => {
     assert.match(alerts[0].text, /venditori autorizzati/);
     assert.doesNotMatch(alerts[0].text, /P\.IVA|MASE/);
   });
+
+  it("does not treat a missing price snapshot as a price change", () => {
+    const alerts = offerWatchAlerts(baseOffer(), baseOffer({ priceKey: "" }), "2027-01-10");
+    assert.equal(alerts.some((item) => item.key.startsWith("price:")), false);
+  });
 });
 
 describe("estimate variation", () => {
@@ -154,8 +154,38 @@ describe("estimate variation", () => {
       thresholdPct: 10,
       reason,
     });
-    assert.match(notice.text, /scesa da 1200 € a 1050 €/);
-    assert.equal(variationAlertKey(1050, "Enel Flex"), "1050:Enel Flex");
+    assert.match(notice.text, /scesa da 1\.200 € a 1\.050 €/);
+    assert.equal(variationAlertKey(1050), "1050");
+  });
+
+  it("alerts once per saved estimate and again only after another full threshold", () => {
+    assert.equal(
+      shouldSendVariationAlert({
+        savedEur: 1200,
+        computedEur: 1050,
+        thresholdPct: 10,
+        lastAlertedEur: null,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldSendVariationAlert({
+        savedEur: 1200,
+        computedEur: 1049,
+        thresholdPct: 10,
+        lastAlertedEur: 1050,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldSendVariationAlert({
+        savedEur: 1200,
+        computedEur: 930,
+        thresholdPct: 10,
+        lastAlertedEur: 1050,
+      }),
+      true,
+    );
   });
 });
 

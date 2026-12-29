@@ -24,6 +24,20 @@ Sono già entrato nell'account Anno Luce. Se il server chiede l'accesso, accedi 
 Alla fine dimmi in due righe il risultato e dammi il link privato della stima.`;
 }
 
+/** Prompt that helps the person act on a forecast notification. */
+export function annoLuceOwnedNoticePrompt(forecastId: string, whatHappened: string) {
+  return [
+    "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
+    "Accedi all'account Anno Luce quando l'assistente lo chiede.",
+    `È successo questo: ${whatHappened}`,
+    "Rivedi la mia stima Anno Luce e, se serve, aggiornala con il tool update_anno_luce_forecast.",
+    `Passa forecast_id: ${forecastId}`,
+    "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiata l'offerta attuale (current_offer).",
+    "Non creare una nuova stima. Non chiedere nome, POD o indirizzo.",
+    "Alla fine dammi il link stabile della stessa stima.",
+  ].join("\n");
+}
+
 /** Prompt that changes reminders and notifications on one owned forecast. */
 export function annoLuceOwnedNotificationsPrompt(forecastId: string) {
   return [

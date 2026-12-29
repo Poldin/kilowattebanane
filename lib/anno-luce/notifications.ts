@@ -75,14 +75,6 @@ export function variationDisplayLine(thresholdPct: number) {
   return `Avviso se la stima varia più del ${pct}%`;
 }
 
-export function deliveryDisplayLines(options: { notifyEmail: boolean; hasWebhook: boolean }) {
-  const lines: string[] = [];
-  if (options.notifyEmail) lines.push("Ti avvisiamo via email");
-  if (options.hasWebhook) lines.push("Ti avvisiamo anche sul webhook");
-  if (lines.length === 0) lines.push("Nessun canale di avviso attivo");
-  return lines;
-}
-
 export function reminderNotice(actionText: string): NotificationItem {
   return {
     key: `reminder:${actionText}`,
@@ -91,12 +83,16 @@ export function reminderNotice(actionText: string): NotificationItem {
   };
 }
 
-export function scheduledUpdateNotice(changeLine: string): NotificationItem {
+export function scheduledUpdateNotice(changeLine: string, actionText: string): NotificationItem {
   return {
     key: `scheduled:${changeLine}`,
-    text: changeLine,
+    text: `${changeLine} Oggi è il giorno per: ${actionText}.`,
     nextStep: "I consumi restano quelli già registrati. Se hai i kWh nuovi, aggiorna la stima con l'assistente.",
   };
+}
+
+export function formatEuroAmount(value: number) {
+  return `${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true }).format(Math.round(value))} €`;
 }
 
 export function variationMoved(previous: number | null, next: number | null, thresholdPct: number) {
@@ -105,8 +101,25 @@ export function variationMoved(previous: number | null, next: number | null, thr
   return pct > thresholdPct;
 }
 
-export function variationAlertKey(computedEur: number, bestOfferName: string | null) {
-  return `${Math.round(computedEur)}:${bestOfferName ?? ""}`;
+export function variationAlertKey(computedEur: number) {
+  return String(Math.round(computedEur));
+}
+
+export function parseVariationAlertKey(value: string | null) {
+  if (value == null || value === "") return null;
+  const parsed = Number(value.split(":")[0]);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function shouldSendVariationAlert(options: {
+  savedEur: number | null;
+  computedEur: number | null;
+  thresholdPct: number;
+  lastAlertedEur: number | null;
+}) {
+  if (!variationMoved(options.savedEur, options.computedEur, options.thresholdPct)) return false;
+  if (options.lastAlertedEur == null) return true;
+  return variationMoved(options.lastAlertedEur, options.computedEur, options.thresholdPct);
 }
 
 export function variationNotice(options: {
@@ -115,12 +128,10 @@ export function variationNotice(options: {
   thresholdPct: number;
   reason: string;
 }): NotificationItem {
-  const from = Math.round(options.previousEur);
-  const to = Math.round(options.nextEur);
-  const direction = to < from ? "scesa" : "salita";
+  const direction = options.nextEur < options.previousEur ? "scesa" : "salita";
   return {
-    key: `variation:${variationAlertKey(options.nextEur, options.reason)}`,
-    text: `La stima è ${direction} da ${from} € a ${to} €, più del ${options.thresholdPct}%. ${options.reason}`,
+    key: `variation:${variationAlertKey(options.nextEur)}`,
+    text: `La stima è ${direction} da ${formatEuroAmount(options.previousEur)} a ${formatEuroAmount(options.nextEur)}, più del ${options.thresholdPct}%. ${options.reason}`,
     nextStep: "Apri la stima e, se vuoi, aggiornala con il tuo assistente AI.",
   };
 }
@@ -172,7 +183,7 @@ export function offerWatchAlerts(
     return items;
   }
 
-  if (next.active && previous.priceKey !== next.priceKey) {
+  if (next.active && next.priceKey && previous.priceKey !== next.priceKey) {
     items.push({
       key: `price:${next.priceKey}`,
       text: `È cambiato il prezzo dell'offerta ${name}.`,
@@ -233,14 +244,11 @@ export function notificationDisplayLines(options: {
   reminders: Array<{ dueAt: string; actionText: string }>;
   offers: Array<{ name: string }>;
   variationThresholdPct: number | null;
-  notifyEmail: boolean;
-  hasWebhook: boolean;
 }) {
   return [
     ...options.reminders.map((row) => reminderDisplayLine(row.dueAt, row.actionText)),
     ...options.offers.map((row) => offerWatchDisplayLine(row.name)),
     ...(options.variationThresholdPct != null ? [variationDisplayLine(options.variationThresholdPct)] : []),
-    ...deliveryDisplayLines({ notifyEmail: options.notifyEmail, hasWebhook: options.hasWebhook }),
   ];
 }
 

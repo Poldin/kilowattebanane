@@ -4,6 +4,7 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
+import { AnnoLuceRevokeShare } from "@/components/anno-luce/AnnoLuceRevokeShare";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import {
@@ -83,8 +84,6 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     reminders: [{ dueAt: owned.next_update_at, actionText: "Aggiorna la stima con i nuovi consumi" }],
     offers: [],
     variationThresholdPct: owned.variation_threshold_pct,
-    notifyEmail: owned.notify_email,
-    hasWebhook: Boolean(owned.webhook_url),
   });
   try {
     const state = await forecastNotificationState(owned);
@@ -122,11 +121,8 @@ function ownedShell(options: {
         forecastId={options.forecastId}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceOwnerSettings
-        forecastId={options.forecastId}
-        lines={options.lines}
-        publicShareUrl={options.publicShareUrl}
-      />
+      <AnnoLuceRevokeShare forecastId={options.forecastId} publicShareUrl={options.publicShareUrl} />
+      <AnnoLuceOwnerSettings forecastId={options.forecastId} lines={options.lines} />
       <AnnoLuceVersionHistory
         forecastId={options.forecastId}
         versions={options.versions}

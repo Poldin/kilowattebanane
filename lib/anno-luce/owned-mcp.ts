@@ -12,6 +12,7 @@ import {
   addReminder,
   followOffer,
   forecastNotificationState,
+  publicNotificationState,
   removeReminder,
   setNotificationDelivery,
   setVariationThreshold,
@@ -73,24 +74,7 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
     next_update_at: owned.next_update_at,
     private_link: `${publicSiteUrl()}${ownedForecastPath(owned.id)}`,
     forecast: snapshot.row.payload,
-    notifications: {
-      reminders: notifications.reminders.map((row) => ({
-        reminder_id: row.id,
-        date: row.due_at,
-        action: row.action_text,
-        recurrence: row.recurrence ?? "once",
-        is_default: row.is_default,
-      })),
-      offers: notifications.offers.map((row) => ({
-        offer_code: row.offer_code,
-        name: row.offer_name,
-      })),
-      variation_threshold_pct: notifications.variationThresholdPct,
-      delivery: {
-        email: notifications.notifyEmail,
-        webhook: notifications.hasWebhook,
-      },
-    },
+    notifications: publicNotificationState(notifications),
     history: history.map((version) => ({
       version_id: version.id,
       reason: version.reason,
@@ -207,11 +191,15 @@ export async function manageAccountNotifications(options: {
     });
     if (!saved.ok) return saved;
     const refreshed = await ownedForecastById(owned.id, options.userId);
-    const notifications = refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned);
+    const notifications = publicNotificationState(
+      refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned),
+    );
     return {
       ok: true as const,
       forecast_id: owned.id,
-      webhook_secret: saved.webhookSecret,
+      ...(typeof options.webhookUrl === "string" && options.webhookUrl.trim()
+        ? { webhook_secret: saved.webhookSecret }
+        : {}),
       notifications,
     };
   } else {
@@ -223,6 +211,8 @@ export async function manageAccountNotifications(options: {
   }
 
   const refreshed = await ownedForecastById(owned.id, options.userId);
-  const notifications = refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned);
+  const notifications = publicNotificationState(
+    refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned),
+  );
   return { ok: true as const, forecast_id: owned.id, notifications };
 }

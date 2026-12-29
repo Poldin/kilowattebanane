@@ -46,7 +46,7 @@ comment on table public.kwb_anno_luce_reminders is
 
 create unique index if not exists kwb_anno_luce_reminders_default_idx
   on public.kwb_anno_luce_reminders (forecast_id)
-  where is_default and active;
+  where is_default;
 
 create index if not exists kwb_anno_luce_reminders_due_idx
   on public.kwb_anno_luce_reminders (due_at)

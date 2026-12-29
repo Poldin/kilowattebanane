@@ -591,6 +591,7 @@ export async function persistOwnedRecalculation(options: {
       latest_snapshot_id: saved.id,
       last_annual_eur: recommendedAnnual(forecast),
       last_update_at: new Date().toISOString(),
+      variation_alert_key: null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", owned.id)

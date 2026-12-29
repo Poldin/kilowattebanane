@@ -33,8 +33,6 @@ export function fixtureNotificationLines() {
     "29 gennaio · Aggiorna la stima con i nuovi consumi",
     "Avviso se cambia Enel Flex",
     "Avviso se la stima varia più del 10%",
-    "Ti avvisiamo via email",
-    "Ti avvisiamo anche sul webhook",
   ];
 }
 

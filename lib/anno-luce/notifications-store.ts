@@ -82,10 +82,9 @@ export async function ensureDefaultReminder(forecast: AnnoLuceForecastRow) {
   const client = createSecretClient();
   const existing = await client
     .from(ANNO_LUCE_REMINDERS)
-    .select("id")
+    .select("id, active")
     .eq("forecast_id", forecast.id)
     .eq("is_default", true)
-    .eq("active", true)
     .maybeSingle();
   if (existing.error) throw new Error(existing.error.message);
   if (existing.data) return;
@@ -99,6 +98,55 @@ export async function ensureDefaultReminder(forecast: AnnoLuceForecastRow) {
     active: true,
   });
   if (error && !error.message.toLowerCase().includes("duplicate")) throw new Error(error.message);
+}
+
+export async function backfillMissingDefaultReminders(limit = 50) {
+  const client = createSecretClient();
+  const { data: forecasts, error } = await client
+    .from(ANNO_LUCE_FORECASTS)
+    .select(
+      "id, user_id, label, forecast_input, latest_snapshot_id, next_update_at, update_frequency, notify_email, webhook_url, public_share_id, last_annual_eur, last_update_at, update_claimed_for, variation_threshold_pct, variation_checked_at, variation_alert_key, created_at, updated_at",
+    )
+    .order("created_at", { ascending: true })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  const { data: defaults, error: defaultError } = await client
+    .from(ANNO_LUCE_REMINDERS)
+    .select("forecast_id")
+    .eq("is_default", true);
+  if (defaultError) throw new Error(defaultError.message);
+  const haveDefault = new Set((defaults ?? []).map((row) => String(row.forecast_id)));
+  let created = 0;
+  for (const raw of forecasts ?? []) {
+    if (created >= limit) break;
+    if (haveDefault.has(String(raw.id))) continue;
+    const forecast = await ownedForecastById(String(raw.id), String(raw.user_id));
+    if (!forecast) continue;
+    await ensureDefaultReminder(forecast);
+    created += 1;
+  }
+  return created;
+}
+
+export function publicNotificationState(state: Awaited<ReturnType<typeof forecastNotificationState>>) {
+  return {
+    reminders: state.reminders.map((row) => ({
+      reminder_id: row.id,
+      date: row.due_at,
+      action: row.action_text,
+      recurrence: row.recurrence ?? "once",
+      is_default: row.is_default,
+    })),
+    offers: state.offers.map((row) => ({
+      offer_code: row.offer_code,
+      name: row.offer_name,
+    })),
+    variation_threshold_pct: state.variationThresholdPct,
+    delivery: {
+      email: state.notifyEmail,
+      webhook: state.hasWebhook,
+    },
+  };
 }
 
 export async function listActiveReminders(forecastId: string, userId: string) {
@@ -143,8 +191,6 @@ export async function forecastNotificationState(forecast: AnnoLuceForecastRow) {
       reminders: reminders.map((row) => ({ dueAt: row.due_at, actionText: row.action_text })),
       offers: offers.map((row) => ({ name: row.offer_name })),
       variationThresholdPct: forecast.variation_threshold_pct,
-      notifyEmail: forecast.notify_email,
-      hasWebhook: Boolean(forecast.webhook_url),
     }),
   };
 }
