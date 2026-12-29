@@ -106,12 +106,12 @@ export default async function AnnoLuceLandingPage() {
                 <AnnoLuceText text="Grazie a Anno Luce ti aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai sempre cosa ti conviene fare." />
               </p>
             </div>
-            <a
-              href="#anno-luce-start"
+            <Link
+              href={bannerHref}
               className="mt-6 inline-flex w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
             >
-              Inizia
-            </a>
+              Registrati e inizia
+            </Link>
           </header>
 
           <section className="mt-12" aria-labelledby="anno-luce-assistant">
