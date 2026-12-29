@@ -97,10 +97,14 @@ export function AnnoLuceLoginForm() {
       const supabase = createClient();
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: false },
+        options: { shouldCreateUser: hasPasskey },
       });
       if (otpError) {
-        setError("Invio del codice non riuscito. Se non hai un account, creane uno.");
+        setError(
+          hasPasskey
+            ? "Invio del codice non riuscito."
+            : "Invio del codice non riuscito. Se non hai un account, creane uno.",
+        );
         return;
       }
       setOtpKind("email");
@@ -233,7 +237,7 @@ export function AnnoLuceLoginForm() {
   }
 
   const showOtp = mode === "otp";
-  const showPassword = mode === "password" || mode === "signup" || (!hasPasskey && mode !== "otp" && mode !== "passkey");
+  const showPassword = !hasPasskey && (mode === "password" || mode === "signup");
 
   return (
     <div className="space-y-6">
@@ -248,36 +252,45 @@ export function AnnoLuceLoginForm() {
             Accedi con passkey
           </button>
           <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Se perdi il dispositivo, puoi rientrare con un codice inviato alla tua email.
+            Al primo accesso, o se perdi il dispositivo, continua con l&apos;email. Ti inviamo un codice.
           </p>
           <button
             type="button"
             onClick={() => {
               setMode("otp");
               setOtpSent(false);
+              setOtpKind("email");
               setError(null);
             }}
             className="text-sm text-neutral-700 underline dark:text-neutral-300"
           >
-            Accedi con email
+            Continua con l&apos;email
           </button>
+        </div>
+      ) : hasPasskey && mode === "otp" ? (
+        <div className="space-y-3">
+          <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+            Inserisci l&apos;email. Ti inviamo un codice per il primo accesso o per rientrare se hai perso il dispositivo.
+          </p>
           <button
             type="button"
             onClick={() => {
-              setMode("signup");
+              setMode("passkey");
               setOtpSent(false);
               setError(null);
             }}
-            className="block text-sm text-neutral-700 underline dark:text-neutral-300"
+            className="text-sm text-neutral-700 underline dark:text-neutral-300"
           >
-            Crea un account
+            Torna alla passkey
           </button>
         </div>
       ) : (
         <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
           {mode === "signup"
             ? "Crea un account con email e password. Ti invieremo un codice per confermare l'indirizzo."
-            : "Entra con email e password, oppure con un codice inviato alla tua email."}
+            : mode === "otp"
+              ? "Inserisci l'email. Ti inviamo un codice per rientrare."
+              : "Entra con email e password, oppure con un codice inviato alla tua email."}
         </p>
       )}
 
@@ -363,7 +376,7 @@ export function AnnoLuceLoginForm() {
             <button
               type="button"
               onClick={() => {
-                setMode(hasPasskey ? "passkey" : "password");
+                setMode("password");
                 setError(null);
               }}
               className="block text-sm text-neutral-700 underline dark:text-neutral-300"
