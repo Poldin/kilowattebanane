@@ -8,8 +8,7 @@ import {
   updateAccountForecast,
 } from "@/lib/anno-luce/owned-mcp";
 import { currentMcpUser } from "@/lib/mcp/oauth-context";
-import { forecastParameterFields, parseForecastParameters } from "@/lib/mcp/anno-luce-inputs";
-import { parseStartMonth } from "@/lib/anno-luce/window";
+import { parseForecastParameters, updateForecastParameterFields } from "@/lib/mcp/anno-luce-inputs";
 import type { ForecastParameterPatch } from "@/lib/anno-luce/update-input";
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
@@ -40,7 +39,6 @@ function requireUser() {
 function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
   const parsed = parseForecastParameters(args);
   const patch: ForecastParameterPatch = {};
-  if (parsed.start_month) patch.start_month = parsed.start_month;
   if (parsed.annual_consumption_kwh != null) patch.annual_consumption_kwh = parsed.annual_consumption_kwh;
   if (parsed.monthly_kwh) patch.monthly_kwh = parsed.monthly_kwh;
   if (parsed.consumption_by_band) patch.consumption_by_band = parsed.consumption_by_band;
@@ -83,7 +81,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Elenco stime Anno Luce",
       description:
-        "Lists the signed-in user's private Anno Luce forecasts: name, latest estimate in euro, next update date, and the private account link. Requires the Anno Luce account. Does not change sharing or account settings.",
+        "Lists the signed-in user's private Anno Luce forecasts: forecast_name label, latest estimate in euro, next update date, and the private account link. Requires the Anno Luce account. Does not change sharing or account settings.",
       inputSchema: z.strictObject({}),
       outputSchema: z.looseObject({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -100,7 +98,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
             : forecasts
                 .map(
                   (row) =>
-                    `${row.name}: ${row.latest_estimate_eur == null ? "—" : `${Math.round(row.latest_estimate_eur)} €`}, next update ${row.next_update_at}, ${row.private_link}`,
+                    `${row.forecast_name}: ${row.latest_estimate_eur == null ? "—" : `${Math.round(row.latest_estimate_eur)} €`}, next update ${row.next_update_at}, ${row.private_link}`,
                 )
                 .join(" ");
         return toolResult(text, output, false);
@@ -117,7 +115,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Leggi una stima Anno Luce",
       description:
-        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
+        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]; it is an alignment anchor, not a user-chosen activation month. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
       }),
@@ -133,7 +131,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
         const annual =
           result.recommended?.annual_eur ?? result.best_fixed?.annual_eur ?? result.latest_estimate_eur;
         return toolResult(
-          `${result.name}: ${annual == null ? "—" : `${Math.round(annual)} €`}. Private page: ${result.private_link}`,
+          `${result.forecast_name}: ${annual == null ? "—" : `${Math.round(annual)} €`}. Private page: ${result.private_link}`,
           result as Record<string, unknown>,
           false,
         );
@@ -150,7 +148,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Aggiorna una stima Anno Luce",
       description:
-        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change: monthly or annual consumption, household profile, contracted power, CAP, resident, preferences and current offer. last_month_kwh is optional when another change is given. An empty update is rejected. name renames the forecast. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications.",
+        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences and current offer. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         last_month_kwh: z
@@ -159,8 +157,12 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           .max(20000)
           .optional()
           .describe("kWh consumed in the previous calendar month, Europe/Rome. Optional when other changes are given."),
-        name: z.string().max(40).optional().describe("New name for this forecast, up to 40 characters."),
-        ...forecastParameterFields,
+        forecast_name: z
+          .string()
+          .max(40)
+          .optional()
+          .describe("New label for this forecast, up to 40 characters. Not a person's name."),
+        ...updateForecastParameterFields,
       }),
       outputSchema: z.looseObject({}),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -169,10 +171,6 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
       const auth = requireUser();
       if (!auth.user) return auth.result;
       const args = raw as Record<string, unknown>;
-      if (typeof args.start_month === "string" && args.start_month && !parseStartMonth(args.start_month)) {
-        const output = { ok: false, error: "start_month must be YYYY-MM. Nothing was changed." };
-        return toolResult(output.error, output, true);
-      }
       const capRaw = typeof args.cap === "string" ? args.cap.replace(/\D/g, "") : "";
       if (typeof args.cap === "string" && args.cap.trim() && capRaw.length !== 5) {
         const output = { ok: false, error: "cap must be a 5-digit Italian postal code. Nothing was changed." };
@@ -184,7 +182,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           forecastId: typeof args.forecast_id === "string" ? args.forecast_id : undefined,
           lastMonthKwh: typeof args.last_month_kwh === "number" ? args.last_month_kwh : undefined,
           parameters: parameterPatch(args),
-          name: typeof args.name === "string" ? args.name : undefined,
+          name: typeof args.forecast_name === "string" ? args.forecast_name : undefined,
         });
         if (!result.ok) return toolResult(result.error, result as Record<string, unknown>, true);
         const renamedOnly = "renamed" in result && result.renamed === true && !("verdict" in result);
@@ -196,8 +194,9 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           false,
         );
       } catch (error) {
+        const message = error instanceof Error ? error.message : "The forecast could not be updated.";
         console.error("mcp update_anno_luce_forecast", error instanceof Error ? error.message : "error");
-        const output = { ok: false, error: "The forecast could not be updated. Nothing was changed." };
+        const output = { ok: false, error: `${message} Nothing was changed.` };
         return toolResult(output.error, output, true);
       }
     },

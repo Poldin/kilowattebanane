@@ -180,7 +180,6 @@ export type ForecastParameterPatch = {
   market?: AnnoLuceInput["market"];
   green_only?: boolean;
   current_offer?: AnnoLuceCurrentOfferInput;
-  start_month?: string;
 };
 
 export function hasForecastParameterPatch(patch: ForecastParameterPatch) {
@@ -198,15 +197,20 @@ export function applyForecastParameterUpdate(
   } = {},
 ): AnnoLuceInput {
   const now = options.now ?? new Date();
+  // Align to the window the recomputation will actually use, including a changed customer_type.
+  const working: AnnoLuceInput = {
+    ...stored,
+    customer_type: patch.customer_type ?? stored.customer_type,
+  };
   const next =
     options.lastMonthKwh != null
       ? applyMonthlyUpdate(
-          stored,
+          working,
           { last_month_kwh: options.lastMonthKwh, current_offer: patch.current_offer },
           now,
           options.snapshotStartMonth,
         )
-      : alignStoredForecastInput(stored, { snapshotStartMonth: options.snapshotStartMonth, now });
+      : alignStoredForecastInput(working, { snapshotStartMonth: options.snapshotStartMonth, now });
 
   if (patch.monthly_kwh) {
     next.monthly_kwh = patch.monthly_kwh;
@@ -226,7 +230,7 @@ export function applyForecastParameterUpdate(
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;
   if (patch.current_offer) next.current_offer = patch.current_offer;
-  if (patch.start_month) next.start_month = parseStartMonth(patch.start_month) ?? undefined;
+  next.start_month = undefined;
   return next;
 }
 

@@ -31,7 +31,7 @@ export const ANNO_LUCE_TOOL = "forecast_anno_luce";
 
 const DESCRIPTION = `**Purpose:** Anno Luce: a 12-month energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline.
 
-**Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass name to label the saved forecast.
+**Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
 
 **How to collect inputs** (from conversation or a pasted bill), then call the tool:
 1. Consumption: 12 monthly kWh (monthly_kwh, window order starting at activation) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). Optional F1/F2/F3. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}).
@@ -92,11 +92,11 @@ const inputSchema = z.looseObject({
     .boolean()
     .optional()
     .describe("When signed in, set true to create a one-off forecast that is not saved on the account."),
-  name: z
+  forecast_name: z
     .string()
     .max(40)
     .optional()
-    .describe("Optional name for a forecast saved on the Anno Luce account, up to 40 characters."),
+    .describe("Optional label for a forecast saved on the Anno Luce account, up to 40 characters. Not a person's name."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -141,7 +141,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         price_type: parsed.price_type ?? "any",
         green_only: parsed.green_only === true,
       };
-      const forecastName = typeof args.name === "string" ? args.name.trim() : "";
+      const forecastName = typeof args.forecast_name === "string" ? args.forecast_name.trim() : "";
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
       const email = typeof args.email === "string" ? args.email.trim() : "";

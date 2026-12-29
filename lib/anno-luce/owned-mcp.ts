@@ -49,7 +49,7 @@ export async function listAccountForecasts(userId: string) {
   const rows = await listOwnedForecasts(userId);
   return rows.map((row) => ({
     forecast_id: row.id,
-    name: forecastName(row),
+    forecast_name: forecastName(row),
     latest_estimate_eur: row.last_annual_eur,
     next_update_at: row.next_update_at,
     private_link: `${publicSiteUrl()}${ownedForecastPath(row.id)}`,
@@ -72,7 +72,7 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
   return {
     ...forecastOutput(snapshot.row.payload, owned.id, pageUrl, owned.next_update_at, {
       forecast_id: owned.id,
-      name: forecastName(owned),
+      forecast_name: forecastName(owned),
       latest_estimate_eur: owned.last_annual_eur,
       next_update_at: owned.next_update_at,
       private_link: pageUrl,
@@ -114,7 +114,7 @@ export async function updateAccountForecast(options: {
     return {
       ok: true as const,
       forecast_id: updated.forecastId,
-      name: owned ? forecastName(owned) : "Stima senza etichetta",
+      forecast_name: owned ? forecastName(owned) : "Stima senza etichetta",
       next_update_at: updated.nextUpdateAt,
       private_link: pageUrl,
       renamed: true,
@@ -123,7 +123,7 @@ export async function updateAccountForecast(options: {
   return {
     ...forecastOutput(updated.forecast, updated.forecastId, pageUrl, updated.nextUpdateAt, {
       forecast_id: updated.forecastId,
-      name: owned ? forecastName(owned) : "Stima senza etichetta",
+      forecast_name: owned ? forecastName(owned) : "Stima senza etichetta",
       next_update_at: updated.nextUpdateAt,
       private_link: pageUrl,
       parameters: owned ? storedParameters(owned.forecast_input) : storedParameters({}),

@@ -137,4 +137,24 @@ describe("applyForecastParameterUpdate", () => {
     assert.equal(next.household_profile, "fotovoltaico");
     assert.deepEqual(next.monthly_kwh, [110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 100]);
   });
+
+  it("aligns monthly kWh to the window used after a customer_type change", () => {
+    const now = new Date("2027-01-29T10:00:00+01:00");
+    assert.equal(resolveActivation({ now, customerType: "household" }).startMonth, "2027-02");
+    assert.equal(resolveActivation({ now, customerType: "business" }).startMonth, "2027-03");
+
+    const next = applyForecastParameterUpdate(
+      {
+        start_month: "2027-01",
+        monthly_kwh: JAN_WINDOW,
+        customer_type: "household",
+      },
+      { customer_type: "business" },
+      { now },
+    );
+    assert.equal(next.customer_type, "business");
+    assert.equal(next.start_month, undefined);
+    // March 2027–February 2028: March stays 120, February moves to the last slot.
+    assert.deepEqual(next.monthly_kwh, [120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 100, 110]);
+  });
 });

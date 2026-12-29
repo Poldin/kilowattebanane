@@ -149,7 +149,7 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">list_anno_luce_forecasts</span>
-              {" — "}elenca le stime private dell&apos;account: nome, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
+              {" — "}elenca le stime private dell&apos;account: etichetta, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_anno_luce_forecast</span>
@@ -157,7 +157,7 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
-              {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, nome. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
+              {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, etichetta <span className="font-mono text-sm">forecast_name</span>. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">delete_anno_luce_forecast</span>

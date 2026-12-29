@@ -72,11 +72,7 @@ export const currentOfferSchema = z.looseObject({
     .describe("Last month the current-offer discount applies, YYYY-MM."),
 });
 
-export const forecastParameterFields = {
-  start_month: z
-    .string()
-    .optional()
-    .describe("Optional activation month YYYY-MM. Omit to compute it from today in Europe/Rome."),
+const consumptionAndPreferenceFields = {
   annual_consumption_kwh: z.number().min(500).max(20000).optional(),
   monthly_kwh: z
     .array(monthlyItem)
@@ -104,6 +100,17 @@ export const forecastParameterFields = {
   green_only: z.boolean().optional(),
   current_offer: currentOfferSchema.optional(),
 };
+
+export const forecastParameterFields = {
+  start_month: z
+    .string()
+    .optional()
+    .describe("Optional activation month YYYY-MM. Omit to compute it from today in Europe/Rome."),
+  ...consumptionAndPreferenceFields,
+};
+
+/** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
+export const updateForecastParameterFields = consumptionAndPreferenceFields;
 
 export function parseForecastParameters(args: Record<string, unknown>): AnnoLuceInput {
   const capRaw = typeof args.cap === "string" ? args.cap.replace(/\D/g, "") : "";
@@ -225,7 +232,7 @@ export function summaryText(
 
 export function storedParameters(input: AnnoLuceInput) {
   return {
-    start_month: input.start_month ?? null,
+    monthly_kwh_first_month: input.monthly_kwh?.length === 12 ? (input.start_month ?? null) : null,
     annual_consumption_kwh: input.annual_consumption_kwh ?? null,
     monthly_kwh: input.monthly_kwh ?? null,
     consumption_by_band: input.consumption_by_band ?? null,

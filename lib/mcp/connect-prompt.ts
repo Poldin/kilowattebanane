@@ -13,8 +13,7 @@ Per cercare le offerte chiedimi: se sono un'utenza domestica o business, i kWh a
 export const ANNO_LUCE_CONNECT_PROMPT = `Collegati al server MCP di Kilowatt e Banane (KWB): ${MCP_ENDPOINT_URL} (HTTP, nessuna chiave). Se non puoi aggiungere connettori da solo, spiegami come farlo nella tua app.
 Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce.
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
-Il percorso principale è l'account Anno Luce: se posso accedere, salva la stima sull'account e dammi il link privato. Senza account la stima resta anonima e, solo se lo chiedo, si può ancora attivare il vecchio promemoria via email.
-Alla fine dimmi in due righe il risultato e dammi il link. Se la stima è sull'account, proponimi in breve di impostare promemoria o avvisi con manage_anno_luce_notifications.`;
+Alla fine dimmi in due righe il risultato e dammi il link. Chiedimi se voglio salvarla su un account Anno Luce per tenerla aggiornata: se sì usa save_to_account: true, altrimenti lasciala come stima anonima una tantum. Se la stima è sull'account, proponimi in breve di impostare promemoria o avvisi con manage_anno_luce_notifications.`;
 
 /** Prompt copied from a signed-in Anno Luce page. The forecast must be saved on the account. */
 export function annoLuceLinkedConnectPrompt() {
