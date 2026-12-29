@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { ChevronDown } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
 import { NeonBanana } from "@/components/anno-luce/NeonBanana";
 import { ShareButton } from "@/components/ShareButton";
 import { useSignup } from "@/components/SignupForm";
@@ -49,6 +50,7 @@ function YoutubeIcon() {
 
 export function Footer() {
   const { openSignup } = useSignup();
+  const [risorseOpen, setRisorseOpen] = useState(false);
   const reduceMotion = useSyncExternalStore(
     subscribeReducedMotion,
     reducedMotionSnapshot,
@@ -99,9 +101,31 @@ export function Footer() {
             id="footer-risorse"
             className="text-sm font-medium text-foreground"
           >
-            Risorse
+            <button
+              type="button"
+              id="footer-risorse-toggle"
+              className="inline-flex items-center gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 md:hidden dark:focus-visible:ring-neutral-500"
+              aria-expanded={risorseOpen}
+              aria-controls="footer-risorse-items"
+              onClick={() => setRisorseOpen((open) => !open)}
+            >
+              Risorse
+              <ChevronDown
+                aria-hidden
+                className={`h-4 w-4 shrink-0 text-neutral-400 transition-transform dark:text-neutral-500 ${
+                  risorseOpen ? "rotate-180" : ""
+                } ${reduceMotion ? "transition-none" : "duration-200"}`}
+                strokeWidth={1.75}
+              />
+            </button>
+            <span className="hidden md:inline">Risorse</span>
           </h2>
-          <ul className="mt-3 flex flex-col items-start gap-2">
+          <ul
+            id="footer-risorse-items"
+            className={`mt-3 flex-col items-start gap-2 ${
+              risorseOpen ? "flex" : "hidden md:flex"
+            }`}
+          >
             <li>
               <button type="button" onClick={openSignup} className={itemClass}>
                 Iscriviti gratis
@@ -161,6 +185,12 @@ export function Footer() {
                 Numeri
               </Link>
             </li>
+          </ul>
+          <ul
+            className={`flex flex-col items-start gap-2 ${
+              risorseOpen ? "mt-2" : "mt-3 md:mt-2"
+            }`}
+          >
             <li>
               <span className="text-sm text-neutral-500 dark:text-neutral-400">
                 Privacy
