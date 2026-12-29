@@ -13,10 +13,29 @@ type AnnoLuceShareButtonProps = {
   title?: string;
   text?: string;
   className?: string;
+  prepareUrl?: () => Promise<string>;
+  onShared?: (url: string) => void;
 };
 
 function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";
+}
+
+async function copyUrl(url: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(url);
+    return;
+  }
+  const area = document.createElement("textarea");
+  area.value = url;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  const ok = document.execCommand("copy");
+  document.body.removeChild(area);
+  if (!ok) throw new Error("copy");
 }
 
 export function AnnoLuceShareButton({
@@ -24,8 +43,12 @@ export function AnnoLuceShareButton({
   title = SHARE_TITLE,
   text,
   className = DEFAULT_CLASSNAME,
+  prepareUrl,
+  onShared,
 }: AnnoLuceShareButtonProps) {
   const [copied, setCopied] = useState(false);
+  const [readyUrl, setReadyUrl] = useState(urlProp ?? "");
+  const [error, setError] = useState<string | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -34,45 +57,65 @@ export function AnnoLuceShareButton({
     };
   }, []);
 
-  async function copyUrl(url: string) {
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
-    timeoutRef.current = window.setTimeout(() => setCopied(false), COPIED_MS);
-  }
+  useEffect(() => {
+    if (!prepareUrl) return;
+    let cancelled = false;
+    void prepareUrl()
+      .then((url) => {
+        if (!cancelled) setReadyUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Link pubblico non pronto.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prepareUrl]);
 
   async function share() {
-    const url = urlProp ?? window.location.href;
+    setError(null);
+    const url = readyUrl || urlProp || window.location.href;
+    if (prepareUrl && !readyUrl) {
+      setError("Attendi un attimo e riprova a condividere.");
+      return;
+    }
     const data = text ? { title, text, url } : { title, url };
     if (typeof navigator.share === "function") {
       try {
         await navigator.share(data);
+        onShared?.(url);
         return;
-      } catch (error) {
-        if (isAbortError(error)) return;
+      } catch (shareError) {
+        if (isAbortError(shareError)) return;
       }
     }
-
     try {
       await copyUrl(url);
+      setCopied(true);
+      onShared?.(url);
+      if (timeoutRef.current != null) window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = window.setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      // Clipboard can be blocked; ignore so the button never throws.
+      setError("Condivisione non riuscita.");
     }
   }
 
   return (
-    <button
-      type="button"
-      onClick={share}
-      aria-label={copied ? "Link copiato" : "Condividi Anno Luce"}
-      className={className}
-    >
-      {copied ? (
-        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      ) : (
-        <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      )}
-      {copied ? "Copiato" : "Condividi"}
-    </button>
+    <span className="inline-flex flex-col items-start">
+      <button
+        type="button"
+        onClick={() => void share()}
+        aria-label={copied ? "Link copiato" : "Condividi Anno Luce"}
+        className={className}
+      >
+        {copied ? (
+          <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        ) : (
+          <Share2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        )}
+        {copied ? "Copiato" : "Condividi"}
+      </button>
+      {error ? <span className="mt-1 text-xs text-red-600">{error}</span> : null}
+    </span>
   );
 }

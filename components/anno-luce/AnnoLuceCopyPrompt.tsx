@@ -59,10 +59,35 @@ function AssistantMarks() {
   );
 }
 
-export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
+export function AnnoLuceCopyPrompt({
+  className = "",
+  prompt,
+  loadPrompt,
+}: {
+  className?: string;
+  prompt?: string;
+  loadPrompt?: () => Promise<string>;
+}) {
   const [copied, setCopied] = useState(false);
   const [showPasteHint, setShowPasteHint] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [readyText, setReadyText] = useState(prompt ?? "");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!loadPrompt) return;
+    let cancelled = false;
+    void loadPrompt()
+      .then((text) => {
+        if (!cancelled) setReadyText(text);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Istruzioni non pronte. Riprova.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadPrompt]);
 
   useEffect(() => {
     return () => {
@@ -71,14 +96,23 @@ export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
   }, []);
 
   const onCopy = useCallback(async () => {
-    const ok = await copyText(ANNO_LUCE_CONNECT_PROMPT);
-    if (!ok) return;
+    setError(null);
+    const text = readyText || prompt || ANNO_LUCE_CONNECT_PROMPT;
+    if (loadPrompt && !readyText) {
+      setError("Attendi un attimo e riprova a copiare.");
+      return;
+    }
+    const ok = await copyText(text);
+    if (!ok) {
+      setError("Copia non riuscita.");
+      return;
+    }
     navigator.vibrate?.(30);
     setCopied(true);
     setShowPasteHint(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2000);
-  }, []);
+  }, [loadPrompt, prompt, readyText]);
 
   return (
     <div className={className}>
@@ -100,6 +134,11 @@ export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
         </span>
         <span aria-live="polite">{copied ? "Copiato!" : "Copia le istruzioni per l'AI"}</span>
       </button>
+      {error ? (
+        <p className="mt-3 text-sm text-red-600" aria-live="polite">
+          {error}
+        </p>
+      ) : null}
       {showPasteHint ? (
         <p className="mt-3 text-pretty text-sm leading-relaxed text-neutral-700 dark:text-neutral-300" aria-live="polite">
           Istruzioni copiate. Incollale nel tuo assistente AI.

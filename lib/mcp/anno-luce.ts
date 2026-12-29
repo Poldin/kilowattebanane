@@ -4,6 +4,15 @@ import { publicSiteUrl } from "@/lib/app-url";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
 import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
+import {
+  applyOwnedForecastUpdate,
+  attachForecastToAccount,
+  consumeLinkCode,
+  consumeUpdateCode,
+  ownedForecastPath,
+  peekLinkCode,
+  peekUpdateCode,
+} from "@/lib/anno-luce/account";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { parseStartMonth } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
@@ -58,6 +67,8 @@ const DESCRIPTION = `**Purpose:** Anno Luce: a 12-month energy flow (kWh) + cash
 5. start_month YYYY-MM only if the user already knows the activation month.
 
 **NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass name, POD or street address.
+
+**Account link (optional):** if the user copied the prompt from a signed-in Anno Luce page, pass link_code exactly as given. The code is single-use and short-lived. A valid code attaches the forecast to that account. An invalid, used or expired code stops the call. Do not invent a code. Never echo the code back.
 
 **Monthly updates (optional):** after the first forecast, offer a monthly reminder. Ask for an email only if the user wants that reminder. Pass email to start the subscription. We send a confirmation link; reminders go out only after the address is confirmed. The response includes next_update_at and a private update_token: keep the token, never put it or the email on the public page. To refresh later, call this same tool with update_token, last_month_kwh (previous month consumption) and current_offer if the contract changed. Without email and without update_token the tool behaves as a one-shot forecast.
 
@@ -155,6 +166,16 @@ const inputSchema = z.looseObject({
     .max(20000)
     .optional()
     .describe("Required with update_token: kWh consumed last month."),
+  link_code: z
+    .string()
+    .max(80)
+    .optional()
+    .describe("Optional single-use code from a signed-in Anno Luce page. Attaches the new forecast to that account. Never invent it. Do not combine with email."),
+  update_code: z
+    .string()
+    .max(80)
+    .optional()
+    .describe("Optional single-use code for an existing owned forecast. Required to refresh that same forecast. Never invent it."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -284,8 +305,26 @@ export function registerAnnoLuceTool(server: McpServerLike) {
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
       const email = typeof args.email === "string" ? args.email.trim() : "";
+      const linkCode = typeof args.link_code === "string" ? args.link_code.trim() : "";
+      const updateCode = typeof args.update_code === "string" ? args.update_code.trim() : "";
+      if (linkCode && email) {
+        const output = { ok: false, error: "Pass either link_code or email, not both. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateCode && (email || linkCode || updateToken)) {
+        const output = { ok: false, error: "Pass update_code alone, with last_month_kwh. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateCode && typeof args.last_month_kwh !== "number") {
+        const output = { ok: false, error: "last_month_kwh is required with update_code. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
       if (updateToken && email) {
         const output = { ok: false, error: "Pass either email (new monthly reminder) or update_token (refresh), not both. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateToken && linkCode) {
+        const output = { ok: false, error: "Pass link_code only when creating a forecast, not with update_token. Nothing was estimated." };
         return toolResult(output.error, output, true);
       }
       if (updateToken && typeof args.last_month_kwh !== "number") {
@@ -294,6 +333,34 @@ export function registerAnnoLuceTool(server: McpServerLike) {
       }
 
       try {
+        if (updateCode) {
+          const peeked = await peekUpdateCode(updateCode);
+          if (!peeked.ok) {
+            const output = { ok: false, error: peeked.error };
+            return toolResult(output.error, output, true);
+          }
+          const updated = await applyOwnedForecastUpdate({
+            userId: peeked.userId,
+            forecastId: peeked.forecastId,
+            lastMonthKwh: args.last_month_kwh as number,
+            currentOffer: args.current_offer as AnnoLuceInput["current_offer"],
+          });
+          if (!updated.ok) {
+            const output = { ok: false, error: updated.error };
+            return toolResult(output.error, output, true);
+          }
+          const consumed = await consumeUpdateCode(updateCode);
+          if (!consumed.ok) {
+            const output = { ok: false, error: consumed.error };
+            return toolResult(output.error, output, true);
+          }
+          const pageUrl = `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`;
+          const output = forecastOutput(updated.forecast, updated.forecastId, pageUrl, updated.nextUpdateAt, {
+            next_update_at: updated.nextUpdateAt,
+            linked: true,
+          });
+          return toolResult(`${summaryText(updated.forecast, pageUrl)} Next update ${updated.nextUpdateAt}.`, output, false);
+        }
         if (updateToken) {
           const updated = await updateAnnoLuceSubscription({
             updateToken,
@@ -315,10 +382,36 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           );
         }
 
+        let linkedUserId: string | null = null;
+        if (linkCode) {
+          const peeked = await peekLinkCode(linkCode);
+          if (!peeked.ok) {
+            const output = { ok: false, error: peeked.error };
+            return toolResult(output.error, output, true);
+          }
+          linkedUserId = peeked.userId;
+        }
+
         const forecast = await runAnnoLuceForecast(input);
         const saved = await saveAnnoLuceSnapshot(forecast);
-        const pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
+        let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
         const extra: Record<string, unknown> = {};
+        if (linkedUserId && linkCode) {
+          const consumed = await consumeLinkCode(linkCode);
+          if (!consumed.ok) {
+            const output = { ok: false, error: consumed.error };
+            return toolResult(output.error, output, true);
+          }
+          const attached = await attachForecastToAccount({
+            userId: consumed.userId,
+            snapshotId: saved.id,
+            input,
+            forecast,
+          });
+          pageUrl = `${publicSiteUrl()}${ownedForecastPath(attached.forecastId)}`;
+          extra.linked = true;
+          extra.next_update_at = attached.nextUpdateAt;
+        }
         if (email) {
           const started = await startAnnoLuceSubscription({
             email,
@@ -344,7 +437,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         return toolResult(`${summaryText(forecast, pageUrl)}${nextNote}`, output, false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Anno Luce is temporarily unavailable.";
-        console.error("mcp forecast_anno_luce", error);
+        console.error("mcp forecast_anno_luce", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: `${message} Nothing was estimated.` };
         return toolResult(output.error, output, true);
       }

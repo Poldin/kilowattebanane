@@ -2,6 +2,7 @@
 
 import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
@@ -86,11 +87,17 @@ export function AnnoLuceStudio({
   initialForecast,
   expiresAt,
   nextUpdateAt = null,
+  mode = "anonymous",
+  forecastId = null,
+  publicShareUrl = null,
 }: {
   snapshotId: string;
   initialForecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
+  mode?: "anonymous" | "owner" | "public" | "history";
+  forecastId?: string | null;
+  publicShareUrl?: string | null;
 }) {
   const [forecast, setForecast] = useState(initialForecast);
   const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
@@ -100,6 +107,7 @@ export function AnnoLuceStudio({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [useMonthly, setUseMonthly] = useState(Boolean(draft.monthly_kwh?.length === 12));
+  const router = useRouter();
 
   const activeOffers = offers.filter((offer) => activeKeys.includes(offerKey(offer)));
   const rankedActiveOffers = activeOffers.toSorted((a, b) => a.annualEur - b.annualEur);
@@ -110,16 +118,22 @@ export function AnnoLuceStudio({
     year: "numeric",
     timeZone: "Europe/Rome",
   }).format(new Date(expiresAt));
-  const nextUpdateLabel = nextUpdateAt
-    ? new Intl.DateTimeFormat("it-IT", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        timeZone: "Europe/Rome",
-      }).format(new Date(nextUpdateAt))
-    : null;
+  const nextUpdateLabel =
+    nextUpdateAt && mode !== "owner" && mode !== "history"
+      ? new Intl.DateTimeFormat("it-IT", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "Europe/Rome",
+        }).format(new Date(nextUpdateAt))
+      : null;
   const copyText = annoLuceCopyMarkdown({
-    pageUrl: typeof window === "undefined" ? `/anno-luce/${snapshotId}` : window.location.href,
+    pageUrl:
+      mode === "public" && publicShareUrl
+        ? publicShareUrl
+        : typeof window === "undefined"
+          ? `/anno-luce/${snapshotId}`
+          : window.location.href,
     forecast,
     selectedOffers: activeOffers,
     editedInput: {
@@ -162,9 +176,14 @@ export function AnnoLuceStudio({
       const response = await fetch("/api/anno-luce/recalculate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: snapshotId, input }),
+        body: JSON.stringify(forecastId ? { forecastId, input } : { id: snapshotId, input }),
       });
-      const data = (await response.json()) as { ok?: boolean; error?: string; forecast?: AnnoLuceForecast };
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        forecast?: AnnoLuceForecast;
+        id?: string;
+      };
       if (!response.ok || !data.forecast) {
         setError(data.error ?? "Ricalcolo non riuscito.");
         return;
@@ -172,6 +191,12 @@ export function AnnoLuceStudio({
       setForecast(data.forecast);
       setDraft(inputFromForecast(data.forecast));
       setActiveKeys(defaultActive(collectOffers(data.forecast)));
+      if (!forecastId && data.id && data.id !== snapshotId) {
+        router.replace(`/anno-luce/${data.id}`);
+        router.refresh();
+      } else if (forecastId) {
+        router.refresh();
+      }
     } catch {
       setError("Ricalcolo non riuscito.");
     } finally {
@@ -185,8 +210,28 @@ export function AnnoLuceStudio({
   return (
     <article>
       <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
-        <AnnoLuceShareButton />
-        <AnnoLuceCopyAiButton text={copyText} />
+        {mode === "history" ? null : (
+        <AnnoLuceShareButton
+          url={mode === "public" ? publicShareUrl ?? undefined : undefined}
+          prepareUrl={
+            mode === "owner" && forecastId
+              ? async () => {
+                  const response = await fetch("/api/anno-luce/account", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ action: "share", forecastId }),
+                  });
+                  const data = (await response.json()) as { ok?: boolean; url?: string };
+                  if (!data.ok || !data.url) throw new Error("share");
+                  window.dispatchEvent(new CustomEvent("anno-luce-share", { detail: data.url }));
+                  return data.url;
+                }
+              : undefined
+          }
+        />
+        )}
+        {mode === "public" || mode === "history" ? null : <AnnoLuceCopyAiButton text={copyText} />}
+        {mode === "public" || mode === "history" ? null : (
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -199,6 +244,7 @@ export function AnnoLuceStudio({
         >
           Parametri
         </button>
+        )}
         {offers.map((offer) => {
           const key = offerKey(offer);
           const on = activeKeys.includes(key);
@@ -359,9 +405,11 @@ export function AnnoLuceStudio({
             <li key={item}>{item}</li>
           ))}
           <li>
-            {nextUpdateAt
-              ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
-              : `Questo link anonimo scade il ${expiry}.`}
+            {mode === "history"
+              ? "Questa versione è in sola lettura."
+              : nextUpdateAt
+                ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
+                : `Questo link anonimo scade il ${expiry}.`}
           </li>
         </ul>
         <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>

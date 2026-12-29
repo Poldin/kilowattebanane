@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { NeonBanana } from "@/components/anno-luce/NeonBanana";
+import { AnnoLuceAccountButton } from "@/components/anno-luce/AnnoLuceAccountButton";
 import { CER_SIGNUP_BUTTON_CLASS } from "@/components/cer/CerPodCta";
 import { useCerSignupOptional } from "@/components/cer/CerSignupProvider";
 import { useSignup } from "@/components/SignupForm";
@@ -82,6 +83,7 @@ export function Header({ partner }: { partner?: HeaderPartner } = {}) {
             >
               offerte
             </Link>
+            {isAnnoLucePage ? <AnnoLuceAccountButton /> : null}
             {isAnnoLucePage ? null : (
               <button
                 type="button"

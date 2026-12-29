@@ -3,15 +3,21 @@ import { AnnoLuceStudio } from "@/components/anno-luce/AnnoLuceStudio";
 import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 
 export function AnnoLuceView({
-  snapshotId,
+  snapshotId = "",
   forecast,
   expiresAt,
   nextUpdateAt = null,
+  mode = "anonymous",
+  forecastId = null,
+  publicShareUrl = null,
 }: {
-  snapshotId: string;
+  snapshotId?: string;
   forecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
+  mode?: "anonymous" | "owner" | "public" | "history";
+  forecastId?: string | null;
+  publicShareUrl?: string | null;
 }) {
   return (
     <AnnoLuceStudio
@@ -19,6 +25,9 @@ export function AnnoLuceView({
       initialForecast={forecast}
       expiresAt={expiresAt}
       nextUpdateAt={nextUpdateAt}
+      mode={mode}
+      forecastId={forecastId}
+      publicShareUrl={publicShareUrl}
     />
   );
 }
