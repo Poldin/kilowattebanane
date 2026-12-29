@@ -4,8 +4,15 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
-import { forecastVersionForOwner, ownedForecastByForecastId, ownedForecastPath } from "@/lib/anno-luce/account";
+import {
+  forecastVersionForOwner,
+  listForecastVersions,
+  ownedForecastByForecastId,
+  ownedForecastPath,
+  type AnnoLuceVersionRow,
+} from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import {
   annoLuceFixtureEnabled,
@@ -47,6 +54,11 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
           expiresAt={version.created_at}
           mode="history"
         />
+        <AnnoLuceVersionHistory
+          forecastId={forecastId}
+          versions={fixtureVersions()}
+          openVersionId={version.id}
+        />
       </>,
     );
   }
@@ -83,6 +95,13 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
     );
   }
 
+  let versions: AnnoLuceVersionRow[] = [];
+  try {
+    versions = await listForecastVersions(owned.id, user.id);
+  } catch (error) {
+    console.error("anno-luce versions", error instanceof Error ? error.message : "error");
+  }
+
   return page(
     <>
       <p className="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
@@ -92,6 +111,7 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
         </Link>
       </p>
       <AnnoLuceView forecast={loaded.row.payload} expiresAt={loaded.row.expires_at} mode="history" />
+      <AnnoLuceVersionHistory forecastId={owned.id} versions={versions} openVersionId={version.id} />
     </>,
   );
 }

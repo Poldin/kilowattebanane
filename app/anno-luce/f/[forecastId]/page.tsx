@@ -137,7 +137,11 @@ function ownedShell(options: {
         webhookSecret={options.webhookSecret}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceVersionHistory forecastId={options.forecastId} versions={options.versions} />
+      <AnnoLuceVersionHistory
+        forecastId={options.forecastId}
+        versions={options.versions}
+        openVersionId={options.versions[options.versions.length - 1]?.id}
+      />
     </>,
   );
 }
