@@ -1,17 +1,22 @@
 import { randomBytes } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { publicSiteUrl } from "@/lib/app-url";
-import { ANNO_LUCE_TABLE, annoLucePath, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { ANNO_LUCE_TABLE, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { essentialForecastInput } from "@/lib/anno-luce/update-input";
 import { snapshotHoldUntil } from "@/lib/anno-luce/schedule";
 import {
   ANNO_LUCE_LINK_CODE_TTL_MS,
+  ANNO_LUCE_UPDATE_CODE_TTL_MS,
   hashLinkCode,
   linkCodeDecision,
   looksLikeLinkCode,
+  looksLikeUpdateCode,
   newLinkCode,
+  newUpdateCode,
 } from "@/lib/anno-luce/link-code";
+import { isPastRomeDay, romeDay, romeDayStart } from "@/lib/anno-luce/day";
+import { annoLuceOwnedUpdatePrompt } from "@/lib/mcp/connect-prompt";
 import { nextUpdateAtFor, parseFrequency, type AnnoLuceFrequency } from "@/lib/anno-luce/frequency";
 import { checkWebhookUrl } from "@/lib/anno-luce/webhook";
 import { sendAnnoLuceUpdateEmail, sendAnnoLuceWelcomeEmail } from "@/lib/anno-luce/mail";
@@ -22,10 +27,26 @@ import { isPermanentlySuppressed } from "@/lib/mail/suppression";
 export const ANNO_LUCE_ACCOUNTS = "kwb_anno_luce_accounts";
 export const ANNO_LUCE_LINK_CODES = "kwb_anno_luce_link_codes";
 export const ANNO_LUCE_FORECASTS = "kwb_anno_luce_forecasts";
+export const ANNO_LUCE_FORECAST_SNAPSHOTS = "kwb_anno_luce_forecast_snapshots";
+export const ANNO_LUCE_FORECAST_VERSIONS = "kwb_anno_luce_forecast_versions";
+
+export const ANNO_LUCE_VERSION_REASONS = ["created", "recalculated", "mcp_update", "scheduled"] as const;
+export type AnnoLuceVersionReason = (typeof ANNO_LUCE_VERSION_REASONS)[number];
+
+export type AnnoLuceVersionRow = {
+  id: string;
+  reason: AnnoLuceVersionReason;
+  annual_eur: number | null;
+  annual_kwh: number | null;
+  best_offer_name: string | null;
+  snapshot_id: string;
+  created_at: string;
+};
 
 const LINK_CODES_PER_HOUR = 8;
-const UPDATE_BATCH = 4;
 const UPDATE_BUDGET_MS = 40_000;
+const CLAIM_STALE_MS = 10 * 60 * 1000;
+const DUE_PAGE = 20;
 
 export type AnnoLuceForecastRow = {
   id: string;
@@ -68,8 +89,79 @@ function asForecast(data: Record<string, unknown>): AnnoLuceForecastRow {
   };
 }
 
+function bestOffer(forecast: AnnoLuceForecast) {
+  return forecast.recommended ?? forecast.bestFixed ?? forecast.bestVariable ?? forecast.current;
+}
+
 function recommendedAnnual(forecast: AnnoLuceForecast) {
-  return forecast.recommended?.annualEur ?? forecast.bestFixed?.annualEur ?? forecast.bestVariable?.annualEur ?? null;
+  return bestOffer(forecast)?.annualEur ?? null;
+}
+
+async function recordForecastVersion(options: {
+  forecastId: string;
+  userId: string;
+  snapshotId: string;
+  reason: AnnoLuceVersionReason;
+  forecast: AnnoLuceForecast;
+}) {
+  const client = createSecretClient();
+  const { error } = await client.from(ANNO_LUCE_FORECAST_VERSIONS).insert({
+    forecast_id: options.forecastId,
+    user_id: options.userId,
+    snapshot_id: options.snapshotId,
+    reason: options.reason,
+    annual_eur: recommendedAnnual(options.forecast),
+    annual_kwh: options.forecast.profile.annualKwh,
+    best_offer_name: bestOffer(options.forecast)?.name ?? null,
+  });
+  await holdSnapshot(options.snapshotId, new Date(Date.now() + 3650 * 86_400_000).toISOString());
+  if (error) throw new Error(error.message);
+}
+
+export async function listForecastVersions(forecastId: string, userId: string) {
+  const client = createSecretClient();
+  const { data, error } = await client
+    .from(ANNO_LUCE_FORECAST_VERSIONS)
+    .select("id, reason, annual_eur, annual_kwh, best_offer_name, snapshot_id, created_at")
+    .eq("forecast_id", forecastId)
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    reason: (ANNO_LUCE_VERSION_REASONS.includes(row.reason as AnnoLuceVersionReason)
+      ? row.reason
+      : "recalculated") as AnnoLuceVersionReason,
+    annual_eur: row.annual_eur == null ? null : Number(row.annual_eur),
+    annual_kwh: row.annual_kwh == null ? null : Number(row.annual_kwh),
+    best_offer_name: row.best_offer_name == null ? null : String(row.best_offer_name),
+    snapshot_id: String(row.snapshot_id),
+    created_at: String(row.created_at),
+  }));
+}
+
+export async function forecastVersionForOwner(forecastId: string, versionId: string, userId: string) {
+  const client = createSecretClient();
+  const { data, error } = await client
+    .from(ANNO_LUCE_FORECAST_VERSIONS)
+    .select("id, reason, annual_eur, annual_kwh, best_offer_name, snapshot_id, created_at, user_id, forecast_id")
+    .eq("id", versionId)
+    .eq("forecast_id", forecastId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    id: String(data.id),
+    reason: (ANNO_LUCE_VERSION_REASONS.includes(data.reason as AnnoLuceVersionReason)
+      ? data.reason
+      : "recalculated") as AnnoLuceVersionReason,
+    annual_eur: data.annual_eur == null ? null : Number(data.annual_eur),
+    annual_kwh: data.annual_kwh == null ? null : Number(data.annual_kwh),
+    best_offer_name: data.best_offer_name == null ? null : String(data.best_offer_name),
+    snapshot_id: String(data.snapshot_id),
+    created_at: String(data.created_at),
+  };
 }
 
 export function changeLine(previous: number | null, next: number | null) {
@@ -138,6 +230,23 @@ export async function listOwnedForecasts(userId: string) {
 
 export async function ownedForecastBySnapshot(snapshotId: string) {
   const client = createSecretClient();
+  const mapped = await client
+    .from(ANNO_LUCE_FORECAST_SNAPSHOTS)
+    .select("forecast_id")
+    .eq("snapshot_id", snapshotId)
+    .maybeSingle();
+  if (mapped.error) throw new Error(mapped.error.message);
+  const forecastId = mapped.data?.forecast_id ? String(mapped.data.forecast_id) : null;
+  if (forecastId) {
+    const { data, error } = await client
+      .from(ANNO_LUCE_FORECASTS)
+      .select(FORECAST_SELECT)
+      .eq("id", forecastId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? asForecast(data as Record<string, unknown>) : null;
+  }
+  // Forecasts created before the membership table still match the latest snapshot.
   const { data, error } = await client
     .from(ANNO_LUCE_FORECASTS)
     .select(FORECAST_SELECT)
@@ -145,6 +254,27 @@ export async function ownedForecastBySnapshot(snapshotId: string) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? asForecast(data as Record<string, unknown>) : null;
+}
+
+export async function ownedForecastByForecastId(forecastId: string) {
+  const client = createSecretClient();
+  const { data, error } = await client
+    .from(ANNO_LUCE_FORECASTS)
+    .select(FORECAST_SELECT)
+    .eq("id", forecastId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? asForecast(data as Record<string, unknown>) : null;
+}
+
+async function rememberOwnedSnapshot(forecastId: string, userId: string, snapshotId: string) {
+  const client = createSecretClient();
+  const { error } = await client.from(ANNO_LUCE_FORECAST_SNAPSHOTS).upsert({
+    snapshot_id: snapshotId,
+    forecast_id: forecastId,
+    user_id: userId,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function ownedForecastById(forecastId: string, userId: string) {
@@ -173,6 +303,10 @@ export async function forecastByShareId(shareId: string) {
 export async function snapshotHeldByOwnedForecast(snapshotId: string) {
   const owned = await ownedForecastBySnapshot(snapshotId);
   return owned != null;
+}
+
+export function ownedForecastPath(forecastId: string) {
+  return `/anno-luce/f/${forecastId}`;
 }
 
 async function holdSnapshot(snapshotId: string, nextIso: string) {
@@ -208,6 +342,28 @@ export async function issueLinkCode(userId: string) {
   return { ok: true as const, code, expiresAt: expires };
 }
 
+export async function peekLinkCode(raw: string) {
+  const code = raw.trim();
+  if (!looksLikeLinkCode(code)) {
+    return { ok: false as const, error: "link_code is not valid. Nothing was estimated." };
+  }
+  const client = createSecretClient();
+  const { data, error } = await client
+    .from(ANNO_LUCE_LINK_CODES)
+    .select("user_id, expires_at, used_at, forecast_id")
+    .eq("code_hash", hashLinkCode(code))
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data || data.forecast_id) return { ok: false as const, error: "link_code was not found. Nothing was estimated." };
+  const decision = linkCodeDecision({
+    expires_at: String(data.expires_at),
+    used_at: data.used_at == null ? null : String(data.used_at),
+  });
+  if (decision === "used") return { ok: false as const, error: "link_code was already used. Nothing was estimated." };
+  if (decision === "expired") return { ok: false as const, error: "link_code has expired. Nothing was estimated." };
+  return { ok: true as const, userId: String(data.user_id) };
+}
+
 export async function consumeLinkCode(raw: string) {
   const code = raw.trim();
   if (!looksLikeLinkCode(code)) {
@@ -219,6 +375,7 @@ export async function consumeLinkCode(raw: string) {
     .from(ANNO_LUCE_LINK_CODES)
     .update({ used_at: now })
     .eq("code_hash", hashLinkCode(code))
+    .is("forecast_id", null)
     .is("used_at", null)
     .gt("expires_at", now)
     .select("user_id, expires_at, used_at")
@@ -249,7 +406,7 @@ export async function attachForecastToAccount(options: {
   now?: Date;
 }) {
   const now = options.now ?? new Date();
-  const nextIso = nextUpdateAtFor(now, "monthly").toISOString();
+  const nextIso = nextUpdateAtFor(romeDayStart(romeDay(now)) ?? now, "monthly").toISOString();
   const client = createSecretClient();
   const { data, error } = await client
     .from(ANNO_LUCE_FORECASTS)
@@ -266,6 +423,14 @@ export async function attachForecastToAccount(options: {
     .select("id")
     .single();
   if (error) throw new Error(error.message);
+  await rememberOwnedSnapshot(String(data.id), options.userId, options.snapshotId);
+  await recordForecastVersion({
+    forecastId: String(data.id),
+    userId: options.userId,
+    snapshotId: options.snapshotId,
+    reason: "created",
+    forecast: options.forecast,
+  });
   await holdSnapshot(options.snapshotId, nextIso);
   return { forecastId: String(data.id), nextUpdateAt: nextIso };
 }
@@ -274,7 +439,7 @@ export async function updateOwnedForecastSettings(options: {
   userId: string;
   forecastId: string;
   label?: string | null;
-  nextUpdateAt?: string;
+  nextUpdateDay?: string;
   frequency?: AnnoLuceFrequency;
   notifyEmail?: boolean;
   webhookUrl?: string | null;
@@ -289,10 +454,13 @@ export async function updateOwnedForecastSettings(options: {
     patch.label = label || null;
   }
   if (options.frequency) patch.update_frequency = options.frequency;
-  if (options.nextUpdateAt) {
-    const when = new Date(options.nextUpdateAt);
-    if (Number.isNaN(when.getTime())) return { ok: false as const, error: "Data di aggiornamento non valida." };
-    patch.next_update_at = when.toISOString();
+  if (options.nextUpdateDay) {
+    if (isPastRomeDay(options.nextUpdateDay)) {
+      return { ok: false as const, error: "La data di aggiornamento non può essere nel passato." };
+    }
+    const start = romeDayStart(options.nextUpdateDay);
+    if (!start) return { ok: false as const, error: "Data di aggiornamento non valida." };
+    patch.next_update_at = start.toISOString();
   }
   if (options.notifyEmail !== undefined) patch.notify_email = options.notifyEmail;
   if (options.webhookUrl !== undefined) {
@@ -352,15 +520,20 @@ export async function revokePublicShare(userId: string, forecastId: string) {
 
 export async function persistOwnedRecalculation(options: {
   userId: string;
-  snapshotId: string;
+  snapshotId?: string;
+  forecastId?: string;
   input: AnnoLuceInput;
+  reason?: AnnoLuceVersionReason;
 }) {
-  const owned = await ownedForecastBySnapshot(options.snapshotId);
+  const owned = options.forecastId
+    ? await ownedForecastById(options.forecastId, options.userId)
+    : await ownedForecastBySnapshot(options.snapshotId ?? "");
   if (!owned || owned.user_id !== options.userId) {
     return { ok: false as const, error: "Previsione non trovata." };
   }
   const forecast = await runAnnoLuceForecast(options.input);
   const saved = await saveAnnoLuceSnapshot(forecast);
+  await rememberOwnedSnapshot(owned.id, owned.user_id, saved.id);
   await holdSnapshot(saved.id, owned.next_update_at);
   const client = createSecretClient();
   const { error } = await client
@@ -375,55 +548,182 @@ export async function persistOwnedRecalculation(options: {
     .eq("id", owned.id)
     .eq("user_id", options.userId);
   if (error) throw new Error(error.message);
+  await recordForecastVersion({
+    forecastId: owned.id,
+    userId: owned.user_id,
+    snapshotId: saved.id,
+    reason: options.reason ?? "recalculated",
+    forecast,
+  });
   return { ok: true as const, forecast, snapshotId: saved.id };
+}
+
+export async function issueUpdateCode(userId: string, forecastId: string) {
+  const owned = await ownedForecastById(forecastId, userId);
+  if (!owned) return { ok: false as const, error: "Previsione non trovata." };
+  const code = newUpdateCode();
+  const expires = new Date(Date.now() + ANNO_LUCE_UPDATE_CODE_TTL_MS).toISOString();
+  const client = createSecretClient();
+  const { error } = await client.from(ANNO_LUCE_LINK_CODES).insert({
+    user_id: userId,
+    forecast_id: forecastId,
+    code_hash: hashLinkCode(code),
+    expires_at: expires,
+  });
+  if (error) throw new Error(error.message);
+  return { ok: true as const, code, expiresAt: expires };
+}
+
+export async function peekUpdateCode(raw: string) {
+  const code = raw.trim();
+  if (!looksLikeUpdateCode(code)) {
+    return { ok: false as const, error: "update_code is not valid. Nothing was estimated." };
+  }
+  const client = createSecretClient();
+  const { data, error } = await client
+    .from(ANNO_LUCE_LINK_CODES)
+    .select("user_id, forecast_id, expires_at, used_at")
+    .eq("code_hash", hashLinkCode(code))
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data?.forecast_id) return { ok: false as const, error: "update_code was not found. Nothing was estimated." };
+  const decision = linkCodeDecision({
+    expires_at: String(data.expires_at),
+    used_at: data.used_at == null ? null : String(data.used_at),
+  });
+  if (decision === "used") return { ok: false as const, error: "update_code was already used. Nothing was estimated." };
+  if (decision === "expired") return { ok: false as const, error: "update_code has expired. Nothing was estimated." };
+  return { ok: true as const, userId: String(data.user_id), forecastId: String(data.forecast_id) };
+}
+
+export async function consumeUpdateCode(raw: string) {
+  const peeked = await peekUpdateCode(raw);
+  if (!peeked.ok) return peeked;
+  const client = createSecretClient();
+  const now = new Date().toISOString();
+  const { data, error } = await client
+    .from(ANNO_LUCE_LINK_CODES)
+    .update({ used_at: now })
+    .eq("code_hash", hashLinkCode(raw.trim()))
+    .eq("forecast_id", peeked.forecastId)
+    .is("used_at", null)
+    .gt("expires_at", now)
+    .select("user_id, forecast_id")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return { ok: false as const, error: "update_code was already used. Nothing was estimated." };
+  return peeked;
+}
+
+export async function applyOwnedForecastUpdate(options: {
+  userId: string;
+  forecastId: string;
+  lastMonthKwh: number;
+  currentOffer?: AnnoLuceInput["current_offer"];
+  now?: Date;
+}) {
+  const owned = await ownedForecastById(options.forecastId, options.userId);
+  if (!owned) return { ok: false as const, error: "Previsione non trovata. Nothing was estimated." };
+  const { applyMonthlyUpdate } = await import("@/lib/anno-luce/update-input");
+  const now = options.now ?? new Date();
+  const input = applyMonthlyUpdate(
+    owned.forecast_input,
+    { last_month_kwh: options.lastMonthKwh, current_offer: options.currentOffer },
+    now,
+  );
+  const saved = await persistOwnedRecalculation({
+    userId: options.userId,
+    forecastId: owned.id,
+    input,
+    reason: "mcp_update",
+  });
+  if (!saved.ok) return saved;
+  return {
+    ok: true as const,
+    forecast: saved.forecast,
+    forecastId: owned.id,
+    nextUpdateAt: owned.next_update_at,
+  };
+}
+
+export function claimDecision(row: {
+  update_claimed_for: string | null;
+  next_update_at: string;
+  updated_at: string;
+  now?: Date;
+}): "claim" | "skip" {
+  if (!row.update_claimed_for) return "claim";
+  const now = row.now ?? new Date();
+  if (now.getTime() - new Date(row.updated_at).getTime() >= CLAIM_STALE_MS) return "claim";
+  return "skip";
 }
 
 export async function runDueOwnedForecastUpdates(now = new Date()) {
   const client = createSecretClient();
-  const { data, error } = await client
-    .from(ANNO_LUCE_FORECASTS)
-    .select(FORECAST_SELECT)
-    .lte("next_update_at", now.toISOString())
-    .order("next_update_at", { ascending: true })
-    .limit(UPDATE_BATCH);
-  if (error) throw new Error(error.message);
-
   const stats = { due: 0, updated: 0, skipped: 0, failed: 0 };
   const started = Date.now();
-  for (const raw of data ?? []) {
-    if (Date.now() - started > UPDATE_BUDGET_MS) break;
-    const row = asForecast(raw as Record<string, unknown>);
-    stats.due += 1;
-    const claimed = await claimOwnedUpdate(row);
-    if (!claimed) {
-      stats.skipped += 1;
-      continue;
+  const seen = new Set<string>();
+
+  while (Date.now() - started < UPDATE_BUDGET_MS) {
+    const { data, error } = await client
+      .from(ANNO_LUCE_FORECASTS)
+      .select(FORECAST_SELECT)
+      .lte("next_update_at", now.toISOString())
+      .order("next_update_at", { ascending: true })
+      .limit(DUE_PAGE);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? [])
+      .map((raw) => asForecast(raw as Record<string, unknown>))
+      .filter((row) => !seen.has(row.id));
+    if (rows.length === 0) break;
+
+    let progressed = false;
+    for (const row of rows) {
+      if (Date.now() - started > UPDATE_BUDGET_MS) break;
+      seen.add(row.id);
+      stats.due += 1;
+      if (claimDecision({ ...row, now }) !== "claim") {
+        stats.skipped += 1;
+        continue;
+      }
+      const claimed = await claimOwnedUpdate(row, now);
+      if (!claimed) {
+        stats.skipped += 1;
+        continue;
+      }
+      progressed = true;
+      try {
+        await recomputeAndNotify(row, now);
+        stats.updated += 1;
+      } catch (updateError) {
+        stats.failed += 1;
+        console.error("anno-luce owned update", updateError instanceof Error ? updateError.message : "error");
+        try {
+          await client
+            .from(ANNO_LUCE_FORECASTS)
+            .update({ update_claimed_for: null, updated_at: new Date().toISOString() })
+            .eq("id", row.id)
+            .eq("update_claimed_for", row.next_update_at);
+        } catch (releaseError) {
+          console.error("anno-luce owned release", releaseError instanceof Error ? releaseError.message : "error");
+        }
+      }
     }
-    try {
-      await recomputeAndNotify(row, now);
-      stats.updated += 1;
-    } catch (updateError) {
-      stats.failed += 1;
-      console.error("anno-luce owned update", updateError instanceof Error ? updateError.message : "error");
-      await client
-        .from(ANNO_LUCE_FORECASTS)
-        .update({ update_claimed_for: null, updated_at: new Date().toISOString() })
-        .eq("id", row.id)
-        .eq("update_claimed_for", row.next_update_at);
-    }
+    if (!progressed) break;
   }
   return stats;
 }
 
-async function claimOwnedUpdate(row: AnnoLuceForecastRow) {
+async function claimOwnedUpdate(row: AnnoLuceForecastRow, now: Date) {
   const client = createSecretClient();
+  const staleBefore = new Date(now.getTime() - CLAIM_STALE_MS).toISOString();
   let query = client
     .from(ANNO_LUCE_FORECASTS)
-    .update({ update_claimed_for: row.next_update_at, updated_at: new Date().toISOString() })
+    .update({ update_claimed_for: row.next_update_at, updated_at: now.toISOString() })
     .eq("id", row.id)
     .eq("next_update_at", row.next_update_at);
   query = row.update_claimed_for
-    ? query.eq("update_claimed_for", row.update_claimed_for)
+    ? query.eq("update_claimed_for", row.update_claimed_for).lt("updated_at", staleBefore)
     : query.is("update_claimed_for", null);
   const { data, error } = await query.select("id");
   if (error) throw new Error(error.message);
@@ -433,11 +733,23 @@ async function claimOwnedUpdate(row: AnnoLuceForecastRow) {
 async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
   const forecast = await runAnnoLuceForecast(row.forecast_input, now);
   const saved = await saveAnnoLuceSnapshot(forecast);
-  const nextIso = nextUpdateAtFor(now, row.update_frequency).toISOString();
+  await rememberOwnedSnapshot(row.id, row.user_id, saved.id);
+  await recordForecastVersion({
+    forecastId: row.id,
+    userId: row.user_id,
+    snapshotId: saved.id,
+    reason: "scheduled",
+    forecast,
+  });
+  const chosen = romeDayStart(romeDay(row.next_update_at)) ?? new Date(row.next_update_at);
+  const nextIso = nextUpdateAtFor(chosen, row.update_frequency).toISOString();
   await holdSnapshot(saved.id, nextIso);
   const nextAnnual = recommendedAnnual(forecast);
   const line = changeLine(row.last_annual_eur, nextAnnual);
-  const pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
+  const pageUrl = `${publicSiteUrl()}${ownedForecastPath(row.id)}`;
+  const issued = await issueUpdateCode(row.user_id, row.id);
+  const updateCode = issued.ok ? issued.code : null;
+  const pastePrompt = updateCode ? annoLuceOwnedUpdatePrompt(updateCode) : null;
 
   const client = createSecretClient();
   const { error } = await client
@@ -455,12 +767,13 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
 
   if (row.notify_email) {
     const email = await accountEmail(row.user_id);
-    if (email) {
+    if (email && pastePrompt) {
       try {
         await sendAnnoLuceUpdateEmail({
           to: email,
           changeLine: line,
           pageUrl,
+          pastePrompt,
           idempotencyKey: `anno-luce-update/${row.id}/${row.next_update_at}`,
         });
       } catch (mailError) {
@@ -478,6 +791,10 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
       annual_eur: nextAnnual,
       change: line,
       next_update_at: nextIso,
+      update_code: updateCode,
+      update_code_expires_at: issued.ok ? issued.expiresAt : null,
+      mcp_tool: "forecast_anno_luce",
+      paste_prompt: pastePrompt,
     });
   }
 }

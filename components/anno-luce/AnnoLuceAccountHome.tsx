@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { annoLuceLinkedConnectPrompt } from "@/lib/mcp/connect-prompt";
 import { createClient } from "@/lib/supabase/client";
@@ -10,7 +11,6 @@ import { createClient } from "@/lib/supabase/client";
 type ForecastItem = {
   id: string;
   label: string | null;
-  snapshotId: string;
 };
 
 export function AnnoLuceAccountHome({
@@ -22,6 +22,7 @@ export function AnnoLuceAccountHome({
   const [labels, setLabels] = useState<Record<string, string>>(
     Object.fromEntries(forecasts.map((item) => [item.id, item.label ?? ""])),
   );
+  const [passkeyMessage, setPasskeyMessage] = useState<string | null>(null);
 
   async function signOut() {
     const supabase = createClient();
@@ -50,10 +51,23 @@ export function AnnoLuceAccountHome({
     return annoLuceLinkedConnectPrompt(data.code);
   }
 
+  async function registerPasskey() {
+    setPasskeyMessage(null);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.registerPasskey();
+      setPasskeyMessage(error ? "Passkey non attivata." : "Passkey attivata su questo dispositivo.");
+    } catch {
+      setPasskeyMessage("Passkey non attivata.");
+    }
+  }
+
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight">Anno Luce</h1>
+        <h1 className="text-3xl leading-none">
+          <AnnoLuceBrand />
+        </h1>
         <button
           type="button"
           onClick={() => void signOut()}
@@ -61,6 +75,13 @@ export function AnnoLuceAccountHome({
         >
           Esci
         </button>
+      </div>
+
+      <div className="mt-4">
+        <button type="button" onClick={() => void registerPasskey()} className="text-sm underline">
+          Attiva la passkey su questo dispositivo
+        </button>
+        {passkeyMessage ? <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{passkeyMessage}</p> : null}
       </div>
 
       {forecasts.length === 0 ? (
@@ -77,7 +98,7 @@ export function AnnoLuceAccountHome({
         <ul className="mt-8 divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
           {forecasts.map((item) => (
             <li key={item.id} className="py-4">
-              <Link href={`/anno-luce/${item.snapshotId}`} className="text-base font-medium underline">
+              <Link href={`/anno-luce/f/${item.id}`} className="text-base font-medium underline">
                 {item.label?.trim() || "Stima senza etichetta"}
               </Link>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">

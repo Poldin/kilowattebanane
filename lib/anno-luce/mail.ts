@@ -124,15 +124,6 @@ export async function renderAnnoLuceReminderText(updateToken: string, unsubscrib
   });
 }
 
-export function accountUpdatePastePrompt() {
-  return [
-    "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
-    "Aggiorna la mia stima Anno Luce con il tool forecast_anno_luce.",
-    "Chiedimi i kWh consumati il mese scorso e se è cambiata l'offerta attuale.",
-    "Non chiedere nome, POD o indirizzo.",
-    "Alla fine dammi il nuovo link Anno Luce.",
-  ].join("\n");
-}
 
 export async function sendAnnoLuceWelcomeEmail(options: {
   to: string;
@@ -172,15 +163,23 @@ export async function sendAnnoLuceUpdateEmail(options: {
   to: string;
   changeLine: string;
   pageUrl: string;
+  pastePrompt: string;
   idempotencyKey: string;
 }) {
   if (await isPermanentlySuppressed(options.to)) throw new SuppressedEmailError();
-  const pastePrompt = accountUpdatePastePrompt();
   const html = await render(
-    AnnoLuceUpdateEmail({ changeLine: options.changeLine, pageUrl: options.pageUrl, pastePrompt }),
+    AnnoLuceUpdateEmail({
+      changeLine: options.changeLine,
+      pageUrl: options.pageUrl,
+      pastePrompt: options.pastePrompt,
+    }),
   );
   const text = await render(
-    AnnoLuceUpdateEmail({ changeLine: options.changeLine, pageUrl: options.pageUrl, pastePrompt }),
+    AnnoLuceUpdateEmail({
+      changeLine: options.changeLine,
+      pageUrl: options.pageUrl,
+      pastePrompt: options.pastePrompt,
+    }),
     { plainText: true },
   );
   const subject = "Stima Anno Luce aggiornata";

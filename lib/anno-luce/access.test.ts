@@ -9,7 +9,10 @@ import {
 import { linkCodeDecision, looksLikeLinkCode, hashLinkCode, newLinkCode } from "@/lib/anno-luce/link-code";
 import { checkWebhookUrlSyntax } from "@/lib/anno-luce/webhook";
 import { sanitizeArgs } from "@/lib/mcp/metrics";
-import { changeLine } from "@/lib/anno-luce/account";
+import { changeLine, claimDecision } from "@/lib/anno-luce/account";
+import { isPastRomeDay, romeDay } from "@/lib/anno-luce/day";
+import { nextUpdateAtFor } from "@/lib/anno-luce/frequency";
+import { looksLikeUpdateCode, newUpdateCode } from "@/lib/anno-luce/link-code";
 
 describe("owned snapshot access", () => {
   const owned = { forecastId: "f1", userId: "user-a" };
@@ -112,13 +115,62 @@ describe("webhook validation", () => {
 });
 
 describe("MCP usage log redaction", () => {
-  it("does not persist link_code", () => {
+  it("does not persist link_code or update_code", () => {
     const args = sanitizeArgs({
       link_code: "kwbll_thisIsAPrivateLinkingCodeValue0001",
+      update_code: "kwblau_thisIsAPrivateUpdateCodeValue01",
       cap: "20121",
     });
     assert.equal(args?.link_code, "[redacted]");
+    assert.equal(args?.update_code, "[redacted]");
     assert.doesNotMatch(JSON.stringify(args), /kwbll_/);
+    assert.doesNotMatch(JSON.stringify(args), /kwblau_/);
+  });
+});
+
+describe("claimDecision", () => {
+  it("does not reclaim a fresh claim", () => {
+    assert.equal(
+      claimDecision({
+        update_claimed_for: "2027-01-29T00:00:00.000Z",
+        next_update_at: "2027-01-29T00:00:00.000Z",
+        updated_at: "2027-01-29T07:00:00.000Z",
+        now: new Date("2027-01-29T07:05:00.000Z"),
+      }),
+      "skip",
+    );
+  });
+
+  it("reclaims a stale claim", () => {
+    assert.equal(
+      claimDecision({
+        update_claimed_for: "2027-01-29T00:00:00.000Z",
+        next_update_at: "2027-01-29T00:00:00.000Z",
+        updated_at: "2027-01-29T07:00:00.000Z",
+        now: new Date("2027-01-29T07:11:00.000Z"),
+      }),
+      "claim",
+    );
+  });
+});
+
+describe("update day", () => {
+  it("keeps the chosen day when advancing a month", () => {
+    const from = new Date("2027-01-29T00:00:00+01:00");
+    assert.equal(romeDay(nextUpdateAtFor(from, "monthly")), "2027-02-28");
+  });
+
+  it("rejects a past Rome day", () => {
+    assert.equal(isPastRomeDay("2026-12-01", new Date("2026-12-29T10:00:00+01:00")), true);
+    assert.equal(isPastRomeDay("2026-12-29", new Date("2026-12-29T10:00:00+01:00")), false);
+  });
+});
+
+describe("update codes", () => {
+  it("uses a distinct prefix from link codes", () => {
+    const code = newUpdateCode();
+    assert.equal(looksLikeUpdateCode(code), true);
+    assert.equal(looksLikeUpdateCode("kwbll_nope"), false);
   });
 });
 

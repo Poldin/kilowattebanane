@@ -9,9 +9,10 @@ export function parseFrequency(value: unknown): AnnoLuceFrequency | null {
     : null;
 }
 
+/** Advance from the owner's chosen day, keeping that calendar day when the month is long enough. */
 export function nextUpdateAtFor(from: Date, frequency: AnnoLuceFrequency): Date {
   if (frequency === "weekly") {
-    return new Date(from.getTime() + 7 * 86_400_000);
+    return addRomeMonths(from, 0, 7);
   }
   const months = frequency === "quarterly" ? 3 : 1;
   return addRomeMonths(from, months);
@@ -29,13 +30,17 @@ export function formatItalianDateTimeRome(iso: string | Date) {
   }).format(date);
 }
 
-function addRomeMonths(from: Date, months: number) {
+function addRomeMonths(from: Date, months: number, extraDays = 0) {
   const parts = romeParts(from);
+  if (extraDays) {
+    const shifted = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + extraDays));
+    return zonedRomeDate(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate(), 0, 0, 0);
+  }
   const total = parts.month - 1 + months;
   const year = parts.year + Math.floor(total / 12);
   const month = (total % 12) + 1;
   const day = Math.min(parts.day, daysInMonth(year, month));
-  return zonedRomeDate(year, month, day, parts.hour, parts.minute, parts.second);
+  return zonedRomeDate(year, month, day, 0, 0, 0);
 }
 
 function daysInMonth(year: number, month: number) {

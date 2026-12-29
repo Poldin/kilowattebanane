@@ -41,7 +41,7 @@ export type McpCallRow = {
 /* ---------------------------------- sanitizing ---------------------------------- */
 
 const REDACT_KEY = /(e-?mail|url|webhook|token|secret|password|passw|signature|authorization|api_?key|code$|^code|_ids?$|^ids?$)/i;
-const ANNO_LUCE_SECRET_KEYS = new Set(["email", "update_token", "link_code"]);
+const ANNO_LUCE_SECRET_KEYS = new Set(["email", "update_token", "link_code", "update_code"]);
 const EMAIL_RE = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g;
 const URL_RE = /(?:https?:\/\/|www\.)[^\s]+/gi;
 const TEXT_MAX = 80;

@@ -14,9 +14,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AnnoLuceLoginPage() {
+export default async function AnnoLuceLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string }>;
+}) {
   const user = await getAnnoLuceUser();
-  if (user) redirect("/anno-luce/account");
+  const { next } = await searchParams;
+  const safeNext = next?.startsWith("/anno-luce") ? next : "/anno-luce/account";
+  if (user) redirect(safeNext);
 
   return (
     <SignupProvider>

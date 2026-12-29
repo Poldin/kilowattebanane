@@ -71,9 +71,15 @@ export function AnnoLuceLoginForm() {
   async function goAfterLogin() {
     try {
       const response = await fetch("/api/anno-luce/account");
-      const data = (await response.json()) as { forecasts?: Array<{ snapshotId: string }> };
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next && next.startsWith("/anno-luce")) {
+        router.replace(next);
+        router.refresh();
+        return;
+      }
+      const data = (await response.json()) as { forecasts?: Array<{ id: string }> };
       if (data.forecasts?.length === 1) {
-        router.replace(`/anno-luce/${data.forecasts[0].snapshotId}`);
+        router.replace(`/anno-luce/f/${data.forecasts[0].id}`);
         router.refresh();
         return;
       }

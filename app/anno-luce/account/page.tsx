@@ -7,6 +7,11 @@ import { AnnoLuceAccountHome } from "@/components/anno-luce/AnnoLuceAccountHome"
 import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { ensureAnnoLuceAccount, listOwnedForecasts } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
+import {
+  annoLuceFixtureEnabled,
+  FIXTURE_FORECAST_A,
+  FIXTURE_FORECAST_B,
+} from "@/lib/anno-luce/fixture";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +20,23 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AnnoLuceAccountPage() {
+type Props = { searchParams: Promise<{ vista?: string }> };
+
+export default async function AnnoLuceAccountPage({ searchParams }: Props) {
+  const { vista } = await searchParams;
+  if (annoLuceFixtureEnabled()) {
+    const forecasts =
+      vista === "picker"
+        ? [
+            { id: FIXTURE_FORECAST_A, label: "Casa" },
+            { id: FIXTURE_FORECAST_B, label: "Simulazione" },
+          ]
+        : [];
+    return accountShell(forecasts);
+  }
+
   const user = await getAnnoLuceUser();
-  if (!user) redirect("/anno-luce/accedi");
+  if (!user) redirect("/anno-luce/accedi?next=/anno-luce/account");
 
   try {
     await ensureAnnoLuceAccount(user.id, user.email);
@@ -32,18 +51,21 @@ export default async function AnnoLuceAccountPage() {
     console.error("anno-luce forecasts", error instanceof Error ? error.message : "error");
   }
 
+  return accountShell(
+    forecasts.map((row) => ({
+      id: row.id,
+      label: row.label,
+    })),
+  );
+}
+
+function accountShell(forecasts: Array<{ id: string; label: string | null }>) {
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
         <Header />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
-          <AnnoLuceAccountHome
-            forecasts={forecasts.map((row) => ({
-              id: row.id,
-              label: row.label,
-              snapshotId: row.latest_snapshot_id,
-            }))}
-          />
+          <AnnoLuceAccountHome forecasts={forecasts} />
           <AnnoLuceShareClose />
         </main>
         <Footer />

@@ -118,19 +118,22 @@ export function AnnoLuceStudio({
     year: "numeric",
     timeZone: "Europe/Rome",
   }).format(new Date(expiresAt));
-  const nextUpdateLabel = nextUpdateAt
-    ? new Intl.DateTimeFormat("it-IT", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        ...(mode === "owner"
-          ? { hour: "2-digit" as const, minute: "2-digit" as const }
-          : {}),
-        timeZone: "Europe/Rome",
-      }).format(new Date(nextUpdateAt))
-    : null;
+  const nextUpdateLabel =
+    nextUpdateAt && mode !== "owner"
+      ? new Intl.DateTimeFormat("it-IT", {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          timeZone: "Europe/Rome",
+        }).format(new Date(nextUpdateAt))
+      : null;
   const copyText = annoLuceCopyMarkdown({
-    pageUrl: typeof window === "undefined" ? `/anno-luce/${snapshotId}` : window.location.href,
+    pageUrl:
+      mode === "public" && publicShareUrl
+        ? publicShareUrl
+        : typeof window === "undefined"
+          ? `/anno-luce/${snapshotId}`
+          : window.location.href,
     forecast,
     selectedOffers: activeOffers,
     editedInput: {
@@ -173,7 +176,7 @@ export function AnnoLuceStudio({
       const response = await fetch("/api/anno-luce/recalculate", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: snapshotId, input }),
+        body: JSON.stringify(forecastId ? { forecastId, input } : { id: snapshotId, input }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
@@ -188,8 +191,10 @@ export function AnnoLuceStudio({
       setForecast(data.forecast);
       setDraft(inputFromForecast(data.forecast));
       setActiveKeys(defaultActive(collectOffers(data.forecast)));
-      if (data.id && data.id !== snapshotId) {
+      if (!forecastId && data.id && data.id !== snapshotId) {
         router.replace(`/anno-luce/${data.id}`);
+        router.refresh();
+      } else if (forecastId) {
         router.refresh();
       }
     } catch {
@@ -207,7 +212,7 @@ export function AnnoLuceStudio({
       <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
         <AnnoLuceShareButton
           url={mode === "public" ? publicShareUrl ?? undefined : undefined}
-          resolveUrl={
+          prepareUrl={
             mode === "owner" && forecastId
               ? async () => {
                   const response = await fetch("/api/anno-luce/account", {
@@ -217,6 +222,7 @@ export function AnnoLuceStudio({
                   });
                   const data = (await response.json()) as { ok?: boolean; url?: string };
                   if (!data.ok || !data.url) throw new Error("share");
+                  window.dispatchEvent(new CustomEvent("anno-luce-share", { detail: data.url }));
                   return data.url;
                 }
               : undefined

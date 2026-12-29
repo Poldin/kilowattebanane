@@ -4,7 +4,15 @@ import { publicSiteUrl } from "@/lib/app-url";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
 import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
-import { attachForecastToAccount, consumeLinkCode } from "@/lib/anno-luce/account";
+import {
+  applyOwnedForecastUpdate,
+  attachForecastToAccount,
+  consumeLinkCode,
+  consumeUpdateCode,
+  ownedForecastPath,
+  peekLinkCode,
+  peekUpdateCode,
+} from "@/lib/anno-luce/account";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { parseStartMonth } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
@@ -162,7 +170,12 @@ const inputSchema = z.looseObject({
     .string()
     .max(80)
     .optional()
-    .describe("Optional single-use code from a signed-in Anno Luce page. Attaches the new forecast to that account. Never invent it."),
+    .describe("Optional single-use code from a signed-in Anno Luce page. Attaches the new forecast to that account. Never invent it. Do not combine with email."),
+  update_code: z
+    .string()
+    .max(80)
+    .optional()
+    .describe("Optional single-use code for an existing owned forecast. Required to refresh that same forecast. Never invent it."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -293,6 +306,19 @@ export function registerAnnoLuceTool(server: McpServerLike) {
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
       const email = typeof args.email === "string" ? args.email.trim() : "";
       const linkCode = typeof args.link_code === "string" ? args.link_code.trim() : "";
+      const updateCode = typeof args.update_code === "string" ? args.update_code.trim() : "";
+      if (linkCode && email) {
+        const output = { ok: false, error: "Pass either link_code or email, not both. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateCode && (email || linkCode || updateToken)) {
+        const output = { ok: false, error: "Pass update_code alone, with last_month_kwh. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateCode && typeof args.last_month_kwh !== "number") {
+        const output = { ok: false, error: "last_month_kwh is required with update_code. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
       if (updateToken && email) {
         const output = { ok: false, error: "Pass either email (new monthly reminder) or update_token (refresh), not both. Nothing was estimated." };
         return toolResult(output.error, output, true);
@@ -307,6 +333,34 @@ export function registerAnnoLuceTool(server: McpServerLike) {
       }
 
       try {
+        if (updateCode) {
+          const peeked = await peekUpdateCode(updateCode);
+          if (!peeked.ok) {
+            const output = { ok: false, error: peeked.error };
+            return toolResult(output.error, output, true);
+          }
+          const updated = await applyOwnedForecastUpdate({
+            userId: peeked.userId,
+            forecastId: peeked.forecastId,
+            lastMonthKwh: args.last_month_kwh as number,
+            currentOffer: args.current_offer as AnnoLuceInput["current_offer"],
+          });
+          if (!updated.ok) {
+            const output = { ok: false, error: updated.error };
+            return toolResult(output.error, output, true);
+          }
+          const consumed = await consumeUpdateCode(updateCode);
+          if (!consumed.ok) {
+            const output = { ok: false, error: consumed.error };
+            return toolResult(output.error, output, true);
+          }
+          const pageUrl = `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`;
+          const output = forecastOutput(updated.forecast, updated.forecastId, pageUrl, updated.nextUpdateAt, {
+            next_update_at: updated.nextUpdateAt,
+            linked: true,
+          });
+          return toolResult(`${summaryText(updated.forecast, pageUrl)} Next update ${updated.nextUpdateAt}.`, output, false);
+        }
         if (updateToken) {
           const updated = await updateAnnoLuceSubscription({
             updateToken,
@@ -330,25 +384,31 @@ export function registerAnnoLuceTool(server: McpServerLike) {
 
         let linkedUserId: string | null = null;
         if (linkCode) {
+          const peeked = await peekLinkCode(linkCode);
+          if (!peeked.ok) {
+            const output = { ok: false, error: peeked.error };
+            return toolResult(output.error, output, true);
+          }
+          linkedUserId = peeked.userId;
+        }
+
+        const forecast = await runAnnoLuceForecast(input);
+        const saved = await saveAnnoLuceSnapshot(forecast);
+        let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
+        const extra: Record<string, unknown> = {};
+        if (linkedUserId && linkCode) {
           const consumed = await consumeLinkCode(linkCode);
           if (!consumed.ok) {
             const output = { ok: false, error: consumed.error };
             return toolResult(output.error, output, true);
           }
-          linkedUserId = consumed.userId;
-        }
-
-        const forecast = await runAnnoLuceForecast(input);
-        const saved = await saveAnnoLuceSnapshot(forecast);
-        const pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
-        const extra: Record<string, unknown> = {};
-        if (linkedUserId) {
           const attached = await attachForecastToAccount({
-            userId: linkedUserId,
+            userId: consumed.userId,
             snapshotId: saved.id,
             input,
             forecast,
           });
+          pageUrl = `${publicSiteUrl()}${ownedForecastPath(attached.forecastId)}`;
           extra.linked = true;
           extra.next_update_at = attached.nextUpdateAt;
         }
