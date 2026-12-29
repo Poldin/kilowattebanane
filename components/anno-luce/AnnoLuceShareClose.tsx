@@ -1,3 +1,4 @@
+import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -6,7 +7,16 @@ const SHARE_TITLE = "Anno Luce · kilowatt e banane";
 const SHARE_TEXT =
   "Anno Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.";
 
-export function AnnoLuceShareClose({ className = "mt-12" }: { className?: string }) {
+const COPY_AI_GHOST_CLASS =
+  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-600 dark:focus-visible:ring-offset-background";
+
+export function AnnoLuceShareClose({
+  className = "mt-12",
+  copyText,
+}: {
+  className?: string;
+  copyText?: string;
+}) {
   const shareUrl = `${publicSiteUrl()}/anno-luce`;
 
   return (
@@ -20,12 +30,15 @@ export function AnnoLuceShareClose({ className = "mt-12" }: { className?: string
       >
         A chi lo puoi consigliare?
       </p>
-      <AnnoLuceShareButton
-        url={shareUrl}
-        title={SHARE_TITLE}
-        text={SHARE_TEXT}
-        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
-      />
+      <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+        <AnnoLuceShareButton
+          url={shareUrl}
+          title={SHARE_TITLE}
+          text={SHARE_TEXT}
+          className="inline-flex w-auto items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 dark:bg-neutral-100 dark:text-neutral-900"
+        />
+        {copyText ? <AnnoLuceCopyAiButton text={copyText} className={COPY_AI_GHOST_CLASS} /> : null}
+      </div>
     </section>
   );
 }

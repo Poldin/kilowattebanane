@@ -10,6 +10,7 @@ export function revalidateOfferte() {
   revalidatePath("/offer-stats");
   revalidatePath("/offer-compare");
   revalidatePath("/api/offerte/stats", "page");
+  revalidatePath("/anno-luce");
   scheduleSearchSnapshotRebuild();
 }
 
