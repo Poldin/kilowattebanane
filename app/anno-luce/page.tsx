@@ -7,6 +7,7 @@ import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
+import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
 
@@ -15,6 +16,10 @@ export const dynamic = "force-dynamic";
 const title = "Anno Luce";
 const description =
   "Quanto ti costerà la luce nei prossimi 12 mesi? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
+const shareUrl = `${publicSiteUrl()}/anno-luce`;
+const shareTitle = `${title} · kilowatt e banane`;
+const shareText =
+  "Anno Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.";
 
 export const metadata: Metadata = {
   title,
@@ -163,6 +168,20 @@ export default async function AnnoLuceLandingPage() {
                 </details>
               ))}
             </div>
+          </section>
+
+          <section className="mt-12" aria-label="Condividi Anno Luce">
+            <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              <AnnoLuceBrand className="align-baseline text-[0.86em] leading-none" />: stimiamo il
+              prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo
+              mese.
+            </p>
+            <AnnoLuceShareButton
+              url={shareUrl}
+              title={shareTitle}
+              text={shareText}
+              className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
+            />
           </section>
         </main>
         <Footer />
