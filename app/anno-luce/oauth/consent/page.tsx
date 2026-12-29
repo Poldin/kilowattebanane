@@ -80,7 +80,7 @@ function consentShell(options: {
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
-        <Header />
+        <Header accountSignedIn />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <h1 className="text-3xl leading-none">
             <AnnoLuceBrand />

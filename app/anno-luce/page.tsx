@@ -65,7 +65,7 @@ export default async function AnnoLuceLandingPage() {
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col overflow-x-clip bg-background font-sans text-foreground">
-        <Header />
+        <Header accountSignedIn={Boolean(user)} />
         <Link
           href={bannerHref}
           className="block w-full bg-[#F5D547] px-4 py-2 text-center text-sm font-medium leading-snug text-[#111111] transition-opacity hover:opacity-90 sm:py-2.5"
