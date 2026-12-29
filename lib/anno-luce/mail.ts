@@ -1,0 +1,123 @@
+import { render } from "react-email";
+import { Resend } from "resend";
+import { AnnoLuceConfirmEmail } from "@/emails/anno-luce-confirm";
+import { AnnoLuceReminderEmail } from "@/emails/anno-luce-reminder";
+import { directSiteUrl, resendFrom } from "@/lib/app-url";
+import { annoLuceMailLive, rememberAnnoLuceMail } from "@/lib/anno-luce/mail-sink";
+import { isPermanentlySuppressed, SuppressedEmailError } from "@/lib/mail/suppression";
+
+function getResend() {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) throw new Error("Missing RESEND_API_KEY");
+  return new Resend(apiKey);
+}
+
+export function annoLuceConfirmUrl(token: string) {
+  return `${directSiteUrl()}/api/anno-luce/confirm?token=${encodeURIComponent(token)}`;
+}
+
+export function annoLuceUnsubscribeUrl(token: string) {
+  return `${directSiteUrl()}/api/anno-luce/unsubscribe?token=${encodeURIComponent(token)}`;
+}
+
+export function reminderPastePrompt(updateToken: string) {
+  return [
+    "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
+    "Aggiorna la mia stima Anno Luce con il tool forecast_anno_luce.",
+    `Passa update_token: ${updateToken}`,
+    "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiata l'offerta attuale (current_offer).",
+    "Non chiedere nome, POD o indirizzo. Non mostrare l'email né il token sulla pagina pubblica.",
+    "Alla fine dammi il nuovo link Anno Luce e la data del prossimo aggiornamento.",
+  ].join("\n");
+}
+
+export async function sendAnnoLuceConfirmEmail(options: {
+  to: string;
+  confirmToken: string;
+  unsubscribeToken: string;
+  idempotencyKey: string;
+}) {
+  if (await isPermanentlySuppressed(options.to)) throw new SuppressedEmailError();
+  const confirmUrl = annoLuceConfirmUrl(options.confirmToken);
+  const unsubscribeUrl = annoLuceUnsubscribeUrl(options.unsubscribeToken);
+  const html = await render(AnnoLuceConfirmEmail({ confirmUrl, unsubscribeUrl }));
+  const text = await render(AnnoLuceConfirmEmail({ confirmUrl, unsubscribeUrl }), { plainText: true });
+  const subject = "Conferma l'email per Anno Luce";
+
+  if (!annoLuceMailLive()) {
+    rememberAnnoLuceMail({
+      kind: "confirm",
+      to: options.to,
+      subject,
+      text,
+      confirmUrl,
+      unsubscribeUrl,
+    });
+    return "sink";
+  }
+
+  const { data, error } = await getResend().emails.send(
+    {
+      from: resendFrom(),
+      to: options.to,
+      subject,
+      html,
+      text,
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    },
+    { idempotencyKey: options.idempotencyKey },
+  );
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
+export async function sendAnnoLuceReminderEmail(options: {
+  to: string;
+  updateToken: string;
+  unsubscribeToken: string;
+  idempotencyKey: string;
+}) {
+  if (await isPermanentlySuppressed(options.to)) throw new SuppressedEmailError();
+  const pastePrompt = reminderPastePrompt(options.updateToken);
+  const unsubscribeUrl = annoLuceUnsubscribeUrl(options.unsubscribeToken);
+  const html = await render(AnnoLuceReminderEmail({ pastePrompt, unsubscribeUrl }));
+  const text = await render(AnnoLuceReminderEmail({ pastePrompt, unsubscribeUrl }), { plainText: true });
+  const subject = "Aggiorna la stima Anno Luce";
+
+  if (!annoLuceMailLive()) {
+    rememberAnnoLuceMail({
+      kind: "reminder",
+      to: options.to,
+      subject,
+      text,
+      unsubscribeUrl,
+    });
+    return "sink";
+  }
+
+  const { data, error } = await getResend().emails.send(
+    {
+      from: resendFrom(),
+      to: options.to,
+      subject,
+      html,
+      text,
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeUrl}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    },
+    { idempotencyKey: options.idempotencyKey },
+  );
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
+export async function renderAnnoLuceReminderText(updateToken: string, unsubscribeUrl: string) {
+  return render(AnnoLuceReminderEmail({ pastePrompt: reminderPastePrompt(updateToken), unsubscribeUrl }), {
+    plainText: true,
+  });
+}

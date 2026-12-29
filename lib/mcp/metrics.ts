@@ -41,6 +41,7 @@ export type McpCallRow = {
 /* ---------------------------------- sanitizing ---------------------------------- */
 
 const REDACT_KEY = /(e-?mail|url|webhook|token|secret|password|passw|signature|authorization|api_?key|code$|^code|_ids?$|^ids?$)/i;
+const ANNO_LUCE_SECRET_KEYS = new Set(["email", "update_token"]);
 const EMAIL_RE = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g;
 const URL_RE = /(?:https?:\/\/|www\.)[^\s]+/gi;
 const TEXT_MAX = 80;
@@ -104,7 +105,7 @@ export function isInternalTest(ua: string, message: RpcMessage) {
 
 function sanitizeValue(key: string, value: unknown, depth: number): unknown {
   if (value == null) return undefined;
-  if (REDACT_KEY.test(key)) return "[redacted]";
+  if (ANNO_LUCE_SECRET_KEYS.has(key) || REDACT_KEY.test(key)) return "[redacted]";
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
   if (typeof value === "boolean") return value;
   if (typeof value === "string") return scrubString(value);

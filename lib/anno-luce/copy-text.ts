@@ -1,0 +1,123 @@
+import { inputFromForecast } from "@/lib/anno-luce/input";
+import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
+import type {
+  AnnoLuceForecast,
+  AnnoLuceInput,
+  AnnoLuceMonthBreakdown,
+  AnnoLuceOfferForecast,
+} from "@/lib/anno-luce/types";
+
+const euro2 = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const kwh1 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 });
+
+export function annoLuceCopyMarkdown(options: {
+  pageUrl: string;
+  forecast: AnnoLuceForecast;
+  selectedOffers: AnnoLuceOfferForecast[];
+  editedInput?: AnnoLuceInput;
+  nextUpdateAt?: string | null;
+}) {
+  const input = options.editedInput ?? inputFromForecast(options.forecast);
+  const lines: string[] = [
+    "# Anno Luce",
+    options.pageUrl,
+    "",
+    "## Parametri",
+    ...parameterLines(input, options.forecast),
+    "",
+    "## Periodo",
+    options.forecast.window.label,
+    `Attivazione: ${options.forecast.window.activationDate}`,
+  ];
+  if (options.nextUpdateAt) {
+    lines.push(`Prossimo aggiornamento: ${formatDay(options.nextUpdateAt)}`);
+  }
+  lines.push("", "## Offerte selezionate");
+  if (options.selectedOffers.length === 0) {
+    lines.push("Nessuna offerta selezionata.");
+  }
+  for (const offer of options.selectedOffers) {
+    lines.push(`### ${offerTitle(offer)}`);
+    lines.push(`- Totale 12 mesi: ${euro2.format(offer.annualEur)} €`);
+    if (offer.annualEurLow != null && offer.annualEurHigh != null) {
+      lines.push(`- Intervallo: ${euro2.format(offer.annualEurLow)}–${euro2.format(offer.annualEurHigh)} €`);
+    }
+    if (offer.seller) lines.push(`- Venditore: ${offer.seller}`);
+    lines.push(`- Tipo: ${offer.priceType === "variable" ? "prezzo variabile" : "prezzo fisso"}`);
+    if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
+  }
+
+  lines.push("", "## Mese per mese");
+  for (const [index, month] of options.forecast.window.months.entries()) {
+    lines.push(`### ${month.labelLong}`);
+    lines.push(`- kWh: ${kwh1.format(options.forecast.profile.kwhByMonth[index] ?? 0)}`);
+    for (const offer of options.selectedOffers) {
+      const cash = offer.months[index];
+      lines.push(`- ${offerTitle(offer)}: ${euro2.format(cash?.eur ?? 0)} €`);
+      if (cash?.breakdown) lines.push(...breakdownLines(cash.breakdown));
+    }
+    lines.push("");
+  }
+
+  lines.push(options.forecast.disclaimer);
+  return lines.join("\n").trim() + "\n";
+}
+
+function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
+  const monthly = input.monthly_kwh;
+  const lines = [
+    monthly?.length === 12
+      ? `- Consumo mensile (kWh): ${monthly.map((item) => (typeof item === "number" ? item : item.kwh)).join(", ")}`
+      : `- Consumo annuo: ${input.annual_consumption_kwh ?? forecast.profile.annualKwh} kWh`,
+    `- Profilo: ${ANNO_LUCE_PROFILE_LABEL[input.household_profile ?? forecast.profile.householdProfile]}`,
+    `- Potenza: ${input.contracted_power_kw ?? forecast.profile.powerKw} kW`,
+    `- Residente: ${(input.resident ?? forecast.profile.resident) ? "sì" : "no"}`,
+    `- Tipo cliente: ${(input.customer_type ?? forecast.profile.customerType) === "business" ? "non domestico" : "domestico"}`,
+    `- CAP: ${input.cap ?? forecast.profile.cap ?? "non indicato"}`,
+  ];
+  if (input.consumption_by_band) {
+    const band = input.consumption_by_band;
+    lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
+  }
+  if (input.price_type) lines.push(`- Preferenza prezzo: ${input.price_type}`);
+  if (input.current_offer) {
+    const offer = input.current_offer;
+    const bits = [
+      offer.offer_code ? `codice ${offer.offer_code}` : null,
+      offer.price_type ? offer.price_type : null,
+      offer.energy_eur_kwh != null ? `energia ${offer.energy_eur_kwh} €/kWh` : null,
+      offer.spread_eur_kwh != null ? `spread ${offer.spread_eur_kwh} €/kWh` : null,
+      offer.pcv_eur_year != null ? `PCV ${offer.pcv_eur_year} €/anno` : null,
+      offer.pcv_eur_month != null ? `PCV ${offer.pcv_eur_month} €/mese` : null,
+    ].filter(Boolean);
+    lines.push(`- Offerta attuale: ${bits.join(", ") || "indicata"}`);
+  }
+  return lines;
+}
+
+function offerTitle(offer: AnnoLuceOfferForecast) {
+  if (offer.role === "current") return "Contratto attuale";
+  return offer.name;
+}
+
+function breakdownLines(breakdown: AnnoLuceMonthBreakdown) {
+  const rows = [
+    `  - Energia: ${euro2.format(breakdown.energyEur)} €`,
+    `  - Quota fissa (PCV): ${euro2.format(breakdown.pcvEur)} €`,
+    `  - Rete e oneri ARERA: ${euro2.format(breakdown.regulatedEur)} €`,
+    `  - Imposte e IVA: ${euro2.format(breakdown.taxesEur)} €`,
+  ];
+  if (breakdown.discountsEur !== 0) {
+    rows.push(`  - Sconti: ${euro2.format(breakdown.discountsEur)} €`);
+  }
+  return rows;
+}
+
+function formatDay(iso: string) {
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Rome",
+  }).format(new Date(iso));
+}

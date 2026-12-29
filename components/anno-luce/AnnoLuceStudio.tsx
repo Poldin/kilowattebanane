@@ -4,7 +4,9 @@ import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
+import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
+import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
@@ -83,10 +85,12 @@ export function AnnoLuceStudio({
   snapshotId,
   initialForecast,
   expiresAt,
+  nextUpdateAt = null,
 }: {
   snapshotId: string;
   initialForecast: AnnoLuceForecast;
   expiresAt: string;
+  nextUpdateAt?: string | null;
 }) {
   const [forecast, setForecast] = useState(initialForecast);
   const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
@@ -106,6 +110,25 @@ export function AnnoLuceStudio({
     year: "numeric",
     timeZone: "Europe/Rome",
   }).format(new Date(expiresAt));
+  const nextUpdateLabel = nextUpdateAt
+    ? new Intl.DateTimeFormat("it-IT", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "Europe/Rome",
+      }).format(new Date(nextUpdateAt))
+    : null;
+  const copyText = annoLuceCopyMarkdown({
+    pageUrl: typeof window === "undefined" ? `/anno-luce/${snapshotId}` : window.location.href,
+    forecast,
+    selectedOffers: activeOffers,
+    editedInput: {
+      ...draft,
+      monthly_kwh: useMonthly ? draft.monthly_kwh : undefined,
+      annual_consumption_kwh: useMonthly ? undefined : draft.annual_consumption_kwh,
+    },
+    nextUpdateAt,
+  });
 
   function toggleAccordion(next: Accordion) {
     setAccordion((current) => {
@@ -163,6 +186,7 @@ export function AnnoLuceStudio({
     <article>
       <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
         <AnnoLuceShareButton />
+        <AnnoLuceCopyAiButton text={copyText} />
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -249,6 +273,9 @@ export function AnnoLuceStudio({
           )}
         </h1>
         <p className="mt-2 text-sm text-neutral-500">{forecast.window.label}</p>
+        {nextUpdateLabel ? (
+          <p className="mt-1 text-sm text-neutral-500">Prossimo aggiornamento: {nextUpdateLabel}</p>
+        ) : null}
         {rankedActiveOffers.length > 0 ? (
           <table className="mt-4 w-full max-w-md divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
             <tbody>
@@ -331,7 +358,11 @@ export function AnnoLuceStudio({
           {forecast.assumptions.map((item) => (
             <li key={item}>{item}</li>
           ))}
-          <li>Questo link anonimo scade il {expiry}.</li>
+          <li>
+            {nextUpdateAt
+              ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
+              : `Questo link anonimo scade il ${expiry}.`}
+          </li>
         </ul>
         <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>
       </details>
