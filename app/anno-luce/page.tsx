@@ -9,6 +9,7 @@ import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
 import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
+import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -80,7 +81,7 @@ export default async function AnnoLuceLandingPage() {
           href={bannerHref}
           className="block w-full bg-[#F5D547] px-4 py-2 text-center text-sm font-medium leading-snug text-[#111111] transition-opacity hover:opacity-90 sm:py-2.5"
         >
-          I primi 100 profili registrati hanno Anno Luce gratis per sempre.{" "}
+          <AnnoLuceText text="I primi 100 profili registrati hanno Anno Luce gratis per sempre." />{" "}
           <span className="font-semibold underline decoration-[#111111]/60 underline-offset-2">
             Registrati!
           </span>
@@ -100,9 +101,7 @@ export default async function AnnoLuceLandingPage() {
                 <li>quanto ti costerà ogni kWh</li>
               </ol>
               <p>
-                Grazie a <AnnoLuceBrand className="align-baseline text-[0.86em] leading-none" /> ti
-                aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai
-                sempre cosa ti conviene fare.
+                <AnnoLuceText text="Grazie a Anno Luce ti aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai sempre cosa ti conviene fare." />
               </p>
             </div>
             <a
@@ -118,8 +117,7 @@ export default async function AnnoLuceLandingPage() {
               Fatti supportare da chi ti conosce già
             </h2>
             <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-              Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato ad Anno Luce, ti
-              aiuta a gestire anche la luce.
+              <AnnoLuceText text="Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato ad Anno Luce, ti aiuta a gestire anche la luce." />
             </p>
             <p className="mt-4 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
               Per iniziare, copia queste istruzioni e incollale nel tuo assistente AI.
@@ -162,7 +160,7 @@ export default async function AnnoLuceLandingPage() {
                   3
                 </span>
                 <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                  Apri la tua pagina Anno Luce.
+                  <AnnoLuceText text="Apri la tua pagina Anno Luce." />
                 </p>
               </li>
             </ol>
@@ -176,12 +174,14 @@ export default async function AnnoLuceLandingPage() {
             <h2 id="anno-luce-price" className="text-xl font-semibold tracking-tight">
               Prezzo
             </h2>
-            <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight">€28 all&apos;anno</p>
+            <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight">
+              <AnnoLuceText text="€28 all'anno" />
+            </p>
             <p className="mt-2 text-pretty text-base font-medium tracking-tight">
-              I primi 100 profili registrati lo hanno gratis per sempre.
+              <AnnoLuceText text="I primi 100 profili registrati lo hanno gratis per sempre." />
             </p>
             <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-              Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.
+              <AnnoLuceText text="Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese." />
             </p>
           </section>
 
@@ -193,10 +193,10 @@ export default async function AnnoLuceLandingPage() {
               {FAQ.map((item) => (
                 <details key={item.question} className="group py-3">
                   <summary className="cursor-pointer list-none text-base font-medium tracking-tight marker:content-none [&::-webkit-details-marker]:hidden">
-                    {item.question}
+                    <AnnoLuceText text={item.question} />
                   </summary>
                   <p className="mt-2 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-                    {item.answer}
+                    <AnnoLuceText text={item.answer} />
                   </p>
                 </details>
               ))}
