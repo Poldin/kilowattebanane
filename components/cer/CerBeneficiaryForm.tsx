@@ -72,6 +72,15 @@ export function CerBeneficiaryForm() {
             className="font-medium text-neutral-700 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500"
           >
             termini e condizioni
+          </a>{" "}
+          e la{" "}
+          <a
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-neutral-700 underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500"
+          >
+            privacy
           </a>
         </p>
         {digital ? <DigitalSignup /> : null}

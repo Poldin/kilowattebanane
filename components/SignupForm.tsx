@@ -20,6 +20,7 @@ import {
 } from "@/lib/fasce";
 import { persistTariffPref, readTariffPref, TARIFF_PREF_EVENT } from "@/lib/tariff-pref";
 import { zoneNameForRegion } from "@/lib/regions";
+import Link from "next/link";
 import { FasciaBadgeGroup } from "@/components/TariffSelect";
 
 type SignupContextValue = {
@@ -324,6 +325,23 @@ export function SignupForm() {
         {step === "code"
           ? "Senza il codice non ti iscriviamo e non cambiamo la mail, se la ricevi già."
           : "Ti mandiamo un codice per confermare l'email, anche se sei già iscritto. Poi annulli quando vuoi, dal link in fondo a ogni mail."}
+      </p>
+      <p className="mt-2 text-center text-xs text-neutral-400 dark:text-neutral-500">
+        I dati servono alla mail quotidiana. Dettagli nella{" "}
+        <Link
+          href="/privacy"
+          className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500 dark:decoration-neutral-600 dark:hover:decoration-neutral-400"
+        >
+          privacy
+        </Link>{" "}
+        e nei{" "}
+        <Link
+          href="/termini"
+          className="underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500 dark:decoration-neutral-600 dark:hover:decoration-neutral-400"
+        >
+          termini
+        </Link>
+        .
       </p>
 
       <SignupConfirmDialog confirmed={confirmed} onClose={handleConfirmedClose} />

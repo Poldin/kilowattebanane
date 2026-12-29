@@ -278,7 +278,24 @@ export function PodBanner({ className }: { className?: string }) {
         </button>
         </div>
         <p className="mt-1.5 text-[11px] leading-none text-emerald-200/45">
-          si applicano privacy policy e termini di servizio
+          si applicano{" "}
+          <a
+            href="/privacy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-emerald-200/40 underline-offset-2 hover:decoration-emerald-100"
+          >
+            privacy policy
+          </a>{" "}
+          e{" "}
+          <a
+            href="/termini"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-emerald-200/40 underline-offset-2 hover:decoration-emerald-100"
+          >
+            termini di servizio
+          </a>
         </p>
       </form>
       <div

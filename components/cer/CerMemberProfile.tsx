@@ -44,8 +44,7 @@ type DialogModel =
   | { kind: "leave"; step: "ask" | "noted" }
   | { kind: "beneficiary"; step: "pick" | "confirm"; query: string; pickedId: string }
   | { kind: "revoke"; step: "ask" | "noted" }
-  | { kind: "erase"; step: "ask" | "noted" }
-  | { kind: "privacy" };
+  | { kind: "erase"; step: "ask" | "noted" };
 
 const CLOSED: DialogModel = { kind: "closed" };
 
@@ -428,14 +427,7 @@ export function CerMemberProfile() {
           <MandateList title="Non può" items={mock.mandate.cannot} tone="cannot" />
         </div>
         <p className="mt-4 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-          <a
-            href="#informativa-privacy"
-            className={linkClass}
-            onClick={(event) => {
-              event.preventDefault();
-              setDialog({ kind: "privacy" });
-            }}
-          >
+          <a href="/privacy" target="_blank" rel="noopener noreferrer" className={linkClass}>
             Informativa privacy
           </a>
           <span aria-hidden className="px-2 text-neutral-300 dark:text-neutral-600">
@@ -1107,19 +1099,7 @@ function DialogBody({
     );
   }
 
-  return (
-    <Shell
-      titleId={titleId}
-      kicker="Segnaposto"
-      title="Informativa privacy"
-      onClose={onClose}
-      footer={<DialogActions secondary="Chiudi" onSecondary={onClose} />}
-    >
-      <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-        L’informativa privacy di questa area non è ancora pubblicata. Il collegamento è un segnaposto e non apre un documento.
-      </p>
-    </Shell>
-  );
+  return null;
 }
 
 function Shell({
