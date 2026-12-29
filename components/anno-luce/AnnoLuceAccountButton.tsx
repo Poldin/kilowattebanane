@@ -1,17 +1,28 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 const BUTTON_CLASS =
   "rounded-md border border-neutral-200 bg-transparent px-2.5 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100 sm:px-3 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900";
 
+const PROFILE_PATH = "/anno-luce/profilo";
+
+function isAnnoLuceProfilePath(pathname: string) {
+  return pathname === PROFILE_PATH || pathname.startsWith(`${PROFILE_PATH}/`);
+}
+
 export function AnnoLuceAccountButton({
   initialSignedIn,
 }: {
   initialSignedIn?: boolean;
 }) {
+  const pathname = usePathname();
+  const onProfilePage = isAnnoLuceProfilePath(pathname);
+  const signedInHref = onProfilePage ? "/anno-luce/account" : PROFILE_PATH;
+  const signedInLabel = onProfilePage ? "Stime" : "Profilo";
   const [signedIn, setSignedIn] = useState<boolean | null>(
     initialSignedIn === undefined ? null : initialSignedIn,
   );
@@ -58,15 +69,15 @@ export function AnnoLuceAccountButton({
         className={`${BUTTON_CLASS} invisible pointer-events-none`}
         aria-hidden
       >
-        Profilo
+        {signedInLabel}
       </span>
     );
   }
 
   if (signedIn) {
     return (
-      <Link href="/anno-luce/profilo" className={BUTTON_CLASS}>
-        Profilo
+      <Link href={signedInHref} className={BUTTON_CLASS}>
+        {signedInLabel}
       </Link>
     );
   }
