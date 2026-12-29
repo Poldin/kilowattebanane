@@ -7,6 +7,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
+import { AnnoLuceLandingVideo } from "@/components/anno-luce/AnnoLuceLandingVideo";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
 import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
@@ -86,7 +87,8 @@ export default async function AnnoLuceLandingPage() {
             Registrati!
           </span>
         </Link>
-        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
+        <AnnoLuceLandingVideo />
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
           <header>
             <p className="text-4xl leading-none sm:text-5xl">
               <AnnoLuceBrand />
