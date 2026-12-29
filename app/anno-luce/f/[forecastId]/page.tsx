@@ -21,7 +21,7 @@ import {
   fixtureNotificationLines,
   fixtureVersions,
 } from "@/lib/anno-luce/fixture";
-import { notificationDisplayLines } from "@/lib/anno-luce/notifications";
+import { notificationDisplayLines, type NotificationDisplayItem } from "@/lib/anno-luce/notifications";
 import { forecastNotificationState } from "@/lib/anno-luce/notifications-store";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -46,7 +46,7 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
       forecastId,
       forecast: fixtureForecast(),
       nextUpdateAt: "2027-01-29T00:00:00.000Z",
-      lines: fixtureNotificationLines(),
+      items: fixtureNotificationLines(),
       publicShareUrl: `${publicSiteUrl()}/anno-luce/p/fixtureShareId0001`,
       versions: fixtureVersions(),
     });
@@ -80,14 +80,14 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     console.error("anno-luce versions", error instanceof Error ? error.message : "error");
   }
 
-  let lines = notificationDisplayLines({
+  let items = notificationDisplayLines({
     reminders: [{ dueAt: owned.next_update_at, actionText: "Aggiorna la stima con i nuovi consumi" }],
     offers: [],
     variationThresholdPct: owned.variation_threshold_pct,
   });
   try {
     const state = await forecastNotificationState(owned);
-    lines = state.lines;
+    items = state.lines;
   } catch (error) {
     console.error("anno-luce notifications", error instanceof Error ? error.message : "error");
   }
@@ -96,7 +96,7 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     forecastId: owned.id,
     forecast: loaded.row.payload,
     nextUpdateAt: owned.next_update_at,
-    lines,
+    items,
     publicShareUrl: owned.public_share_id ? `${publicSiteUrl()}/anno-luce/p/${owned.public_share_id}` : null,
     versions,
   });
@@ -106,7 +106,7 @@ function ownedShell(options: {
   forecastId: string;
   forecast: ReturnType<typeof fixtureForecast>;
   nextUpdateAt: string;
-  lines: string[];
+  items: NotificationDisplayItem[];
   publicShareUrl: string | null;
   versions: AnnoLuceVersionRow[];
 }) {
@@ -121,7 +121,7 @@ function ownedShell(options: {
         forecastId={options.forecastId}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceOwnerSettings lines={options.lines} />
+      <AnnoLuceOwnerSettings items={options.items} />
       <AnnoLuceVersionHistory
         forecastId={options.forecastId}
         versions={options.versions}
