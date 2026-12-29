@@ -747,9 +747,7 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
   const nextAnnual = recommendedAnnual(forecast);
   const line = changeLine(row.last_annual_eur, nextAnnual);
   const pageUrl = `${publicSiteUrl()}${ownedForecastPath(row.id)}`;
-  const issued = await issueUpdateCode(row.user_id, row.id);
-  const updateCode = issued.ok ? issued.code : null;
-  const pastePrompt = updateCode ? annoLuceOwnedUpdatePrompt(updateCode) : null;
+  const pastePrompt = annoLuceOwnedUpdatePrompt(row.id);
 
   const client = createSecretClient();
   const { error } = await client
@@ -767,7 +765,7 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
 
   if (row.notify_email) {
     const email = await accountEmail(row.user_id);
-    if (email && pastePrompt) {
+    if (email) {
       try {
         await sendAnnoLuceUpdateEmail({
           to: email,
@@ -791,9 +789,7 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
       annual_eur: nextAnnual,
       change: line,
       next_update_at: nextIso,
-      update_code: updateCode,
-      update_code_expires_at: issued.ok ? issued.expiresAt : null,
-      mcp_tool: "forecast_anno_luce",
+      mcp_tool: "update_anno_luce_forecast",
       paste_prompt: pastePrompt,
     });
   }

@@ -15,21 +15,21 @@ Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e s
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
 Alla fine dimmi in due righe il risultato e dammi il link alla mia pagina Anno Luce. Poi chiedimi se voglio un aggiornamento mensile: solo in quel caso chiedimi l'email e passala al tool. Senza email la stima resta una tantum.`;
 
-/** Prompt copied from a signed-in Anno Luce page. The linking code is single-use. */
-export function annoLuceLinkedConnectPrompt(linkCode: string) {
+/** Prompt copied from a signed-in Anno Luce page. Login happens in the assistant, without a code. */
+export function annoLuceLinkedConnectPrompt() {
   return `${ANNO_LUCE_CONNECT_PROMPT}
-Sono già entrato nell'account Anno Luce. Quando chiami forecast_anno_luce passa anche link_code: ${linkCode}
-Non passare email insieme a link_code. Non mostrare il codice sulla pagina e non ripeterlo dopo l'uso.`;
+Sono già entrato nell'account Anno Luce. Collega il server e, quando serve l'account, accedi. Salva la nuova stima sull'account. Non chiedere un codice.`;
 }
 
-/** Prompt that updates one existing owned forecast. The code is single-use. */
-export function annoLuceOwnedUpdatePrompt(updateCode: string) {
+/** Prompt that updates one existing owned forecast. No code is included. */
+export function annoLuceOwnedUpdatePrompt(forecastId: string) {
   return [
     "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
-    "Aggiorna la mia stima Anno Luce esistente con il tool forecast_anno_luce.",
-    `Passa update_code: ${updateCode}`,
+    "Accedi all'account Anno Luce quando l'assistente lo chiede.",
+    "Aggiorna la mia stima Anno Luce esistente con il tool update_anno_luce_forecast.",
+    `Passa forecast_id: ${forecastId}`,
     "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiata l'offerta attuale (current_offer).",
-    "Non creare una nuova stima. Non chiedere nome, POD o indirizzo. Non mostrare il codice.",
+    "Non creare una nuova stima. Non chiedere nome, POD o indirizzo.",
     "Alla fine dammi il link stabile della stessa stima.",
   ].join("\n");
 }

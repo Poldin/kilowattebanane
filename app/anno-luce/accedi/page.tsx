@@ -30,8 +30,9 @@ export default async function AnnoLuceLoginPage({
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <h1 className="text-3xl font-semibold tracking-tight">Accedi</h1>
           <p className="mt-3 max-w-xl text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-            Entra per vedere le tue stime Anno Luce. L&apos;email verificata serve a recuperare
-            l&apos;account se perdi il dispositivo.
+            {safeNext.startsWith("/anno-luce/oauth/consent")
+              ? "Entra o crea l'account per autorizzare l'assistente. Il primo accesso usa un codice via email; dopo puoi usare la passkey."
+              : "Entra per vedere le tue stime Anno Luce. L'email verificata serve a recuperare l'account se perdi il dispositivo."}
           </p>
           <div className="mt-8">
             <AnnoLuceLoginForm />

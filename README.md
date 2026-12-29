@@ -15,7 +15,7 @@
 | --- | --- |
 | Endpoint | `https://www.kilowattebanane.it/api/mcp` |
 | Transport | Streamable HTTP |
-| Authentication | None, no API key |
+| Authentication | Public tools need no login. Anno Luce account tools use OAuth when the user signs in. |
 | Official MCP Registry | `it.kilowattebanane/kilowattebanane` |
 | Server card | https://www.kilowattebanane.it/.well-known/mcp/server-card.json |
 | Glama | [Kilowatt e Banane on Glama](https://glama.ai/mcp/connectors/it.kilowattebanane/kilowattebanane) |

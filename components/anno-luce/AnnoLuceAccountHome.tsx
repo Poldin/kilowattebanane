@@ -46,14 +46,7 @@ export function AnnoLuceAccountHome({
   }
 
   async function loadPrompt() {
-    const response = await fetch("/api/anno-luce/account", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "link_code" }),
-    });
-    const data = (await response.json()) as { ok?: boolean; code?: string };
-    if (!data.ok || !data.code) throw new Error("link");
-    return annoLuceLinkedConnectPrompt(data.code);
+    return annoLuceLinkedConnectPrompt();
   }
 
   async function registerPasskey() {
