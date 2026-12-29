@@ -32,7 +32,15 @@ export type HeaderPartner = {
   href?: string;
 };
 
-export function Header({ partner }: { partner?: HeaderPartner } = {}) {
+export function Header({
+  partner,
+  logoHref,
+  hideAccountButton = false,
+}: {
+  partner?: HeaderPartner;
+  logoHref?: string;
+  hideAccountButton?: boolean;
+} = {}) {
   const pathname = usePathname();
   const isCerPage = CER_HEADER_PATHS.has(pathname);
   const isAnnoLucePage = pathname.startsWith("/anno-luce");
@@ -44,7 +52,7 @@ export function Header({ partner }: { partner?: HeaderPartner } = {}) {
     serverFalse,
   );
 
-  const wordmark = <KilowattWordmark animate={!reduceMotion} />;
+  const wordmark = <KilowattWordmark animate={!reduceMotion} href={logoHref} />;
 
   return (
     <header className="sticky top-0 z-50 border-b border-neutral-200/80 bg-background/80 backdrop-blur-md dark:border-neutral-800/80">
@@ -83,7 +91,7 @@ export function Header({ partner }: { partner?: HeaderPartner } = {}) {
             >
               offerte
             </Link>
-            {isAnnoLucePage ? <AnnoLuceAccountButton /> : null}
+            {isAnnoLucePage && !hideAccountButton ? <AnnoLuceAccountButton /> : null}
             {isAnnoLucePage ? null : (
               <button
                 type="button"
@@ -110,10 +118,10 @@ export function Header({ partner }: { partner?: HeaderPartner } = {}) {
   );
 }
 
-function KilowattWordmark({ animate }: { animate: boolean }) {
+function KilowattWordmark({ animate, href = "/" }: { animate: boolean; href?: string }) {
   return (
     <Link
-      href="/"
+      href={href}
       className="flex shrink-0 items-center gap-1.5 font-medium tracking-tight text-foreground sm:gap-2"
       aria-label="kilowatt e banane🍌🍌🍌"
     >

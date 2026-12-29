@@ -72,7 +72,7 @@ export default async function AnnoLuceLandingPage() {
   await connection();
   const preview = landingPreviewWindow();
   const user = await getAnnoLuceUser();
-  const bannerHref = user ? "/anno-luce/account" : "/anno-luce/accedi";
+  const bannerHref = user ? "/anno-luce/account" : "/anno-luce/accedi?tab=registrati";
 
   return (
     <SignupProvider>
