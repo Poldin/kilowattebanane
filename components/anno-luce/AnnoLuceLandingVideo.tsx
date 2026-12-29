@@ -9,15 +9,18 @@ const PREVIEW_SRC = "/anno-luce/landing-video-preview.jpg";
 const YOUTUBE_HOST = "https://www.youtube-nocookie.com";
 const YOUTUBE_API_SRC = "https://www.youtube.com/iframe_api";
 const AUTOPLAY_TIMEOUT_MS = 4500;
+const USER_REVEAL_TIMEOUT_MS = 900;
 const PLAYING_STATE = 1;
+const IFRAME_ALLOW =
+  "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";
 
 type YouTubePlayer = {
-  playVideo: () => void;
-  mute: () => void;
-  unMute: () => void;
-  isMuted: () => boolean;
-  getPlayerState: () => number;
-  destroy: () => void;
+  playVideo?: () => void;
+  mute?: () => void;
+  unMute?: () => void;
+  isMuted?: () => boolean;
+  getPlayerState?: () => number;
+  destroy?: () => void;
 };
 
 type YouTubeNamespace = {
@@ -85,23 +88,41 @@ function decoratePlayerFrame(mount: HTMLElement) {
   iframe.title = VIDEO_TITLE;
   iframe.className = "absolute inset-0 h-full w-full border-0";
   iframe.setAttribute("allowfullscreen", "");
-  iframe.setAttribute(
-    "allow",
-    "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen",
-  );
+  iframe.setAttribute("allow", IFRAME_ALLOW);
   iframe.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+}
+
+function callPlayer(player: YouTubePlayer | null, method: "playVideo" | "mute" | "unMute") {
+  const fn = player?.[method];
+  if (typeof fn === "function") fn.call(player);
+}
+
+function fallbackEmbedSrc(withSound: boolean) {
+  const params = new URLSearchParams({
+    autoplay: "1",
+    playsinline: "1",
+    rel: "0",
+    modestbranding: "1",
+  });
+  if (!withSound) params.set("mute", "1");
+  return `${YOUTUBE_HOST}/embed/${VIDEO_ID}?${params.toString()}`;
 }
 
 export function AnnoLuceLandingVideo() {
   const mountRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayer | null>(null);
   const autoplayTimerRef = useRef<number | null>(null);
-  const startWithSoundRef = useRef(false);
+  const revealTimerRef = useRef<number | null>(null);
+  const generationRef = useRef(0);
+  const readyRef = useRef(false);
   const loadingRef = useRef(false);
-  const cancelledRef = useRef(false);
+  const startWithSoundRef = useRef(false);
+  const userActivatedRef = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [revealed, setRevealed] = useState(false);
+  const [fallbackEmbed, setFallbackEmbed] = useState(false);
 
   const clearAutoplayTimer = useCallback(() => {
     if (autoplayTimerRef.current == null) return;
@@ -109,21 +130,36 @@ export function AnnoLuceLandingVideo() {
     autoplayTimerRef.current = null;
   }, []);
 
+  const clearRevealTimer = useCallback(() => {
+    if (revealTimerRef.current == null) return;
+    window.clearTimeout(revealTimerRef.current);
+    revealTimerRef.current = null;
+  }, []);
+
+  const revealPlayer = useCallback(() => {
+    clearRevealTimer();
+    setRevealed(true);
+  }, [clearRevealTimer]);
+
   const destroyPlayer = useCallback(() => {
-    cancelledRef.current = true;
+    generationRef.current += 1;
+    readyRef.current = false;
     loadingRef.current = false;
     clearAutoplayTimer();
-    playerRef.current?.destroy();
+    clearRevealTimer();
+    playerRef.current?.destroy?.();
     playerRef.current = null;
     mountRef.current?.replaceChildren();
-  }, [clearAutoplayTimer]);
+  }, [clearAutoplayTimer, clearRevealTimer]);
 
   const startPlayer = useCallback(
     (withSound: boolean) => {
       const mount = mountRef.current;
       if (!mount || loadingRef.current || playerRef.current) return;
 
-      cancelledRef.current = false;
+      const generation = generationRef.current + 1;
+      generationRef.current = generation;
+      readyRef.current = false;
       loadingRef.current = true;
       startWithSoundRef.current = withSound;
       mount.replaceChildren();
@@ -131,9 +167,11 @@ export function AnnoLuceLandingVideo() {
       host.className = "h-full w-full";
       mount.appendChild(host);
 
+      const isCurrent = () => generationRef.current === generation;
+
       void loadYouTubeApi()
         .then((YT) => {
-          if (cancelledRef.current) return;
+          if (!isCurrent()) return;
 
           const startMuted = !startWithSoundRef.current;
           playerRef.current = new YT.Player(host, {
@@ -153,85 +191,123 @@ export function AnnoLuceLandingVideo() {
             },
             events: {
               onReady: (event) => {
-                if (cancelledRef.current) return;
+                if (!isCurrent()) return;
+                readyRef.current = true;
                 decoratePlayerFrame(mount);
-                if (startMuted) event.target.mute();
-                else event.target.unMute();
-                event.target.playVideo();
+                if (startWithSoundRef.current) callPlayer(event.target, "unMute");
+                else callPlayer(event.target, "mute");
+                callPlayer(event.target, "playVideo");
+                if (userActivatedRef.current) revealPlayer();
               },
               onStateChange: (event) => {
-                if (cancelledRef.current) return;
+                if (!isCurrent()) return;
                 if (event.data === PLAYING_STATE) {
                   clearAutoplayTimer();
                   setPlaying(true);
-                  setMuted(event.target.isMuted());
+                  setMuted(event.target.isMuted?.() ?? !startWithSoundRef.current);
+                  if (userActivatedRef.current) revealPlayer();
                 }
               },
               onAutoplayBlocked: () => {
-                if (cancelledRef.current) return;
+                if (!isCurrent()) return;
                 clearAutoplayTimer();
                 setPlaying(false);
+                if (userActivatedRef.current) revealPlayer();
               },
               onError: () => {
-                if (cancelledRef.current) return;
+                if (!isCurrent()) return;
                 clearAutoplayTimer();
                 setPlaying(false);
+                if (userActivatedRef.current) revealPlayer();
               },
             },
           });
 
           if (startMuted) {
             autoplayTimerRef.current = window.setTimeout(() => {
+              if (!isCurrent()) return;
               const player = playerRef.current;
-              if (cancelledRef.current || player?.getPlayerState() === PLAYING_STATE) {
-                return;
-              }
+              if (player?.getPlayerState?.() === PLAYING_STATE) return;
               setPlaying(false);
             }, AUTOPLAY_TIMEOUT_MS);
           }
         })
         .catch(() => {
-          if (!cancelledRef.current) {
-            loadingRef.current = false;
-            setPlaying(false);
+          if (!isCurrent()) return;
+          loadingRef.current = false;
+          setPlaying(false);
+          if (userActivatedRef.current) {
+            setFallbackEmbed(true);
+            revealPlayer();
           }
         });
     },
-    [clearAutoplayTimer],
+    [clearAutoplayTimer, revealPlayer],
   );
 
   useEffect(() => {
-    cancelledRef.current = false;
     if (!prefersReducedMotion()) startPlayer(false);
     return () => destroyPlayer();
   }, [startPlayer, destroyPlayer]);
 
   function handlePlay() {
+    userActivatedRef.current = true;
     startWithSoundRef.current = true;
     setMuted(false);
-    const player = playerRef.current;
-    if (player) {
-      player.unMute();
-      player.playVideo();
+
+    if (fallbackEmbed) {
+      revealPlayer();
       return;
     }
-    startPlayer(true);
+
+    if (readyRef.current) {
+      callPlayer(playerRef.current, "unMute");
+      callPlayer(playerRef.current, "playVideo");
+      revealPlayer();
+      return;
+    }
+
+    if (!loadingRef.current && !playerRef.current) startPlayer(true);
+
+    if (mountRef.current?.querySelector("iframe")) {
+      revealPlayer();
+      return;
+    }
+
+    clearRevealTimer();
+    revealTimerRef.current = window.setTimeout(() => {
+      revealPlayer();
+    }, USER_REVEAL_TIMEOUT_MS);
   }
 
   function handleUnmute() {
-    playerRef.current?.unMute();
+    if (!readyRef.current) return;
+    callPlayer(playerRef.current, "unMute");
     setMuted(false);
   }
+
+  const showPreview = !revealed && !playing;
 
   return (
     <div className="w-full sm:mx-auto sm:mt-6 sm:max-w-5xl sm:px-6">
       <div className="relative aspect-video overflow-hidden bg-neutral-100 sm:rounded-2xl dark:bg-neutral-900">
-        <div
-          ref={mountRef}
-          className={`absolute inset-0 h-full w-full ${playing ? "" : "pointer-events-none"}`}
-          aria-hidden={!playing}
-        />
-        {playing ? null : (
+        {fallbackEmbed ? (
+          <iframe
+            src={fallbackEmbedSrc(true)}
+            title={VIDEO_TITLE}
+            allow={IFRAME_ALLOW}
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            className="absolute inset-0 h-full w-full border-0"
+          />
+        ) : (
+          <div
+            ref={mountRef}
+            className={`absolute inset-0 h-full w-full ${showPreview ? "pointer-events-none" : ""}`}
+            aria-hidden={showPreview}
+          />
+        )}
+        {showPreview ? (
           <button
             type="button"
             onClick={handlePlay}
@@ -251,12 +327,12 @@ export function AnnoLuceLandingVideo() {
               <Play className="ml-0.5 h-7 w-7 fill-current sm:h-8 sm:w-8" aria-hidden />
             </span>
           </button>
-        )}
-        {playing && muted ? (
+        ) : null}
+        {playing && muted && !fallbackEmbed ? (
           <button
             type="button"
             onClick={handleUnmute}
-            className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-neutral-900/90 px-3 py-2 text-sm font-medium text-yellow-50 shadow-lg transition-opacity hover:opacity-90 dark:bg-neutral-100/90 dark:text-neutral-900"
+            className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-neutral-900/90 px-3 py-2 text-sm font-medium text-yellow-50 shadow-lg transition-opacity hover:opacity-90 dark:bg-neutral-100/90 dark:text-neutral-900"
           >
             <Volume2 className="h-4 w-4" aria-hidden />
             Attiva audio
