@@ -337,7 +337,7 @@ export function buildAnnoLuceForecast(options: {
       ? `Curva futures PUN al ${italianDate(options.forward.asOf)}${forwardSourceShortLabel(options.forward.source) ? ` (${forwardSourceShortLabel(options.forward.source)})` : ""}.`
       : "Curva futures PUN: media disponibile.",
     `Offerte variabili: scenario basso/alto = PUN futures −${Math.round((1 - ANNO_LUCE_PUN_LOW) * 100)}% / +${Math.round((ANNO_LUCE_PUN_HIGH - 1) * 100)}%.`,
-    "Il link anonimo scade dopo 30 giorni. Non salviamo nome, email, POD o indirizzo.",
+    "Lo snapshot della pagina non contiene nome, email, POD o indirizzo. Senza aggiornamenti mensili il link scade dopo 30 giorni.",
   ];
 
   const caveats: string[] = [];

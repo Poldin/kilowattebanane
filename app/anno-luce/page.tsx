@@ -40,11 +40,12 @@ const FAQ = [
   {
     question: "Quali dati servono?",
     answer:
-      "I tuoi consumi, cosa hai in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), la potenza del contatore e, se la conosci, la tua offerta attuale. Il CAP serve per le offerte della tua zona; senza CAP confrontiamo solo quelle nazionali. Puoi partire anche da una bolletta o dai consumi scaricati dal Portale Consumi. Non servono nome, email, POD o indirizzo.",
+      "I tuoi consumi, cosa hai in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), la potenza del contatore e, se la conosci, la tua offerta attuale. Il CAP serve per le offerte della tua zona; senza CAP confrontiamo solo quelle nazionali. Puoi partire anche da una bolletta o dai consumi scaricati dal Portale Consumi. Non servono nome, POD o indirizzo. L'email serve solo se vuoi il promemoria mensile per aggiornare la stima.",
   },
   {
     question: "La mia pagina è anonima?",
-    answer: "Sì. Il link al risultato non contiene dati personali e scade dopo 30 giorni.",
+    answer:
+      "Sì. Il link al risultato non contiene dati personali. Senza aggiornamenti mensili scade dopo 30 giorni. Se attivi il promemoria, l'email resta privata e il link dell'ultima stima resta disponibile finché gli aggiornamenti sono attivi.",
   },
   {
     question: "Con quali assistenti AI funziona?",

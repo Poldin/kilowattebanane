@@ -5,6 +5,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { publicSubscriptionForSnapshot } from "@/lib/anno-luce/subscription";
 import { publicSiteUrl } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function AnnoLucePage({ params }: Props) {
   const { id } = await params;
-  const loaded = await loadAnnoLuceSnapshot(id);
+  const [loaded, monthly] = await Promise.all([
+    loadAnnoLuceSnapshot(id),
+    publicSubscriptionForSnapshot(id),
+  ]);
 
   return (
     <SignupProvider>
@@ -35,6 +39,7 @@ export default async function AnnoLucePage({ params }: Props) {
               snapshotId={id}
               forecast={loaded.row.payload}
               expiresAt={loaded.row.expires_at}
+              nextUpdateAt={monthly?.nextUpdateAt ?? null}
             />
           ) : (
             <AnnoLuceMissing

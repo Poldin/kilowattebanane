@@ -6,16 +6,19 @@ export function AnnoLuceView({
   snapshotId,
   forecast,
   expiresAt,
+  nextUpdateAt = null,
 }: {
   snapshotId: string;
   forecast: AnnoLuceForecast;
   expiresAt: string;
+  nextUpdateAt?: string | null;
 }) {
   return (
     <AnnoLuceStudio
       snapshotId={snapshotId}
       initialForecast={forecast}
       expiresAt={expiresAt}
+      nextUpdateAt={nextUpdateAt}
     />
   );
 }

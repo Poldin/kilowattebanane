@@ -49,6 +49,18 @@ export async function loadAnnoLuceSnapshot(id: string): Promise<
     if (!data) return { status: "missing" };
     const expiresAt = String(data.expires_at);
     if (new Date(expiresAt).getTime() <= Date.now()) {
+      const { snapshotHeldByActiveSubscription } = await import("@/lib/anno-luce/subscription");
+      if (await snapshotHeldByActiveSubscription(id)) {
+        return {
+          status: "ok",
+          row: {
+            id: String(data.id),
+            created_at: String(data.created_at),
+            expires_at: expiresAt,
+            payload: data.payload as AnnoLuceForecast,
+          },
+        };
+      }
       return { status: "expired", expiresAt };
     }
     return {

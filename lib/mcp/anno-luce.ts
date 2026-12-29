@@ -3,6 +3,7 @@ import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
+import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { parseStartMonth } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
@@ -56,16 +57,19 @@ const DESCRIPTION = `**Purpose:** Anno Luce: a 12-month energy flow (kWh) + cash
 4. Preferences only if the user has them: price_type, band_structure, market, green_only.
 5. start_month YYYY-MM only if the user already knows the activation month.
 
-**NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Personal data: never pass name, email, POD or street address.
+**NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass name, POD or street address.
 
-**Returns:** verdict, 12-month window, current vs best fixed/variable totals, savings, variability range for indexed offers, monthly kWh and €, page_url. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. Snapshot is anonymous and expires after 30 days.
+**Monthly updates (optional):** after the first forecast, offer a monthly reminder. Ask for an email only if the user wants that reminder. Pass email to start the subscription. We send a confirmation link; reminders go out only after the address is confirmed. The response includes next_update_at and a private update_token: keep the token, never put it or the email on the public page. To refresh later, call this same tool with update_token, last_month_kwh (previous month consumption) and current_offer if the contract changed. Without email and without update_token the tool behaves as a one-shot forecast.
+
+**Returns:** verdict, 12-month window, current vs best fixed/variable totals, savings, variability range for indexed offers, monthly kWh and €, page_url. With a monthly subscription also next_update_at, and update_token once at setup. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. The public snapshot stays anonymous. One-shot links expire after 30 days; a confirmed monthly subscription keeps the latest result link usable.
 
 **When to use:**
 - "If I switch now, how much will I spend over the next year?"
 - "Show me month by month kWh and euros."
 - The user pastes a bill and wants a shareable forecast.
+- The user wants a monthly reminder to refresh the estimate.
 
-**Workflow:** collect the bill data → forecast_anno_luce → show the verdict and page_url → if the user wants offer details, call get_offer_details with the recommended offer_code.
+**Workflow:** collect the bill data → forecast_anno_luce → show the verdict and page_url → offer the monthly update and ask for email only if they want it → if the user wants offer details, call get_offer_details with the recommended offer_code. Later: forecast_anno_luce with update_token + last_month_kwh.
 
 **Important:** estimates, not advice. Repeat that variable prices can move. The page is not indexed.`;
 
@@ -135,6 +139,22 @@ const inputSchema = z.looseObject({
   market: z.enum(["free", "placet", "any"]).optional(),
   green_only: z.boolean().optional(),
   current_offer: currentOfferSchema.optional(),
+  email: z
+    .string()
+    .max(254)
+    .optional()
+    .describe("Optional. Only if the user wants a monthly reminder to update the estimate. Confirmation link is sent first."),
+  update_token: z
+    .string()
+    .max(80)
+    .optional()
+    .describe("Private token from a previous Anno Luce subscription. Required to refresh that estimate. Never show it to the user as a public link."),
+  last_month_kwh: z
+    .number()
+    .min(0)
+    .max(20000)
+    .optional()
+    .describe("Required with update_token: kWh consumed last month."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -162,6 +182,38 @@ function summaryText(forecast: AnnoLuceForecast, pageUrl: string) {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+function forecastOutput(
+  forecast: AnnoLuceForecast,
+  id: string,
+  pageUrl: string,
+  expiresAt: string,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    ok: true,
+    id,
+    page_url: pageUrl,
+    expires_at: expiresAt,
+    verdict: forecast.verdict,
+    window: {
+      start_month: forecast.window.startMonth,
+      end_month: forecast.window.endMonth,
+      label: forecast.window.label,
+      activation_date: forecast.window.activationDate,
+      activation_note: forecast.window.activationNote,
+    },
+    profile: forecast.profile,
+    current: compactOffer(forecast.current),
+    recommended: compactOffer(forecast.recommended),
+    best_fixed: compactOffer(forecast.bestFixed),
+    best_variable: compactOffer(forecast.bestVariable),
+    assumptions: forecast.assumptions,
+    caveats: forecast.caveats,
+    disclaimer: forecast.disclaimer,
+    ...extra,
+  };
 }
 
 function compactOffer(offer: AnnoLuceForecast["recommended"]) {
@@ -230,33 +282,66 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         current_offer: args.current_offer as AnnoLuceInput["current_offer"],
       };
 
+      const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
+      const email = typeof args.email === "string" ? args.email.trim() : "";
+      if (updateToken && email) {
+        const output = { ok: false, error: "Pass either email (new monthly reminder) or update_token (refresh), not both. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateToken && typeof args.last_month_kwh !== "number") {
+        const output = { ok: false, error: "last_month_kwh is required with update_token. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+
       try {
+        if (updateToken) {
+          const updated = await updateAnnoLuceSubscription({
+            updateToken,
+            lastMonthKwh: args.last_month_kwh as number,
+            currentOffer: args.current_offer as AnnoLuceInput["current_offer"],
+          });
+          if (!updated.ok) {
+            const output = { ok: false, error: updated.error };
+            return toolResult(output.error, output, true);
+          }
+          const pageUrl = `${publicSiteUrl()}${annoLucePath(updated.snapshotId)}`;
+          const output = forecastOutput(updated.forecast, updated.snapshotId, pageUrl, updated.expiresAt, {
+            next_update_at: updated.nextUpdateAt,
+          });
+          return toolResult(
+            `${summaryText(updated.forecast, pageUrl)} Next update ${updated.nextUpdateAt}.`,
+            output,
+            false,
+          );
+        }
+
         const forecast = await runAnnoLuceForecast(input);
         const saved = await saveAnnoLuceSnapshot(forecast);
         const pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
-        const output = {
-          ok: true,
-          id: saved.id,
-          page_url: pageUrl,
-          expires_at: saved.expiresAt,
-          verdict: forecast.verdict,
-          window: {
-            start_month: forecast.window.startMonth,
-            end_month: forecast.window.endMonth,
-            label: forecast.window.label,
-            activation_date: forecast.window.activationDate,
-            activation_note: forecast.window.activationNote,
-          },
-          profile: forecast.profile,
-          current: compactOffer(forecast.current),
-          recommended: compactOffer(forecast.recommended),
-          best_fixed: compactOffer(forecast.bestFixed),
-          best_variable: compactOffer(forecast.bestVariable),
-          assumptions: forecast.assumptions,
-          caveats: forecast.caveats,
-          disclaimer: forecast.disclaimer,
-        };
-        return toolResult(summaryText(forecast, pageUrl), output, false);
+        const extra: Record<string, unknown> = {};
+        if (email) {
+          const started = await startAnnoLuceSubscription({
+            email,
+            input,
+            snapshotId: saved.id,
+          });
+          if (!started.ok) {
+            extra.monthly_update = { ok: false, error: started.error };
+          } else {
+            extra.next_update_at = started.nextUpdateAt;
+            extra.update_token = started.updateToken;
+            extra.email_masked = started.emailMasked;
+            extra.email_confirmation = started.confirmation;
+            extra.monthly_update = {
+              ok: true,
+              confirmation: "Check the inbox and open the confirmation link before any reminder is sent.",
+            };
+          }
+        }
+        const output = forecastOutput(forecast, saved.id, pageUrl, saved.expiresAt, extra);
+        const nextNote =
+          typeof extra.next_update_at === "string" ? ` Next update ${extra.next_update_at}.` : "";
+        return toolResult(`${summaryText(forecast, pageUrl)}${nextNote}`, output, false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Anno Luce is temporarily unavailable.";
         console.error("mcp forecast_anno_luce", error);
