@@ -62,12 +62,15 @@ export type AnnoLuceForecastRow = {
   last_annual_eur: number | null;
   last_update_at: string | null;
   update_claimed_for: string | null;
+  variation_threshold_pct: number | null;
+  variation_checked_at: string | null;
+  variation_alert_key: string | null;
   created_at: string;
   updated_at: string;
 };
 
 const FORECAST_SELECT =
-  "id, user_id, label, forecast_input, latest_snapshot_id, next_update_at, update_frequency, notify_email, webhook_url, public_share_id, last_annual_eur, last_update_at, update_claimed_for, created_at, updated_at";
+  "id, user_id, label, forecast_input, latest_snapshot_id, next_update_at, update_frequency, notify_email, webhook_url, public_share_id, last_annual_eur, last_update_at, update_claimed_for, variation_threshold_pct, variation_checked_at, variation_alert_key, created_at, updated_at";
 
 function asForecast(data: Record<string, unknown>): AnnoLuceForecastRow {
   return {
@@ -84,16 +87,19 @@ function asForecast(data: Record<string, unknown>): AnnoLuceForecastRow {
     last_annual_eur: data.last_annual_eur == null ? null : Number(data.last_annual_eur),
     last_update_at: data.last_update_at == null ? null : String(data.last_update_at),
     update_claimed_for: data.update_claimed_for == null ? null : String(data.update_claimed_for),
+    variation_threshold_pct: data.variation_threshold_pct == null ? null : Number(data.variation_threshold_pct),
+    variation_checked_at: data.variation_checked_at == null ? null : String(data.variation_checked_at),
+    variation_alert_key: data.variation_alert_key == null ? null : String(data.variation_alert_key),
     created_at: String(data.created_at),
     updated_at: String(data.updated_at),
   };
 }
 
-function bestOffer(forecast: AnnoLuceForecast) {
+export function bestOffer(forecast: AnnoLuceForecast) {
   return forecast.recommended ?? forecast.bestFixed ?? forecast.bestVariable ?? forecast.current;
 }
 
-function recommendedAnnual(forecast: AnnoLuceForecast) {
+export function recommendedAnnual(forecast: AnnoLuceForecast) {
   return bestOffer(forecast)?.annualEur ?? null;
 }
 
@@ -432,6 +438,27 @@ export async function attachForecastToAccount(options: {
     forecast: options.forecast,
   });
   await holdSnapshot(options.snapshotId, nextIso);
+  const { ensureDefaultReminder } = await import("@/lib/anno-luce/notifications-store");
+  await ensureDefaultReminder({
+    id: String(data.id),
+    user_id: options.userId,
+    label: null,
+    forecast_input: essentialForecastInput(options.input),
+    latest_snapshot_id: options.snapshotId,
+    next_update_at: nextIso,
+    update_frequency: "monthly",
+    notify_email: true,
+    webhook_url: null,
+    public_share_id: null,
+    last_annual_eur: recommendedAnnual(options.forecast),
+    last_update_at: now.toISOString(),
+    update_claimed_for: null,
+    variation_threshold_pct: null,
+    variation_checked_at: null,
+    variation_alert_key: null,
+    created_at: now.toISOString(),
+    updated_at: now.toISOString(),
+  });
   return { forecastId: String(data.id), nextUpdateAt: nextIso };
 }
 
@@ -482,6 +509,27 @@ export async function updateOwnedForecastSettings(options: {
   if (error) throw new Error(error.message);
   if (typeof patch.next_update_at === "string") {
     await holdSnapshot(current.latest_snapshot_id, patch.next_update_at);
+  }
+  if (options.frequency || options.nextUpdateDay) {
+    const { ensureDefaultReminder, listActiveReminders } = await import("@/lib/anno-luce/notifications-store");
+    const refreshed = await ownedForecastById(current.id, options.userId);
+    if (refreshed) {
+      await ensureDefaultReminder(refreshed);
+      const reminders = await listActiveReminders(refreshed.id, refreshed.user_id);
+      const fallback = reminders.find((row) => row.is_default);
+      if (fallback) {
+        const client = createSecretClient();
+        await client
+          .from("kwb_anno_luce_reminders")
+          .update({
+            due_at: refreshed.next_update_at,
+            recurrence: refreshed.update_frequency,
+            last_sent_for: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", fallback.id);
+      }
+    }
   }
   return { ok: true as const };
 }
@@ -543,6 +591,7 @@ export async function persistOwnedRecalculation(options: {
       latest_snapshot_id: saved.id,
       last_annual_eur: recommendedAnnual(forecast),
       last_update_at: new Date().toISOString(),
+      variation_alert_key: null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", owned.id)
@@ -730,7 +779,24 @@ async function claimOwnedUpdate(row: AnnoLuceForecastRow, now: Date) {
   return Boolean(data?.length);
 }
 
-async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
+export async function advanceOwnedForecastSchedule(row: AnnoLuceForecastRow) {
+  const chosen = romeDayStart(romeDay(row.next_update_at)) ?? new Date(row.next_update_at);
+  const nextIso = nextUpdateAtFor(chosen, row.update_frequency).toISOString();
+  await holdSnapshot(row.latest_snapshot_id, nextIso);
+  const client = createSecretClient();
+  const { error } = await client
+    .from(ANNO_LUCE_FORECASTS)
+    .update({
+      next_update_at: nextIso,
+      update_claimed_for: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id);
+  if (error) throw new Error(error.message);
+  return nextIso;
+}
+
+export async function recomputeOwnedForecastScheduled(row: AnnoLuceForecastRow, now: Date) {
   const forecast = await runAnnoLuceForecast(row.forecast_input, now);
   const saved = await saveAnnoLuceSnapshot(forecast);
   await rememberOwnedSnapshot(row.id, row.user_id, saved.id);
@@ -746,8 +812,6 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
   await holdSnapshot(saved.id, nextIso);
   const nextAnnual = recommendedAnnual(forecast);
   const line = changeLine(row.last_annual_eur, nextAnnual);
-  const pageUrl = `${publicSiteUrl()}${ownedForecastPath(row.id)}`;
-  const pastePrompt = annoLuceOwnedUpdatePrompt(row.id);
 
   const client = createSecretClient();
   const { error } = await client
@@ -758,10 +822,18 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
       last_annual_eur: nextAnnual,
       last_update_at: now.toISOString(),
       update_claimed_for: null,
+      variation_alert_key: null,
       updated_at: now.toISOString(),
     })
     .eq("id", row.id);
   if (error) throw new Error(error.message);
+  return { changeLine: line, nextAnnual, nextIso, forecast };
+}
+
+async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
+  const result = await recomputeOwnedForecastScheduled(row, now);
+  const pageUrl = `${publicSiteUrl()}${ownedForecastPath(row.id)}`;
+  const pastePrompt = annoLuceOwnedUpdatePrompt(row.id);
 
   if (row.notify_email) {
     const email = await accountEmail(row.user_id);
@@ -769,7 +841,7 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
       try {
         await sendAnnoLuceUpdateEmail({
           to: email,
-          changeLine: line,
+          changeLine: result.changeLine,
           pageUrl,
           pastePrompt,
           idempotencyKey: `anno-luce-update/${row.id}/${row.next_update_at}`,
@@ -786,16 +858,16 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
       forecast_id: row.id,
       page_url: pageUrl,
       previous_annual_eur: row.last_annual_eur,
-      annual_eur: nextAnnual,
-      change: line,
-      next_update_at: nextIso,
+      annual_eur: result.nextAnnual,
+      change: result.changeLine,
+      next_update_at: result.nextIso,
       mcp_tool: "update_anno_luce_forecast",
       paste_prompt: pastePrompt,
     });
   }
 }
 
-async function accountEmail(userId: string) {
+export async function accountEmail(userId: string) {
   const client = createSecretClient();
   const { data, error } = await client.auth.admin.getUserById(userId);
   if (error) {

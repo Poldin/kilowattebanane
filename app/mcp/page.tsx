@@ -153,11 +153,15 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_anno_luce_forecast</span>
-              {" — "}legge una stima privata e la sua cronologia. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
+              {" — "}legge una stima privata, la sua cronologia e gli aggiornamenti e le notifiche attivi. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
               {" — "}aggiorna una stima dell&apos;account con i kWh del mese scorso e, se serve, la nuova offerta. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">manage_anno_luce_notifications</span>
+              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

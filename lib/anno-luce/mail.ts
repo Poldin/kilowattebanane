@@ -2,6 +2,7 @@ import { render } from "react-email";
 import { Resend } from "resend";
 import { AnnoLuceConfirmEmail } from "@/emails/anno-luce-confirm";
 import { AnnoLuceReminderEmail } from "@/emails/anno-luce-reminder";
+import { AnnoLuceNotificationsEmail } from "@/emails/anno-luce-notifications";
 import { AnnoLuceUpdateEmail } from "@/emails/anno-luce-update";
 import { AnnoLuceWelcomeEmail } from "@/emails/anno-luce-welcome";
 import { directSiteUrl, resendFrom } from "@/lib/app-url";
@@ -187,6 +188,55 @@ export async function sendAnnoLuceUpdateEmail(options: {
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({
       kind: "update",
+      to: options.to,
+      subject,
+      text,
+    });
+    return "sink";
+  }
+
+  const { data, error } = await getResend().emails.send(
+    {
+      from: resendFrom(),
+      to: options.to,
+      subject,
+      html,
+      text,
+    },
+    { idempotencyKey: options.idempotencyKey },
+  );
+  if (error) throw new Error(error.message);
+  return data?.id ?? null;
+}
+
+export async function sendAnnoLuceNotificationsEmail(options: {
+  to: string;
+  body: string;
+  pageUrl: string;
+  pastePrompt: string;
+  idempotencyKey: string;
+}) {
+  if (await isPermanentlySuppressed(options.to)) throw new SuppressedEmailError();
+  const html = await render(
+    AnnoLuceNotificationsEmail({
+      body: options.body,
+      pageUrl: options.pageUrl,
+      pastePrompt: options.pastePrompt,
+    }),
+  );
+  const text = await render(
+    AnnoLuceNotificationsEmail({
+      body: options.body,
+      pageUrl: options.pageUrl,
+      pastePrompt: options.pastePrompt,
+    }),
+    { plainText: true },
+  );
+  const subject = "Novità sulla stima Anno Luce";
+
+  if (!annoLuceMailLive()) {
+    rememberAnnoLuceMail({
+      kind: "notification",
       to: options.to,
       subject,
       text,

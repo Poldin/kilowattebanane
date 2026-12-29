@@ -28,6 +28,14 @@ export const FIXTURE_PASSKEYS = [
   },
 ] as const;
 
+export function fixtureNotificationLines() {
+  return [
+    "29 gennaio · Aggiorna la stima con i nuovi consumi",
+    "Avviso se cambia Enel Flex",
+    "Avviso se la stima varia più del 10%",
+  ];
+}
+
 export function fixtureVersions() {
   return [
     {

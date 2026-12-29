@@ -6,6 +6,7 @@ export const ANNO_LUCE_PROTECTED_TOOLS = new Set([
   "list_anno_luce_forecasts",
   "get_anno_luce_forecast",
   "update_anno_luce_forecast",
+  "manage_anno_luce_notifications",
 ]);
 
 export const ANNO_LUCE_MIXED_TOOL = "forecast_anno_luce";

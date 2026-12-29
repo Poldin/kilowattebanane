@@ -4,6 +4,7 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
+import { AnnoLuceRevokeShare } from "@/components/anno-luce/AnnoLuceRevokeShare";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import {
@@ -13,16 +14,16 @@ import {
   type AnnoLuceVersionRow,
 } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
-import { romeDay } from "@/lib/anno-luce/day";
 import {
   annoLuceFixtureEnabled,
   FIXTURE_FORECAST_A,
   fixtureForecast,
+  fixtureNotificationLines,
   fixtureVersions,
 } from "@/lib/anno-luce/fixture";
+import { notificationDisplayLines } from "@/lib/anno-luce/notifications";
+import { forecastNotificationState } from "@/lib/anno-luce/notifications-store";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
-import { formatItalianDateRome } from "@/lib/anno-luce/schedule";
-import { annoLuceWebhookSecret } from "@/lib/anno-luce/webhook";
 import { publicSiteUrl } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
@@ -45,10 +46,7 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
       forecastId,
       forecast: fixtureForecast(),
       nextUpdateAt: "2027-01-29T00:00:00.000Z",
-      frequency: "monthly",
-      notifyEmail: true,
-      hasWebhook: true,
-      webhookSecret: "whsec_fixture",
+      lines: fixtureNotificationLines(),
       publicShareUrl: `${publicSiteUrl()}/anno-luce/p/fixtureShareId0001`,
       versions: fixtureVersions(),
     });
@@ -75,15 +73,6 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     );
   }
 
-  let webhookSecret: string | null = null;
-  if (owned.webhook_url) {
-    try {
-      webhookSecret = annoLuceWebhookSecret(owned.id);
-    } catch {
-      webhookSecret = null;
-    }
-  }
-
   let versions: AnnoLuceVersionRow[] = [];
   try {
     versions = await listForecastVersions(owned.id, user.id);
@@ -91,14 +80,23 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     console.error("anno-luce versions", error instanceof Error ? error.message : "error");
   }
 
+  let lines = notificationDisplayLines({
+    reminders: [{ dueAt: owned.next_update_at, actionText: "Aggiorna la stima con i nuovi consumi" }],
+    offers: [],
+    variationThresholdPct: owned.variation_threshold_pct,
+  });
+  try {
+    const state = await forecastNotificationState(owned);
+    lines = state.lines;
+  } catch (error) {
+    console.error("anno-luce notifications", error instanceof Error ? error.message : "error");
+  }
+
   return ownedShell({
     forecastId: owned.id,
     forecast: loaded.row.payload,
     nextUpdateAt: owned.next_update_at,
-    frequency: owned.update_frequency,
-    notifyEmail: owned.notify_email,
-    hasWebhook: Boolean(owned.webhook_url),
-    webhookSecret,
+    lines,
     publicShareUrl: owned.public_share_id ? `${publicSiteUrl()}/anno-luce/p/${owned.public_share_id}` : null,
     versions,
   });
@@ -108,10 +106,7 @@ function ownedShell(options: {
   forecastId: string;
   forecast: ReturnType<typeof fixtureForecast>;
   nextUpdateAt: string;
-  frequency: "weekly" | "monthly" | "quarterly";
-  notifyEmail: boolean;
-  hasWebhook: boolean;
-  webhookSecret: string | null;
+  lines: string[];
   publicShareUrl: string | null;
   versions: AnnoLuceVersionRow[];
 }) {
@@ -126,16 +121,8 @@ function ownedShell(options: {
         forecastId={options.forecastId}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceOwnerSettings
-        forecastId={options.forecastId}
-        nextUpdateDay={romeDay(options.nextUpdateAt)}
-        nextUpdateLabel={formatItalianDateRome(options.nextUpdateAt)}
-        frequency={options.frequency}
-        notifyEmail={options.notifyEmail}
-        hasWebhook={options.hasWebhook}
-        webhookSecret={options.webhookSecret}
-        publicShareUrl={options.publicShareUrl}
-      />
+      <AnnoLuceRevokeShare forecastId={options.forecastId} publicShareUrl={options.publicShareUrl} />
+      <AnnoLuceOwnerSettings forecastId={options.forecastId} lines={options.lines} />
       <AnnoLuceVersionHistory
         forecastId={options.forecastId}
         versions={options.versions}
