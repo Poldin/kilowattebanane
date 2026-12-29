@@ -37,12 +37,12 @@ export function AnnoLuceVersionHistory({
   const openId = openVersionId ?? latestId;
 
   return (
-    <section className="mt-6">
-      <h2 className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Evoluzione della stima</h2>
-      <p className="mt-1 text-[11px] leading-snug text-neutral-400 dark:text-neutral-500">
+    <section className="mt-10">
+      <h2 className="text-xl font-medium text-foreground">Evoluzione della stima</h2>
+      <p className="mt-2 text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">
         Ogni data è una versione della tua stima. Toccala per rivederla.
       </p>
-      <ol className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+      <ol className="mt-4 flex gap-1.5 overflow-x-auto pb-1">
         {versions.map((row) => {
           const latest = row.id === latestId;
           const open = row.id === openId;

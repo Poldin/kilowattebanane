@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
-import { AnnoLuceRevokeShare } from "@/components/anno-luce/AnnoLuceRevokeShare";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import {
@@ -121,13 +121,13 @@ function ownedShell(options: {
         forecastId={options.forecastId}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceRevokeShare forecastId={options.forecastId} publicShareUrl={options.publicShareUrl} />
-      <AnnoLuceOwnerSettings forecastId={options.forecastId} lines={options.lines} />
+      <AnnoLuceOwnerSettings lines={options.lines} />
       <AnnoLuceVersionHistory
         forecastId={options.forecastId}
         versions={options.versions}
         openVersionId={options.versions[options.versions.length - 1]?.id}
       />
+      <AnnoLuceDisclaimer />
     </>,
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { decideShareAccess, publicSharePayloadSafe } from "@/lib/anno-luce/access";
 import { forecastByShareId } from "@/lib/anno-luce/account";
@@ -28,12 +29,15 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
 
   if (annoLuceFixtureEnabled() && shareId === FIXTURE_SHARE_ID) {
     return shareShell(
-      <AnnoLuceView
-        forecast={fixtureForecast()}
-        expiresAt="2027-01-29T00:00:00.000Z"
-        mode="public"
-        publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
-      />,
+      <>
+        <AnnoLuceView
+          forecast={fixtureForecast()}
+          expiresAt="2027-01-29T00:00:00.000Z"
+          mode="public"
+          publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
+        />
+        <AnnoLuceDisclaimer />
+      </>,
     );
   }
 
@@ -57,12 +61,15 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
 
   return shareShell(
     loaded.status === "ok" && safe ? (
-      <AnnoLuceView
-        forecast={loaded.row.payload}
-        expiresAt={loaded.row.expires_at}
-        mode="public"
-        publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
-      />
+      <>
+        <AnnoLuceView
+          forecast={loaded.row.payload}
+          expiresAt={loaded.row.expires_at}
+          mode="public"
+          publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
+        />
+        <AnnoLuceDisclaimer />
+      </>
     ) : (
       <AnnoLuceMissing kind={loaded.status === "expired" ? "expired" : "missing"} />
     ),
