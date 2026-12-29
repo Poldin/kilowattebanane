@@ -1,8 +1,13 @@
 import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 
-/** Local screenshot fixtures. Never enabled on Vercel. */
+/** Local screenshot fixtures. Development only, never on Vercel. */
 export function annoLuceFixtureEnabled() {
-  return process.env.ANNO_LUCE_LOCAL_FIXTURE === "1" && process.env.VERCEL_ENV !== "production";
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.ANNO_LUCE_LOCAL_FIXTURE === "1" &&
+    !process.env.VERCEL &&
+    !process.env.VERCEL_ENV
+  );
 }
 
 export const FIXTURE_FORECAST_A = "11111111-1111-4111-8111-111111111111";
@@ -14,10 +19,37 @@ export function fixtureVersions() {
     {
       id: "v1",
       reason: "created" as const,
-      annual_eur: 1280,
+      annual_eur: 1340,
       annual_kwh: 2700,
       best_offer_name: "Fisso precedente",
       snapshot_id: "fixtureSnapPrev0001",
+      created_at: "2026-08-29T08:00:00.000Z",
+    },
+    {
+      id: "v1b",
+      reason: "scheduled" as const,
+      annual_eur: 1310,
+      annual_kwh: 2700,
+      best_offer_name: "Fisso precedente",
+      snapshot_id: "fixtureSnapPrev0002",
+      created_at: "2026-09-29T08:00:00.000Z",
+    },
+    {
+      id: "v1c",
+      reason: "recalculated" as const,
+      annual_eur: 1290,
+      annual_kwh: 2700,
+      best_offer_name: "Fisso precedente",
+      snapshot_id: "fixtureSnapPrev0003",
+      created_at: "2026-10-29T08:00:00.000Z",
+    },
+    {
+      id: "v1d",
+      reason: "mcp_update" as const,
+      annual_eur: 1280,
+      annual_kwh: 2700,
+      best_offer_name: "Fisso precedente",
+      snapshot_id: "fixtureSnapPrev0004",
       created_at: "2026-11-29T08:00:00.000Z",
     },
     {

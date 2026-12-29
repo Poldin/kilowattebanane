@@ -95,7 +95,7 @@ export function AnnoLuceStudio({
   initialForecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
-  mode?: "anonymous" | "owner" | "public";
+  mode?: "anonymous" | "owner" | "public" | "history";
   forecastId?: string | null;
   publicShareUrl?: string | null;
 }) {
@@ -119,7 +119,7 @@ export function AnnoLuceStudio({
     timeZone: "Europe/Rome",
   }).format(new Date(expiresAt));
   const nextUpdateLabel =
-    nextUpdateAt && mode !== "owner"
+    nextUpdateAt && mode !== "owner" && mode !== "history"
       ? new Intl.DateTimeFormat("it-IT", {
           day: "numeric",
           month: "long",
@@ -210,6 +210,7 @@ export function AnnoLuceStudio({
   return (
     <article>
       <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
+        {mode === "history" ? null : (
         <AnnoLuceShareButton
           url={mode === "public" ? publicShareUrl ?? undefined : undefined}
           prepareUrl={
@@ -228,8 +229,9 @@ export function AnnoLuceStudio({
               : undefined
           }
         />
-        {mode === "public" ? null : <AnnoLuceCopyAiButton text={copyText} />}
-        {mode === "public" ? null : (
+        )}
+        {mode === "public" || mode === "history" ? null : <AnnoLuceCopyAiButton text={copyText} />}
+        {mode === "public" || mode === "history" ? null : (
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -403,9 +405,11 @@ export function AnnoLuceStudio({
             <li key={item}>{item}</li>
           ))}
           <li>
-            {nextUpdateAt
-              ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
-              : `Questo link anonimo scade il ${expiry}.`}
+            {mode === "history"
+              ? "Questa versione è in sola lettura."
+              : nextUpdateAt
+                ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
+                : `Questo link anonimo scade il ${expiry}.`}
           </li>
         </ul>
         <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>

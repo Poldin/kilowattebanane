@@ -15,7 +15,7 @@ export function AnnoLuceView({
   forecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
-  mode?: "anonymous" | "owner" | "public";
+  mode?: "anonymous" | "owner" | "public" | "history";
   forecastId?: string | null;
   publicShareUrl?: string | null;
 }) {

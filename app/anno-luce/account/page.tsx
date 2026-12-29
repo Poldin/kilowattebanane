@@ -28,8 +28,8 @@ export default async function AnnoLuceAccountPage({ searchParams }: Props) {
     const forecasts =
       vista === "picker"
         ? [
-            { id: FIXTURE_FORECAST_A, label: "Casa" },
-            { id: FIXTURE_FORECAST_B, label: "Simulazione" },
+            { id: FIXTURE_FORECAST_A, label: "Casa", annualEur: 1200 },
+            { id: FIXTURE_FORECAST_B, label: "Simulazione", annualEur: 980 },
           ]
         : [];
     return accountShell(forecasts);
@@ -55,11 +55,12 @@ export default async function AnnoLuceAccountPage({ searchParams }: Props) {
     forecasts.map((row) => ({
       id: row.id,
       label: row.label,
+      annualEur: row.last_annual_eur,
     })),
   );
 }
 
-function accountShell(forecasts: Array<{ id: string; label: string | null }>) {
+function accountShell(forecasts: Array<{ id: string; label: string | null; annualEur: number | null }>) {
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">

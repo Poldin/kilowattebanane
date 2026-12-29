@@ -4,7 +4,6 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceLoginForm } from "@/components/anno-luce/AnnoLuceLoginForm";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +36,6 @@ export default async function AnnoLuceLoginPage({
           <div className="mt-8">
             <AnnoLuceLoginForm />
           </div>
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>

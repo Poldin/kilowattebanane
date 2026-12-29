@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { formatItalianDateRome } from "@/lib/anno-luce/schedule";
 import type { AnnoLuceVersionReason, AnnoLuceVersionRow } from "@/lib/anno-luce/account";
 
 const REASON_LABEL: Record<AnnoLuceVersionReason, string> = {
@@ -9,8 +8,25 @@ const REASON_LABEL: Record<AnnoLuceVersionReason, string> = {
   scheduled: "Aggiornamento programmato",
 };
 
-const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
-const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
+const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
+
+function shortDate(iso: string) {
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Europe/Rome",
+  }).format(new Date(iso));
+}
+
+function longDate(iso: string) {
+  return new Intl.DateTimeFormat("it-IT", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Rome",
+  }).format(new Date(iso));
+}
 
 export function AnnoLuceVersionHistory({
   forecastId,
@@ -22,6 +38,9 @@ export function AnnoLuceVersionHistory({
   if (versions.length === 0) return null;
   const euros = versions.map((row) => row.annual_eur ?? 0);
   const max = Math.max(...euros, 1);
+  const min = Math.min(...euros);
+  const floor = Math.max(0, min - Math.max(40, (max - min) * 0.4));
+  const span = Math.max(max - floor, 1);
   const currentId = versions[versions.length - 1]?.id;
 
   return (
@@ -30,18 +49,29 @@ export function AnnoLuceVersionHistory({
       <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
         La pagina si apre sulla stima migliore attuale. Le versioni precedenti restano consultabili.
       </p>
-      <div className="mt-4 flex h-28 items-end gap-2" aria-hidden>
-        {versions.map((row) => (
-          <div key={row.id} className="flex min-w-8 flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-[11px] tabular-nums text-neutral-600 dark:text-neutral-400">
-              {euro0.format(Math.round(row.annual_eur ?? 0))}
-            </span>
-            <div
-              className="w-full rounded-t bg-neutral-900 dark:bg-neutral-100"
-              style={{ height: `${Math.max(12, ((row.annual_eur ?? 0) / max) * 72)}px` }}
-            />
-          </div>
-        ))}
+      <div className="mt-4 overflow-x-auto">
+        <div
+          className="flex h-36 items-end gap-1"
+          style={{ minWidth: versions.length > 6 ? `${versions.length * 44}px` : undefined }}
+        >
+          {versions.map((row) => {
+            const value = row.annual_eur ?? 0;
+            const height = Math.max(16, ((value - floor) / span) * 72);
+            return (
+              <div key={row.id} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
+                <span className="text-[11px] tabular-nums text-neutral-600 dark:text-neutral-400">
+                  €{euro0.format(Math.round(value))}
+                </span>
+                <div
+                  className="w-full max-w-10 rounded-t bg-amber-200 dark:bg-amber-300/70"
+                  style={{ height: `${height}px` }}
+                  title={`${longDate(row.created_at)} · €${euro0.format(Math.round(value))}`}
+                />
+                <span className="text-[10px] leading-tight text-neutral-500">{shortDate(row.created_at)}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
       <ol className="mt-4 divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
         {versions
@@ -52,11 +82,11 @@ export function AnnoLuceVersionHistory({
               <span>
                 {row.id === currentId ? (
                   <span>
-                    {formatItalianDateRome(row.created_at)} · {REASON_LABEL[row.reason]} · attuale
+                    {longDate(row.created_at)} · {REASON_LABEL[row.reason]} · attuale
                   </span>
                 ) : (
                   <Link href={`/anno-luce/f/${forecastId}/v/${row.id}`} className="underline">
-                    {formatItalianDateRome(row.created_at)} · {REASON_LABEL[row.reason]}
+                    {longDate(row.created_at)} · {REASON_LABEL[row.reason]}
                   </Link>
                 )}
                 {row.best_offer_name ? (
@@ -64,7 +94,7 @@ export function AnnoLuceVersionHistory({
                 ) : null}
               </span>
               <span className="tabular-nums text-neutral-600 dark:text-neutral-400">
-                {row.annual_eur == null ? "—" : `${euro0.format(Math.round(row.annual_eur))} €`}
+                {row.annual_eur == null ? "—" : `€${euro0.format(Math.round(row.annual_eur))}`}
                 {" · "}
                 {row.annual_kwh == null ? "—" : `${kwh0.format(Math.round(row.annual_kwh))} kWh`}
               </span>

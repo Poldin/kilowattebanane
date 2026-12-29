@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-type Mode = "passkey" | "otp" | "password";
+type Mode = "passkey" | "otp" | "password" | "signup";
+type OtpKind = "email" | "signup";
 
 async function passkeysAvailable() {
   if (typeof window === "undefined") return false;
@@ -27,6 +28,7 @@ export function AnnoLuceLoginForm() {
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [otpKind, setOtpKind] = useState<OtpKind>("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offerPasskey, setOfferPasskey] = useState(false);
@@ -39,13 +41,11 @@ export function AnnoLuceLoginForm() {
   }, []);
 
   async function afterSignIn() {
-    const supabase = createClient();
     if (hasPasskey) {
       setOfferPasskey(true);
       return;
     }
     await goAfterLogin();
-    void supabase;
   }
 
   async function signInPasskey() {
@@ -97,12 +97,13 @@ export function AnnoLuceLoginForm() {
       const supabase = createClient();
       const { error: otpError } = await supabase.auth.signInWithOtp({
         email: email.trim(),
-        options: { shouldCreateUser: true },
+        options: { shouldCreateUser: false },
       });
       if (otpError) {
-        setError("Invio del codice non riuscito.");
+        setError("Invio del codice non riuscito. Se non hai un account, creane uno.");
         return;
       }
+      setOtpKind("email");
       setOtpSent(true);
     } catch {
       setError("Invio del codice non riuscito.");
@@ -119,7 +120,7 @@ export function AnnoLuceLoginForm() {
       const { error: verifyError } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: otp.trim(),
-        type: "email",
+        type: otpKind,
       });
       if (verifyError) {
         setError("Codice non valido.");
@@ -138,31 +139,48 @@ export function AnnoLuceLoginForm() {
     setError(null);
     try {
       const supabase = createClient();
-      const signed = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
-      if (!signed.error) {
-        await afterSignIn();
+      if (signInError) {
+        setError("Email o password non validi.");
         return;
       }
+      await afterSignIn();
+    } catch {
+      setError("Email o password non validi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createAccount() {
+    setBusy(true);
+    setError(null);
+    try {
+      const supabase = createClient();
       const created = await supabase.auth.signUp({
         email: email.trim(),
         password,
       });
       if (created.error) {
-        setError("Accesso non riuscito.");
+        setError("Creazione account non riuscita.");
+        return;
+      }
+      if (created.data.user?.identities?.length === 0) {
+        setError("Questo indirizzo ha già un account. Accedi.");
         return;
       }
       if (created.data.session) {
         await afterSignIn();
         return;
       }
+      setOtpKind("signup");
       setMode("otp");
       setOtpSent(true);
-      setError(null);
     } catch {
-      setError("Accesso non riuscito.");
+      setError("Creazione account non riuscita.");
     } finally {
       setBusy(false);
     }
@@ -214,9 +232,12 @@ export function AnnoLuceLoginForm() {
     );
   }
 
+  const showOtp = mode === "otp";
+  const showPassword = mode === "password" || mode === "signup" || (!hasPasskey && mode !== "otp" && mode !== "passkey");
+
   return (
     <div className="space-y-6">
-      {hasPasskey ? (
+      {hasPasskey && mode === "passkey" ? (
         <div className="space-y-3">
           <button
             type="button"
@@ -231,20 +252,36 @@ export function AnnoLuceLoginForm() {
           </p>
           <button
             type="button"
-            onClick={() => setMode("otp")}
+            onClick={() => {
+              setMode("otp");
+              setOtpSent(false);
+              setError(null);
+            }}
             className="text-sm text-neutral-700 underline dark:text-neutral-300"
           >
             Accedi con email
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signup");
+              setOtpSent(false);
+              setError(null);
+            }}
+            className="block text-sm text-neutral-700 underline dark:text-neutral-300"
+          >
+            Crea un account
+          </button>
         </div>
       ) : (
         <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
-          Questo dispositivo non supporta le passkey. Entra con email e password. Se perdi
-          l&apos;accesso, puoi usare un codice inviato alla tua email.
+          {mode === "signup"
+            ? "Crea un account con email e password. Ti invieremo un codice per confermare l'indirizzo."
+            : "Entra con email e password, oppure con un codice inviato alla tua email."}
         </p>
       )}
 
-      {mode === "otp" || (!hasPasskey && mode !== "password") ? (
+      {showOtp ? (
         <form
           className="space-y-3"
           onSubmit={(event) => {
@@ -285,12 +322,13 @@ export function AnnoLuceLoginForm() {
         </form>
       ) : null}
 
-      {!hasPasskey ? (
+      {showPassword ? (
         <form
           className="space-y-3"
           onSubmit={(event) => {
             event.preventDefault();
-            void signInPassword();
+            if (mode === "signup") void createAccount();
+            else void signInPassword();
           }}
         >
           <label className="block text-sm">
@@ -319,15 +357,44 @@ export function AnnoLuceLoginForm() {
             disabled={busy}
             className="inline-flex w-full items-center justify-center rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 disabled:opacity-60 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
           >
-            Accedi
+            {mode === "signup" ? "Crea un account" : "Accedi"}
           </button>
-          <button
-            type="button"
-            onClick={() => setMode("otp")}
-            className="block text-sm text-neutral-700 underline dark:text-neutral-300"
-          >
-            Usa un codice email
-          </button>
+          {mode === "signup" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMode(hasPasskey ? "passkey" : "password");
+                setError(null);
+              }}
+              className="block text-sm text-neutral-700 underline dark:text-neutral-300"
+            >
+              Ho già un account
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("otp");
+                  setOtpSent(false);
+                  setError(null);
+                }}
+                className="block text-sm text-neutral-700 underline dark:text-neutral-300"
+              >
+                Usa un codice email
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signup");
+                  setError(null);
+                }}
+                className="block text-sm text-neutral-700 underline dark:text-neutral-300"
+              >
+                Crea un account
+              </button>
+            </>
+          )}
         </form>
       ) : null}
 

@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { forecastVersionForOwner, ownedForecastByForecastId, ownedForecastPath } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
@@ -46,7 +45,7 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
         <AnnoLuceView
           forecast={fixtureForecast(version.annual_eur ?? 1200, version.best_offer_name ?? "Fisso")}
           expiresAt={version.created_at}
-          mode="public"
+          mode="history"
         />
       </>,
     );
@@ -92,7 +91,7 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
           Torna alla stima attuale
         </Link>
       </p>
-      <AnnoLuceView forecast={loaded.row.payload} expiresAt={loaded.row.expires_at} mode="public" />
+      <AnnoLuceView forecast={loaded.row.payload} expiresAt={loaded.row.expires_at} mode="history" />
     </>,
   );
 }
@@ -104,7 +103,6 @@ function page(children: React.ReactNode) {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           {children}
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>
