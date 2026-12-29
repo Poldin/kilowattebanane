@@ -35,7 +35,7 @@ const FAQ = [
   {
     question: "Quanto costa Anno Luce?",
     answer:
-      "Anno Luce costa 28 € all'anno, poco più di 2 € al mese. Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.",
+      "Anno Luce costa 28 € all'anno, poco più di 2 € al mese. Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese. I primi 100 profili registrati lo hanno gratis per sempre.",
   },
   {
     question: "Se esistono già comparatori gratis, perché dovrei pagare per Anno Luce?",
@@ -72,6 +72,9 @@ export default async function AnnoLuceLandingPage() {
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
         <Header />
+        <p className="w-full bg-[#F5D547] px-4 py-2 text-center text-sm font-medium leading-snug text-[#111111] sm:py-2.5">
+          I primi 100 profili registrati hanno Anno Luce gratis per sempre.
+        </p>
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <header>
             <p className="text-4xl leading-none sm:text-5xl">
@@ -164,6 +167,9 @@ export default async function AnnoLuceLandingPage() {
               Prezzo
             </h2>
             <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight">€28 all&apos;anno</p>
+            <p className="mt-2 text-pretty text-base font-medium tracking-tight">
+              I primi 100 profili registrati lo hanno gratis per sempre.
+            </p>
             <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
               Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.
             </p>
