@@ -37,8 +37,7 @@ export default function PrivacyPage() {
               per gli assistenti AI.
             </p>
             <p>
-              Il sito e la mail quotidiana restano gratuiti. Non vendiamo
-              energia. I{" "}
+              I{" "}
               <Link href="/termini" className={linkClass}>
                 termini e condizioni
               </Link>{" "}
@@ -65,13 +64,14 @@ export default function PrivacyPage() {
                 <strong className="font-medium text-foreground">Mail quotidiana.</strong>{" "}
                 Email, regione, zona di mercato e tipo di contratto (fasce,
                 bioraria, monoraria o dinamica). Prima dell’iscrizione
-                conserviamo anche il codice di conferma, in forma cifrata, e i
-                tentativi.
+                conserviamo il codice di conferma, salvato in forma non
+                reversibile, e i tentativi.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Avvisi sulle offerte.</strong>{" "}
-                CAP, profilo di consumo, criteri dell’avviso, token di gestione
-                (salvato come impronta), eventuale URL di webhook e, se la
+                CAP, profilo di consumo, criteri dell’avviso, una chiave di
+                gestione salvata in forma non reversibile, l’eventuale
+                indirizzo a cui inviare gli aggiornamenti automatici e, se la
                 chiedi, l’email da confermare con un codice.
               </li>
               <li>
@@ -94,29 +94,32 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="font-medium text-foreground">Account Anno Luce.</strong>{" "}
-                Email e password, oppure una passkey. Supabase Auth gestisce
-                l’accesso. Conserviamo le stime private, la cronologia, le
-                impostazioni di aggiornamento, l’eventuale webhook e il link di
+                Email e password, oppure una passkey. L’accesso è gestito da
+                Supabase Auth. La password è conservata solo come impronta
+                crittografica, non in chiaro. Conserviamo le stime private, la
+                cronologia, le impostazioni di aggiornamento, l’eventuale
+                indirizzo per gli aggiornamenti automatici e il link di
                 condivisione se lo crei.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Assistenti collegati.</strong>{" "}
-                Se autorizzi un assistente, restano il consenso OAuth, il nome
-                del client e l’accesso alle stime private e all’email
+                Se autorizzi un assistente, restano il consenso, il nome
+                dell’applicazione e l’accesso alle stime private e all’email
                 dell’account.
               </li>
               <li>
-                <strong className="font-medium text-foreground">Feedback MCP.</strong>{" "}
+                <strong className="font-medium text-foreground">Segnalazioni dal server MCP.</strong>{" "}
                 Categoria, messaggio, eventuale strumento, codice offerta, CAP e
-                nome dell’app. Il tool chiede di non inserire dati personali.
+                nome dell’app. Chiediamo di non inserire dati personali.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Uso del server MCP.</strong>{" "}
                 Per ogni richiesta registriamo metodo, strumento, esito, durata,
-                paese, nome del client, user agent abbreviato e argomenti
-                ripuliti. Email, URL e token vengono mascherati. L’indirizzo IP
-                non viene salvato: serve solo a un’impronta giornaliera e al
-                limite di richieste in memoria.
+                paese, nome dell’applicazione, una versione abbreviata del tipo
+                di browser o applicazione e gli argomenti ripuliti. Email,
+                indirizzi web e chiavi di accesso vengono mascherati.
+                L’indirizzo IP non viene salvato: serve solo a un’impronta
+                giornaliera e al limite di richieste in memoria.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Lezioni.</strong>{" "}
@@ -125,9 +128,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="font-medium text-foreground">Posta e consegne.</strong>{" "}
-                Resend ci comunica bounce, reclami e soppressioni. Conserviamo
-                l’esito di invio della mail quotidiana e gli eventi del webhook
-                di Resend.
+                Resend ci comunica i messaggi non recapitati, i reclami e gli
+                indirizzi da non contattare. Conserviamo l’esito di invio della
+                mail quotidiana e gli avvisi di consegna ricevuti da Resend.
               </li>
               <li>
                 <strong className="font-medium text-foreground">Preferenze sul dispositivo.</strong>{" "}
@@ -137,8 +140,9 @@ export default function PrivacyPage() {
             </ul>
             <p>
               Quando visiti il sito, l’hosting riceve i dati tecnici della
-              richiesta, come indirizzo IP, user agent e URL. Non usiamo
-              strumenti di analytics pubblicitari e non vendiamo i dati.
+              richiesta, come indirizzo IP, tipo di browser o applicazione e
+              indirizzo della pagina. Non usiamo strumenti pubblicitari di
+              misurazione del traffico e non vendiamo i dati.
             </p>
           </Section>
 
@@ -151,8 +155,8 @@ export default function PrivacyPage() {
               </li>
               <li>
                 Richiesta di iscrizione a una CER: misure precontrattuali
-                chieste da te, per registrare la domanda e mandarti la
-                conferma.
+                chieste da te, per registrare la domanda, mandarti la conferma
+                e, se lo chiedi, metterti in contatto con la comunità.
               </li>
               <li>
                 Account Anno Luce, passkey e stime salvate: esecuzione del
@@ -163,10 +167,11 @@ export default function PrivacyPage() {
                 di autorizzazione.
               </li>
               <li>
-                Sicurezza, limiti di richiesta, log MCP, soppressione dopo
-                bounce o reclamo, miglioramento del servizio e lettura del
-                feedback: legittimo interesse a far funzionare il sito e a
-                non scrivere a chi non vuole o non può ricevere posta.
+                Sicurezza, limiti di richiesta, registri MCP, esclusione dopo
+                un messaggio non recapitato o un reclamo, miglioramento del
+                servizio e lettura delle segnalazioni: legittimo interesse a
+                far funzionare il sito e a non scrivere a chi non vuole o non
+                può ricevere posta.
               </li>
               <li>
                 Cookie e memoria locale necessari: servono a ricordare le
@@ -184,32 +189,68 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-2 pl-5">
               <li>
                 <strong className="font-medium text-foreground">Vercel</strong> ospita il
-                sito e le funzioni. La regione configurata è Dublino; la
-                ricerca POD usa anche Francoforte.
+                sito e le funzioni. Le funzioni girano a Dublino; la ricerca
+                POD usa anche Francoforte.{" "}
+                <ExternalLink href="https://vercel.com/legal/dpa">
+                  Accordo sul trattamento dei dati
+                </ExternalLink>
+                {" · "}
+                <ExternalLink href="https://vercel.com/legal/privacy-policy">
+                  informativa privacy
+                </ExternalLink>
+                .
               </li>
               <li>
                 <strong className="font-medium text-foreground">Supabase</strong> conserva
-                database e autenticazione, comprese password, passkey e
-                consensi OAuth.
+                il database e l’autenticazione, comprese password, passkey e
+                consensi degli assistenti. Il database è in Irlanda.{" "}
+                <ExternalLink href="https://supabase.com/legal/customer-resources/data-processing-addendum">
+                  Accordo sul trattamento dei dati
+                </ExternalLink>
+                {" · "}
+                <ExternalLink href="https://supabase.com/privacy">
+                  informativa privacy
+                </ExternalLink>
+                .
               </li>
               <li>
                 <strong className="font-medium text-foreground">Resend</strong> invia le
-                email e ci segnala bounce e reclami.
+                email e ci segnala i messaggi non recapitati e i reclami.{" "}
+                <ExternalLink href="https://resend.com/legal/dpa">
+                  Accordo sul trattamento dei dati
+                </ExternalLink>
+                {" · "}
+                <ExternalLink href="https://resend.com/legal/privacy-policy">
+                  informativa privacy
+                </ExternalLink>
+                .
               </li>
               <li>
                 <strong className="font-medium text-foreground">YouTube / Google</strong>{" "}
                 fornisce i video incorporati. Il lettore parte da
                 youtube-nocookie.com; sulla pagina Anno Luce viene caricata
-                anche l’API del player da youtube.com.
+                anche l’interfaccia del player da youtube.com.{" "}
+                <ExternalLink href="https://policies.google.com/privacy?hl=it">
+                  Norme sulla privacy di Google
+                </ExternalLink>
+                .
               </li>
               <li>
                 <strong className="font-medium text-foreground">GSE</strong> e i servizi
                 ArcGIS collegati alle mappe GSE ricevono il POD o il codice
-                cabina quando fai quella ricerca.
+                cabina quando fai quella ricerca.{" "}
+                <ExternalLink href="https://www.gse.it/privacy-policy">
+                  Informativa privacy del GSE
+                </ExternalLink>
+                {" · "}
+                <ExternalLink href="https://www.esri.com/en-us/privacy/privacy-statements/privacy-statement">
+                  informativa privacy di Esri
+                </ExternalLink>
+                .
               </li>
               <li>
-                Se imposti un webhook, i risultati dell’avviso o
-                l’aggiornamento Anno Luce vengono inviati all’indirizzo HTTPS
+                Se chiedi gli aggiornamenti automatici, i risultati dell’avviso
+                o l’aggiornamento Anno Luce vengono inviati all’indirizzo HTTPS
                 che hai indicato.
               </li>
               <li>
@@ -217,29 +258,24 @@ export default function PrivacyPage() {
                 dell’account che hai autorizzato, secondo le regole del suo
                 fornitore.
               </li>
+              <li>
+                Se chiedi di essere messo in contatto con una comunità
+                energetica, possiamo comunicare a quella comunità i dati della
+                richiesta, per quella finalità.
+              </li>
             </ul>
-            <p>
-              Il codice del sito non inoltra in automatico la richiesta CER
-              alla comunità. I termini dicono che i dati servono a completare
-              l’iscrizione e a metterti in contatto con la comunità: se questo
-              contatto avviene, lo gestiamo a partire dalla richiesta salvata.
-            </p>
-            <p>
-              Nella pagina di una campagna CER compare un modulo di iscrizione
-              digitale con email e password. Inviare quel modulo, oggi, non
-              registra un account e non salva quei campi sul server.
-            </p>
           </Section>
 
           <Section title="Trasferimenti fuori dallo Spazio economico europeo">
             <p>
-              Vercel, Supabase, Resend e Google sono società che possono
-              trattare dati anche fuori dallo Spazio economico europeo, o
-              tramite infrastrutture in più paesi. Il codice del sito non
-              documenta la regione del progetto Supabase né le clausole
-              contrattuali di ciascun fornitore. Dove un trasferimento avviene,
-              si applicano le garanzie previste dal GDPR e quelle messe a
-              disposizione dal fornitore.
+              Il database è in Irlanda. Le funzioni del sito girano a Dublino,
+              e la ricerca POD usa anche Francoforte. Vercel, Supabase, Resend
+              e Google possono comunque trattare dati anche fuori dallo Spazio
+              economico europeo. In quel caso i trasferimenti si basano sulle
+              garanzie previste dal GDPR, come il EU-US Data Privacy Framework
+              o le clausole contrattuali tipo della Commissione europea, secondo
+              quanto previsto nelle condizioni di trattamento di ciascun
+              fornitore.
             </p>
           </Section>
 
@@ -247,9 +283,7 @@ export default function PrivacyPage() {
             <ul className="list-disc space-y-2 pl-5">
               <li>
                 Codice di conferma della mail quotidiana, della CER e degli
-                avvisi: scade dopo 10 minuti. I codici Anno Luce di
-                collegamento scadono dopo 20 minuti; quelli di aggiornamento
-                dopo 7 giorni.
+                avvisi: scade dopo 10 minuti.
               </li>
               <li>
                 Email di un avviso mai confermata: viene cancellata dopo 24
@@ -268,13 +302,12 @@ export default function PrivacyPage() {
                 resta raggiungibile finché il promemoria è attivo.
               </li>
               <li>
-                Stime salvate sull’account: le versioni restano nella
-                cronologia. Il codice tiene aperta la pagina della versione
-                per 3650 giorni.
+                Stime salvate sull’account e relativa cronologia: restano
+                finché esiste l’account.
               </li>
               <li>
-                Log MCP grezzi: 90 giorni, poi vengono cancellati. I totali
-                giornalieri aggregati restano, senza il dettaglio della
+                Registri MCP dettagliati: 90 giorni, poi vengono cancellati.
+                I totali giornalieri restano, senza il dettaglio della
                 singola chiamata.
               </li>
               <li>
@@ -284,14 +317,14 @@ export default function PrivacyPage() {
               </li>
             </ul>
             <p>
-              Dove il codice non fissa una scadenza, i dati restano finché
-              non li cancelli tu o non ci chiedi di cancellarli. Rientrano
-              in questo caso: l’iscrizione alla mail quotidiana anche dopo
-              l’annullo (l’indirizzo resta segnato come disiscritto), le
-              richieste CER, il feedback, gli eventi delle lezioni, gli
-              account Anno Luce e le relative stime, i consensi OAuth, le
-              soppressioni dopo bounce o reclamo, i registri di invio della
-              mail quotidiana e gli eventi del webhook Resend.
+              Gli altri dati restano finché il servizio è attivo o finché non
+              ci chiedi di cancellarli. Rientrano in questo caso l’iscrizione
+              alla mail quotidiana anche dopo l’annullo (l’indirizzo resta
+              segnato come disiscritto), le richieste CER, le segnalazioni,
+              gli eventi delle lezioni, gli account Anno Luce, i consensi
+              degli assistenti collegati, gli indirizzi esclusi dopo un
+              messaggio non recapitato o un reclamo, i registri di invio
+              della mail quotidiana e gli avvisi di consegna di Resend.
             </p>
           </Section>
 
@@ -308,8 +341,8 @@ export default function PrivacyPage() {
                 Mail quotidiana: link di annullo in fondo a ogni messaggio.
               </li>
               <li>
-                Avvisi: cancellazione dal token, dal link nelle email o nel
-                webhook.
+                Avvisi: cancellazione con la chiave di gestione, dal link
+                nelle email o nell’aggiornamento automatico.
               </li>
               <li>
                 Promemoria Anno Luce senza account: link di disiscrizione
@@ -333,14 +366,9 @@ export default function PrivacyPage() {
             <p>
               Hai anche il diritto di proporre reclamo al Garante per la
               protezione dei dati personali,{" "}
-              <a
-                href="https://www.garanteprivacy.it"
-                className={linkClass}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <ExternalLink href="https://www.garanteprivacy.it">
                 www.garanteprivacy.it
-              </a>
+              </ExternalLink>
               .
             </p>
           </Section>
@@ -363,12 +391,13 @@ export default function PrivacyPage() {
               </li>
               <li>
                 Cookie di sessione di Supabase Auth, solo sulle pagine Anno
-                Luce e sulle relative API, per tenerti collegato.
+                Luce e sulle relative funzioni del sito, per tenerti collegato.
               </li>
               <li>
                 <span className="font-mono text-sm text-foreground">cer_signup_proof</span>:
-                cookie tecnico, httpOnly, che prova la conferma dell’email
-                durante la richiesta CER. Dura 2 ore.
+                cookie tecnico che prova la conferma dell’email durante la
+                richiesta CER. Non è leggibile dagli script della pagina e
+                dura 2 ore.
               </li>
             </ul>
             <p>
@@ -384,7 +413,7 @@ export default function PrivacyPage() {
             <p>
               Il server MCP su{" "}
               <span className="font-mono text-sm text-foreground">/api/mcp</span> permette
-              a Claude, ChatGPT e ad altri client di leggere prezzi, mix,
+              a Claude, ChatGPT e ad altre applicazioni di leggere prezzi, mix,
               offerte e di usare gli stessi servizi del sito. Le istruzioni
               sono nella pagina{" "}
               <Link href="/mcp" className={linkClass}>
@@ -403,20 +432,20 @@ export default function PrivacyPage() {
               l’accesso. Nella pagina di consenso vedi l’email dell’account,
               il nome dell’assistente e l’indirizzo di destinazione. Se
               autorizzi, l’assistente può vedere l’email e vedere, creare e
-              aggiornare le stime private. Condivisione, webhook e altre
-              impostazioni restano sul sito. Puoi revocare il collegamento
-              dal profilo.
+              aggiornare le stime private. Condivisione, aggiornamenti
+              automatici e altre impostazioni restano sul sito. Puoi revocare
+              il collegamento dal profilo.
             </p>
             <p>
-              Ogni chiamata MCP lascia un log tecnico, ripulito dai dati
-              più sensibili, per 90 giorni. Il feedback inviato da un
-              assistente viene letto dal team e non apre un ticket con
+              Ogni chiamata MCP lascia un registro tecnico, ripulito dai dati
+              più sensibili, per 90 giorni. Le segnalazioni inviate da un
+              assistente vengono lette dal team e non aprono una pratica con
               risposta automatica.
             </p>
             <p>
               L’assistente che usi è un servizio distinto, con la propria
               informativa. Quello che scrivi nella chat di Claude, ChatGPT
-              o di un altro client è trattato anche da quel fornitore.
+              o di un’altra applicazione è trattato anche da quel fornitore.
             </p>
           </Section>
 
@@ -449,5 +478,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         {children}
       </div>
     </section>
+  );
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} className={linkClass} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
   );
 }
