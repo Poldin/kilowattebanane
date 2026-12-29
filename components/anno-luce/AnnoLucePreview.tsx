@@ -1,4 +1,4 @@
-import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
+import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge } from "@/components/anno-luce/offer-style";
 import {
@@ -52,7 +52,7 @@ export function AnnoLucePreview({
       <div className="overflow-hidden rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
         <p className="text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
           <span className="whitespace-nowrap">
-            Stima <AnnoLuceBrand className="text-[0.86em] leading-none" />
+            <AnnoLuceText text="Stima Anno Luce" />
           </span>{" "}
           <span className="whitespace-nowrap tabular-nums">€{euro0.format(LANDING_PREVIEW_BEST_EUR)}</span>
           {" · "}

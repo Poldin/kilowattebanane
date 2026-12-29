@@ -1,3 +1,4 @@
+import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
 import { AI_MARKS, type AiMark } from "@/components/ai-assistant-marks";
 import { MCP_INSTALL_LINKS, MCP_MANUAL_MARKS } from "@/lib/mcp/connect-install";
 import { MCP_ENDPOINT_URL } from "@/lib/mcp/connect-prompt";
@@ -101,7 +102,9 @@ export function AnnoLuceConnect() {
             </a>
             .
           </li>
-          <li>Lascia l&apos;autenticazione vuota, salva e incolla il prompt Anno Luce.</li>
+          <li>
+            <AnnoLuceText text="Lascia l'autenticazione vuota, salva e incolla il prompt Anno Luce." />
+          </li>
         </ol>
         <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
           In Claude, da computer, puoi anche usare il link qui sopra. In ChatGPT, da Plugins aggiungi un
