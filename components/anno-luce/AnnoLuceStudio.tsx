@@ -8,6 +8,7 @@ import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
+import { annoLuceOwnedCopyInstructions } from "@/lib/mcp/connect-prompt";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
@@ -142,6 +143,7 @@ export function AnnoLuceStudio({
       annual_consumption_kwh: useMonthly ? undefined : draft.annual_consumption_kwh,
     },
     nextUpdateAt,
+    mcpInstructions: mode === "owner" && forecastId ? annoLuceOwnedCopyInstructions(forecastId) : null,
   });
 
   function toggleAccordion(next: Accordion) {

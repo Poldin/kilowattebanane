@@ -1,9 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { publicSiteUrl } from "@/lib/app-url";
-import { ANNO_LUCE_TABLE, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { ANNO_LUCE_TABLE, loadAnnoLuceSnapshot, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
-import { essentialForecastInput } from "@/lib/anno-luce/update-input";
+import {
+  alignStoredForecastInput,
+  applyForecastParameterUpdate,
+  storedInputAfterForecast,
+  storedMonthlyKwh,
+  type ForecastParameterPatch,
+} from "@/lib/anno-luce/update-input";
 import { snapshotHoldUntil } from "@/lib/anno-luce/schedule";
 import {
   ANNO_LUCE_LINK_CODE_TTL_MS,
@@ -404,21 +410,53 @@ export async function consumeLinkCode(raw: string) {
   return { ok: true as const, userId: String(data.user_id) };
 }
 
+function monthlyTotalsMatch(stored: AnnoLuceInput, snapshotKwh: number[] | undefined) {
+  const monthly = storedMonthlyKwh(stored);
+  if (!monthly || monthly.length !== 12 || !snapshotKwh || snapshotKwh.length !== 12) return false;
+  return monthly.every((value, index) => Math.abs(value - (snapshotKwh[index] ?? Number.NaN)) < 0.05);
+}
+
+async function snapshotStartMonthForOwned(owned: AnnoLuceForecastRow) {
+  if (owned.forecast_input.start_month) return owned.forecast_input.start_month;
+  const latest = await loadAnnoLuceSnapshot(owned.latest_snapshot_id);
+  if (latest.status === "ok") {
+    const payload = latest.row.payload;
+    if (payload.input?.start_month) return payload.input.start_month;
+    if (monthlyTotalsMatch(owned.forecast_input, payload.profile.kwhByMonth)) {
+      return payload.window.startMonth;
+    }
+  }
+  const versions = await listForecastVersions(owned.id, owned.user_id);
+  if (versions[0]) {
+    const first = await loadAnnoLuceSnapshot(versions[0].snapshot_id);
+    if (first.status === "ok") return first.row.payload.window.startMonth;
+  }
+  if (latest.status === "ok") return latest.row.payload.window.startMonth;
+  return null;
+}
+
 export async function attachForecastToAccount(options: {
   userId: string;
   snapshotId: string;
   input: AnnoLuceInput;
   forecast: AnnoLuceForecast;
+  label?: string | null;
   now?: Date;
 }) {
   const now = options.now ?? new Date();
   const nextIso = nextUpdateAtFor(romeDayStart(romeDay(now)) ?? now, "monthly").toISOString();
+  const label = options.label?.trim() ?? "";
+  if (label.length > 40) {
+    throw new Error("Il nome della stima può avere al massimo 40 caratteri.");
+  }
+  const storedInput = storedInputAfterForecast(options.input, options.forecast.window.startMonth);
   const client = createSecretClient();
   const { data, error } = await client
     .from(ANNO_LUCE_FORECASTS)
     .insert({
       user_id: options.userId,
-      forecast_input: essentialForecastInput(options.input),
+      label: label || null,
+      forecast_input: storedInput,
       latest_snapshot_id: options.snapshotId,
       next_update_at: nextIso,
       update_frequency: "monthly",
@@ -442,8 +480,8 @@ export async function attachForecastToAccount(options: {
   await ensureDefaultReminder({
     id: String(data.id),
     user_id: options.userId,
-    label: null,
-    forecast_input: essentialForecastInput(options.input),
+    label: label || null,
+    forecast_input: storedInput,
     latest_snapshot_id: options.snapshotId,
     next_update_at: nextIso,
     update_frequency: "monthly",
@@ -587,7 +625,7 @@ export async function persistOwnedRecalculation(options: {
   const { error } = await client
     .from(ANNO_LUCE_FORECASTS)
     .update({
-      forecast_input: essentialForecastInput(options.input),
+      forecast_input: storedInputAfterForecast(options.input, forecast.window.startMonth),
       latest_snapshot_id: saved.id,
       last_annual_eur: recommendedAnnual(forecast),
       last_update_at: new Date().toISOString(),
@@ -667,19 +705,45 @@ export async function consumeUpdateCode(raw: string) {
 export async function applyOwnedForecastUpdate(options: {
   userId: string;
   forecastId: string;
-  lastMonthKwh: number;
+  lastMonthKwh?: number;
   currentOffer?: AnnoLuceInput["current_offer"];
+  parameters?: ForecastParameterPatch;
+  name?: string | null;
   now?: Date;
 }) {
   const owned = await ownedForecastById(options.forecastId, options.userId);
   if (!owned) return { ok: false as const, error: "Previsione non trovata. Nothing was estimated." };
-  const { applyMonthlyUpdate } = await import("@/lib/anno-luce/update-input");
+  const parameters = { ...(options.parameters ?? {}) };
+  if (options.currentOffer) parameters.current_offer = options.currentOffer;
+  const hasParameters = Object.values(parameters).some((value) => value !== undefined);
+  const renaming = options.name !== undefined;
+  if (options.lastMonthKwh == null && !hasParameters && !renaming) {
+    return { ok: false as const, error: "Pass at least one change. Nothing was estimated." };
+  }
+  if (renaming) {
+    const renamed = await updateOwnedForecastSettings({
+      userId: options.userId,
+      forecastId: owned.id,
+      label: options.name,
+    });
+    if (!renamed.ok) return { ok: false as const, error: renamed.error };
+  }
+  if (options.lastMonthKwh == null && !hasParameters) {
+    return {
+      ok: true as const,
+      forecast: null,
+      forecastId: owned.id,
+      nextUpdateAt: owned.next_update_at,
+      renamed: true as const,
+    };
+  }
   const now = options.now ?? new Date();
-  const input = applyMonthlyUpdate(
-    owned.forecast_input,
-    { last_month_kwh: options.lastMonthKwh, current_offer: options.currentOffer },
+  const snapshotStart = await snapshotStartMonthForOwned(owned);
+  const input = applyForecastParameterUpdate(owned.forecast_input, parameters, {
+    lastMonthKwh: options.lastMonthKwh,
+    snapshotStartMonth: snapshotStart,
     now,
-  );
+  });
   const saved = await persistOwnedRecalculation({
     userId: options.userId,
     forecastId: owned.id,
@@ -692,7 +756,28 @@ export async function applyOwnedForecastUpdate(options: {
     forecast: saved.forecast,
     forecastId: owned.id,
     nextUpdateAt: owned.next_update_at,
+    renamed: renaming,
   };
+}
+
+export async function deleteOwnedForecast(options: {
+  userId: string;
+  forecastId: string;
+  confirm: boolean;
+}) {
+  if (!options.confirm) {
+    return { ok: false as const, error: "Pass confirm true to delete this forecast. Nothing was changed." };
+  }
+  const owned = await ownedForecastById(options.forecastId, options.userId);
+  if (!owned) return { ok: false as const, error: "Forecast not found for this account. Nothing was changed." };
+  const client = createSecretClient();
+  const { error } = await client
+    .from(ANNO_LUCE_FORECASTS)
+    .delete()
+    .eq("id", owned.id)
+    .eq("user_id", options.userId);
+  if (error) throw new Error(error.message);
+  return { ok: true as const, forecast_id: owned.id };
 }
 
 export function claimDecision(row: {
@@ -797,7 +882,9 @@ export async function advanceOwnedForecastSchedule(row: AnnoLuceForecastRow) {
 }
 
 export async function recomputeOwnedForecastScheduled(row: AnnoLuceForecastRow, now: Date) {
-  const forecast = await runAnnoLuceForecast(row.forecast_input, now);
+  const snapshotStart = await snapshotStartMonthForOwned(row);
+  const input = alignStoredForecastInput(row.forecast_input, { snapshotStartMonth: snapshotStart, now });
+  const forecast = await runAnnoLuceForecast(input, now);
   const saved = await saveAnnoLuceSnapshot(forecast);
   await rememberOwnedSnapshot(row.id, row.user_id, saved.id);
   await recordForecastVersion({
@@ -817,6 +904,7 @@ export async function recomputeOwnedForecastScheduled(row: AnnoLuceForecastRow, 
   const { error } = await client
     .from(ANNO_LUCE_FORECASTS)
     .update({
+      forecast_input: storedInputAfterForecast(input, forecast.window.startMonth),
       latest_snapshot_id: saved.id,
       next_update_at: nextIso,
       last_annual_eur: nextAnnual,

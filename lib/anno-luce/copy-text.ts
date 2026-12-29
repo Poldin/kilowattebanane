@@ -16,11 +16,14 @@ export function annoLuceCopyMarkdown(options: {
   selectedOffers: AnnoLuceOfferForecast[];
   editedInput?: AnnoLuceInput;
   nextUpdateAt?: string | null;
+  mcpInstructions?: string | null;
 }) {
   const input = options.editedInput ?? inputFromForecast(options.forecast);
-  const lines: string[] = [
-    "# Anno Luce",
-    options.pageUrl,
+  const lines: string[] = ["# Anno Luce", options.pageUrl];
+  if (options.mcpInstructions) {
+    lines.push("", options.mcpInstructions);
+  }
+  lines.push(
     "",
     "## Parametri",
     ...parameterLines(input, options.forecast),
@@ -28,7 +31,7 @@ export function annoLuceCopyMarkdown(options: {
     "## Periodo",
     options.forecast.window.label,
     `Attivazione: ${options.forecast.window.activationDate}`,
-  ];
+  );
   if (options.nextUpdateAt) {
     lines.push(`Prossimo aggiornamento: ${formatDay(options.nextUpdateAt)}`);
   }
