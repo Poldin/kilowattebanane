@@ -52,7 +52,6 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
         </p>
         <AnnoLuceView
           forecast={fixtureForecast(version.annual_eur ?? 1200, version.best_offer_name ?? "Fisso")}
-          expiresAt={version.created_at}
           mode="history"
         />
         <AnnoLuceVersionHistory
@@ -112,7 +111,7 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
           Torna alla stima attuale
         </Link>
       </p>
-      <AnnoLuceView forecast={loaded.row.payload} expiresAt={loaded.row.expires_at} mode="history" />
+      <AnnoLuceView forecast={loaded.row.payload} mode="history" />
       <AnnoLuceVersionHistory forecastId={owned.id} versions={versions} openVersionId={version.id} />
       <AnnoLuceDisclaimer />
     </>,

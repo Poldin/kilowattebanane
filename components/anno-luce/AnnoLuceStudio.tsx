@@ -86,7 +86,6 @@ function monthNote(offer: AnnoLuceOfferForecast | null, index: number, windowMon
 export function AnnoLuceStudio({
   snapshotId,
   initialForecast,
-  expiresAt,
   nextUpdateAt = null,
   mode = "anonymous",
   forecastId = null,
@@ -94,7 +93,6 @@ export function AnnoLuceStudio({
 }: {
   snapshotId: string;
   initialForecast: AnnoLuceForecast;
-  expiresAt: string;
   nextUpdateAt?: string | null;
   mode?: "anonymous" | "owner" | "public" | "history";
   forecastId?: string | null;
@@ -113,12 +111,6 @@ export function AnnoLuceStudio({
   const activeOffers = offers.filter((offer) => activeKeys.includes(offerKey(offer)));
   const rankedActiveOffers = activeOffers.toSorted((a, b) => a.annualEur - b.annualEur);
   const best = bestActive(activeOffers);
-  const expiry = new Intl.DateTimeFormat("it-IT", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "Europe/Rome",
-  }).format(new Date(expiresAt));
   const nextUpdateLabel =
     nextUpdateAt && mode !== "owner" && mode !== "history"
       ? new Intl.DateTimeFormat("it-IT", {
@@ -399,22 +391,6 @@ export function AnnoLuceStudio({
           </tbody>
         </table>
       </div>
-
-      <details className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-        <summary className="cursor-pointer text-sm font-medium">Metodo, ipotesi e scadenza del link</summary>
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
-          {forecast.assumptions.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-          <li>
-            {mode === "history"
-              ? "Questa versione è in sola lettura."
-              : nextUpdateAt
-                ? "Questo link resta attivo finché gli aggiornamenti mensili sono attivi."
-                : `Questo link anonimo scade il ${expiry}.`}
-          </li>
-        </ul>
-      </details>
     </article>
   );
 }
