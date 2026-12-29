@@ -53,6 +53,30 @@ export function nextReminderDueAt(dueAt: string, recurrence: ReminderRecurrence)
   return nextUpdateAtFor(new Date(dueAt), recurrence).toISOString();
 }
 
+export function notificationDeliverySucceeded(options: {
+  wantsEmail: boolean;
+  wantsWebhook: boolean;
+  emailDelivered: boolean;
+  webhookDelivered: boolean;
+}) {
+  if (!options.wantsEmail && !options.wantsWebhook) return true;
+  return (options.wantsEmail && options.emailDelivered) || (options.wantsWebhook && options.webhookDelivered);
+}
+
+export function defaultReminderAction(options: {
+  dueAt: string;
+  nextUpdateAt: string;
+  lastUpdateAt: string | null;
+}): "recompute" | "advance" | "retry" {
+  if (new Date(options.nextUpdateAt).getTime() > new Date(options.dueAt).getTime()) return "retry";
+  if (options.lastUpdateAt && romeDay(options.lastUpdateAt) >= romeDay(options.dueAt)) return "advance";
+  return "recompute";
+}
+
+export function uncheckedSinceFilter(column: string, iso: string) {
+  return `${column}.is.null,${column}.lt."${iso}"`;
+}
+
 export function formatNotificationDay(iso: string | Date) {
   const date = typeof iso === "string" ? new Date(iso) : iso;
   return new Intl.DateTimeFormat("it-IT", {

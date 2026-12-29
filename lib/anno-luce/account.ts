@@ -779,6 +779,23 @@ async function claimOwnedUpdate(row: AnnoLuceForecastRow, now: Date) {
   return Boolean(data?.length);
 }
 
+export async function advanceOwnedForecastSchedule(row: AnnoLuceForecastRow) {
+  const chosen = romeDayStart(romeDay(row.next_update_at)) ?? new Date(row.next_update_at);
+  const nextIso = nextUpdateAtFor(chosen, row.update_frequency).toISOString();
+  await holdSnapshot(row.latest_snapshot_id, nextIso);
+  const client = createSecretClient();
+  const { error } = await client
+    .from(ANNO_LUCE_FORECASTS)
+    .update({
+      next_update_at: nextIso,
+      update_claimed_for: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", row.id);
+  if (error) throw new Error(error.message);
+  return nextIso;
+}
+
 export async function recomputeOwnedForecastScheduled(row: AnnoLuceForecastRow, now: Date) {
   const forecast = await runAnnoLuceForecast(row.forecast_input, now);
   const saved = await saveAnnoLuceSnapshot(forecast);

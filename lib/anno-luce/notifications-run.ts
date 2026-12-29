@@ -3,6 +3,7 @@ import { publicSiteUrl } from "@/lib/app-url";
 import {
   ANNO_LUCE_FORECASTS,
   accountEmail,
+  advanceOwnedForecastSchedule,
   bestOffer,
   claimDecision,
   ownedForecastById,
@@ -14,15 +15,18 @@ import {
 import { romeDay, romeDayStart } from "@/lib/anno-luce/day";
 import { sendAnnoLuceNotificationsEmail } from "@/lib/anno-luce/mail";
 import {
+  defaultReminderAction,
   freshOfferAlerts,
   groupNotificationMessage,
   nextReminderDueAt,
+  notificationDeliverySucceeded,
   offerWatchAlerts,
   parseVariationAlertKey,
   reminderIsDue,
   reminderNotice,
   scheduledUpdateNotice,
   shouldSendVariationAlert,
+  uncheckedSinceFilter,
   variationAlertKey,
   variationNotice,
   variationReason,
@@ -164,9 +168,12 @@ async function collectDueReminders(
     const group = await pendingFor(pending, forecast);
 
     if (reminder.is_default) {
-      const alreadyUpdatedToday =
-        forecast.last_update_at != null && romeDay(forecast.last_update_at) === romeDay(now);
-      if (!alreadyUpdatedToday) {
+      const action = defaultReminderAction({
+        dueAt: reminder.due_at,
+        nextUpdateAt: forecast.next_update_at,
+        lastUpdateAt: forecast.last_update_at,
+      });
+      if (action === "recompute") {
         if (claimDecision({ ...forecast, now }) !== "claim") {
           stats.skipped += 1;
           continue;
@@ -184,6 +191,16 @@ async function collectDueReminders(
           stats.failed += 1;
           console.error("anno-luce owned update", updateError instanceof Error ? updateError.message : "error");
           await releaseClaim(forecast);
+          continue;
+        }
+      } else if (action === "advance") {
+        try {
+          const nextIso = await advanceOwnedForecastSchedule(forecast);
+          group.forecast = { ...forecast, next_update_at: nextIso };
+          group.items.push(reminderNotice(reminder.action_text));
+        } catch (advanceError) {
+          stats.failed += 1;
+          console.error("anno-luce schedule advance", advanceError instanceof Error ? advanceError.message : "error");
           continue;
         }
       } else {
@@ -218,7 +235,7 @@ async function collectOfferWatches(
     .from(ANNO_LUCE_OFFER_WATCHES)
     .select("id, forecast_id, user_id, offer_code, offer_name, snapshot, sent_keys, last_checked_at, active")
     .eq("active", true)
-    .or(`last_checked_at.is.null,last_checked_at.lt.${dayStart}`)
+    .or(uncheckedSinceFilter("last_checked_at", dayStart))
     .order("last_checked_at", { ascending: true, nullsFirst: true })
     .range(seen.size, seen.size + 79);
   if (error) throw new Error(error.message);
@@ -278,7 +295,7 @@ async function collectVariations(
     .from(ANNO_LUCE_FORECASTS)
     .select("id, user_id")
     .not("variation_threshold_pct", "is", null)
-    .or(`variation_checked_at.is.null,variation_checked_at.lt.${dayStart}`)
+    .or(uncheckedSinceFilter("variation_checked_at", dayStart))
     .order("variation_checked_at", { ascending: true, nullsFirst: true })
     .range(seen.size, seen.size + PAGE - 1);
   if (error) throw new Error(error.message);
@@ -352,8 +369,8 @@ async function deliverGroup(group: Pending, now: Date) {
   const wantsWebhook = Boolean(group.forecast.webhook_url);
   if (!wantsEmail && !wantsWebhook) return true;
 
-  let emailOk = !wantsEmail;
-  let webhookOk = !wantsWebhook;
+  let emailDelivered = false;
+  let webhookDelivered = false;
 
   if (wantsEmail) {
     const email = await accountEmail(group.forecast.user_id);
@@ -366,7 +383,7 @@ async function deliverGroup(group: Pending, now: Date) {
           pastePrompt,
           idempotencyKey: `anno-luce-notifications/${group.forecast.id}/${day}`,
         });
-        emailOk = true;
+        emailDelivered = true;
       } catch (mailError) {
         console.error("anno-luce notifications mail", mailError instanceof Error ? mailError.message : "error");
       }
@@ -391,13 +408,18 @@ async function deliverGroup(group: Pending, now: Date) {
         "anno_luce.notifications",
         `${group.forecast.id}:${day}`,
       );
-      webhookOk = result.ok;
+      webhookDelivered = result.ok;
     } catch (webhookError) {
       console.error("anno-luce notifications webhook", webhookError instanceof Error ? webhookError.message : "error");
     }
   }
 
-  return emailOk || webhookOk;
+  return notificationDeliverySucceeded({
+    wantsEmail,
+    wantsWebhook,
+    emailDelivered,
+    webhookDelivered,
+  });
 }
 
 async function markGroupDone(group: Pending, now: Date) {

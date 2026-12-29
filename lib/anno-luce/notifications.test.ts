@@ -8,8 +8,11 @@ import {
   offerWatchAlerts,
   offerWatchDisplayLine,
   reminderDisplayLine,
+  defaultReminderAction,
+  notificationDeliverySucceeded,
   reminderIsDue,
   reminderNotice,
+  uncheckedSinceFilter,
   shouldSendVariationAlert,
   variationAlertKey,
   variationDisplayLine,
@@ -83,6 +86,83 @@ describe("dated reminders", () => {
 
   it("does not advance a one-off reminder", () => {
     assert.equal(nextReminderDueAt(due, null), null);
+  });
+
+  it("does not recompute twice for the same default occurrence", () => {
+    assert.equal(
+      defaultReminderAction({
+        dueAt: due,
+        nextUpdateAt: due,
+        lastUpdateAt: "2026-12-29T08:00:00.000Z",
+      }),
+      "recompute",
+    );
+    assert.equal(
+      defaultReminderAction({
+        dueAt: due,
+        nextUpdateAt: due,
+        lastUpdateAt: "2027-01-29T08:00:00.000Z",
+      }),
+      "advance",
+    );
+    assert.equal(
+      defaultReminderAction({
+        dueAt: due,
+        nextUpdateAt: "2027-02-28T00:00:00.000Z",
+        lastUpdateAt: "2027-01-29T08:00:00.000Z",
+      }),
+      "retry",
+    );
+  });
+});
+
+describe("delivery success", () => {
+  it("requires a configured channel to actually succeed", () => {
+    assert.equal(
+      notificationDeliverySucceeded({
+        wantsEmail: true,
+        wantsWebhook: false,
+        emailDelivered: false,
+        webhookDelivered: false,
+      }),
+      false,
+    );
+    assert.equal(
+      notificationDeliverySucceeded({
+        wantsEmail: false,
+        wantsWebhook: true,
+        emailDelivered: false,
+        webhookDelivered: false,
+      }),
+      false,
+    );
+    assert.equal(
+      notificationDeliverySucceeded({
+        wantsEmail: true,
+        wantsWebhook: true,
+        emailDelivered: false,
+        webhookDelivered: true,
+      }),
+      true,
+    );
+    assert.equal(
+      notificationDeliverySucceeded({
+        wantsEmail: false,
+        wantsWebhook: false,
+        emailDelivered: false,
+        webhookDelivered: false,
+      }),
+      true,
+    );
+  });
+});
+
+describe("PostgREST unchecked filter", () => {
+  it("quotes ISO timestamps in or() filters", () => {
+    assert.equal(
+      uncheckedSinceFilter("last_checked_at", "2026-12-29T00:00:00.000Z"),
+      'last_checked_at.is.null,last_checked_at.lt."2026-12-29T00:00:00.000Z"',
+    );
   });
 });
 
