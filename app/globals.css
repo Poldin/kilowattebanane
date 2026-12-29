@@ -1263,19 +1263,20 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .anno-luce-supplier-marquee {
-    overflow: visible;
+    overflow-x: auto;
     mask-image: none;
+    scrollbar-width: none;
+  }
+
+  .anno-luce-supplier-marquee::-webkit-scrollbar {
+    display: none;
   }
 
   .anno-luce-supplier-track {
-    width: auto;
-    flex-wrap: wrap;
     animation: none;
   }
 
   .anno-luce-supplier-set {
-    flex-wrap: wrap;
-    padding-right: 1rem;
     padding-left: 1rem;
   }
 
