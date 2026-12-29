@@ -4,9 +4,6 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceAccountHome } from "@/components/anno-luce/AnnoLuceAccountHome";
-import { AnnoLuceConnectedAssistants } from "@/components/anno-luce/AnnoLuceConnectedAssistants";
-import { listConnectedAssistants } from "@/lib/anno-luce/oauth-grants";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { ensureAnnoLuceAccount, listOwnedForecasts } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import {
@@ -18,7 +15,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Account · Anno Luce",
+  title: "Le tue stime · Anno Luce",
   robots: { index: false, follow: false },
 };
 
@@ -34,10 +31,7 @@ export default async function AnnoLuceAccountPage({ searchParams }: Props) {
             { id: FIXTURE_FORECAST_B, label: "Simulazione", annualEur: 980 },
           ]
         : [];
-    return accountShell(forecasts, [
-      { clientId: "fixture-claude", name: "Claude", grantedAt: "2026-12-20T10:00:00.000Z" },
-      { clientId: "fixture-chatgpt", name: "ChatGPT", grantedAt: "2026-12-22T10:00:00.000Z" },
-    ]);
+    return accountShell(forecasts);
   }
 
   const user = await getAnnoLuceUser();
@@ -56,35 +50,24 @@ export default async function AnnoLuceAccountPage({ searchParams }: Props) {
     console.error("anno-luce forecasts", error instanceof Error ? error.message : "error");
   }
 
-  let assistants: Awaited<ReturnType<typeof listConnectedAssistants>> = [];
-  try {
-    assistants = await listConnectedAssistants();
-  } catch (error) {
-    console.error("anno-luce assistants", error instanceof Error ? error.message : "error");
-  }
-
   return accountShell(
     forecasts.map((row) => ({
       id: row.id,
       label: row.label,
       annualEur: row.last_annual_eur,
     })),
-    assistants,
   );
 }
 
 function accountShell(
   forecasts: Array<{ id: string; label: string | null; annualEur: number | null }>,
-  assistants: Array<{ clientId: string; name: string; grantedAt: string }>,
 ) {
   return (
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
-        <Header />
+        <Header accountSignedIn />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <AnnoLuceAccountHome forecasts={forecasts} />
-          <AnnoLuceConnectedAssistants assistants={assistants} />
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>

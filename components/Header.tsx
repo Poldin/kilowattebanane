@@ -36,10 +36,12 @@ export function Header({
   partner,
   logoHref,
   hideAccountButton = false,
+  accountSignedIn,
 }: {
   partner?: HeaderPartner;
   logoHref?: string;
   hideAccountButton?: boolean;
+  accountSignedIn?: boolean;
 } = {}) {
   const pathname = usePathname();
   const isCerPage = CER_HEADER_PATHS.has(pathname);
@@ -91,7 +93,9 @@ export function Header({
             >
               offerte
             </Link>
-            {isAnnoLucePage && !hideAccountButton ? <AnnoLuceAccountButton /> : null}
+            {isAnnoLucePage && !hideAccountButton ? (
+              <AnnoLuceAccountButton initialSignedIn={accountSignedIn} />
+            ) : null}
             {isAnnoLucePage ? null : (
               <button
                 type="button"

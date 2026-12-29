@@ -13,6 +13,20 @@ export function annoLuceFixtureEnabled() {
 export const FIXTURE_FORECAST_A = "11111111-1111-4111-8111-111111111111";
 export const FIXTURE_FORECAST_B = "22222222-2222-4222-8222-222222222222";
 export const FIXTURE_SHARE_ID = "fixtureShareId0001";
+export const FIXTURE_ACCOUNT_EMAIL = "mario@example.com";
+
+export const FIXTURE_ASSISTANTS = [
+  { clientId: "fixture-claude", name: "Claude", grantedAt: "2026-12-20T10:00:00.000Z" },
+  { clientId: "fixture-chatgpt", name: "ChatGPT", grantedAt: "2026-12-22T10:00:00.000Z" },
+] as const;
+
+export const FIXTURE_PASSKEYS = [
+  {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    friendlyName: "Questo dispositivo",
+    createdAt: "2026-12-20T10:00:00.000Z",
+  },
+] as const;
 
 export function fixtureVersions() {
   return [

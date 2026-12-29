@@ -343,7 +343,7 @@ export function AnnoLuceLoginForm({
       const supabase = createClient();
       const { error: registerError } = await supabase.auth.registerPasskey();
       if (registerError) {
-        setError("Passkey non attivata. Puoi riprovare dall'account.");
+        setError("Passkey non attivata. Puoi riprovare dal profilo.");
       }
       await goAfterLogin();
     } catch {
@@ -379,7 +379,7 @@ export function AnnoLuceLoginForm({
         {header}
         <p className="text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
           Account confermato. Puoi attivare una passkey su questo dispositivo per entrare più
-          rapidamente. Se salti questo passaggio, potrai attivarla in seguito dalla pagina Account.
+          rapidamente. Se salti questo passaggio, potrai attivarla in seguito dalla pagina Profilo.
         </p>
         <button
           type="button"
