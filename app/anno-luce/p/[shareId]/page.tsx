@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { decideShareAccess, publicSharePayloadSafe } from "@/lib/anno-luce/access";
 import { forecastByShareId } from "@/lib/anno-luce/account";
@@ -77,7 +76,6 @@ function shareShell(children: React.ReactNode) {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           {children}
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>
