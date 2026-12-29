@@ -5,7 +5,6 @@ import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import {
   listForecastVersions,
@@ -153,7 +152,6 @@ function shell(children: React.ReactNode) {
         <Header accountSignedIn />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           {children}
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>

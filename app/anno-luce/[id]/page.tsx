@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { ownedForecastBySnapshot, ownedForecastPath } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
@@ -69,7 +68,6 @@ export default async function AnnoLucePage({ params }: Props) {
               kind={loaded.status === "expired" ? "expired" : loaded.status === "unavailable" ? "unavailable" : "missing"}
             />
           )}
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>
@@ -84,7 +82,6 @@ function missingPage(kind: "missing" | "unavailable") {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <AnnoLuceMissing kind={kind} />
-          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>
