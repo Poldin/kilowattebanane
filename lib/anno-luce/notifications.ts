@@ -264,15 +264,30 @@ export function groupNotificationMessage(items: NotificationItem[]) {
   return paragraphs.join("\n\n");
 }
 
+export type NotificationDisplayType = "reminder" | "offer" | "variation";
+
+export type NotificationDisplayItem = {
+  type: NotificationDisplayType;
+  text: string;
+};
+
 export function notificationDisplayLines(options: {
   reminders: Array<{ dueAt: string; actionText: string }>;
   offers: Array<{ name: string }>;
   variationThresholdPct: number | null;
-}) {
+}): NotificationDisplayItem[] {
   return [
-    ...options.reminders.map((row) => reminderDisplayLine(row.dueAt, row.actionText)),
-    ...options.offers.map((row) => offerWatchDisplayLine(row.name)),
-    ...(options.variationThresholdPct != null ? [variationDisplayLine(options.variationThresholdPct)] : []),
+    ...options.reminders.map((row) => ({
+      type: "reminder" as const,
+      text: reminderDisplayLine(row.dueAt, row.actionText),
+    })),
+    ...options.offers.map((row) => ({
+      type: "offer" as const,
+      text: offerWatchDisplayLine(row.name),
+    })),
+    ...(options.variationThresholdPct != null
+      ? [{ type: "variation" as const, text: variationDisplayLine(options.variationThresholdPct) }]
+      : []),
   ];
 }
 

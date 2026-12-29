@@ -46,9 +46,14 @@ describe("notification display lines", () => {
       offers: [{ name: "Enel Flex" }],
       variationThresholdPct: 10,
     });
-    assert.equal(lines[0], "29 gennaio · Aggiorna la stima con i nuovi consumi");
+    assert.deepEqual(lines[0], {
+      type: "reminder",
+      text: "29 gennaio · Aggiorna la stima con i nuovi consumi",
+    });
+    assert.equal(lines[1]?.type, "offer");
+    assert.equal(lines[2]?.type, "variation");
     assert.equal(lines.length, 3);
-    assert.doesNotMatch(lines.join(" "), /email|webhook|offer_code|forecast_id/i);
+    assert.doesNotMatch(lines.map((line) => line.text).join(" "), /email|webhook|offer_code|forecast_id/i);
   });
 });
 

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { ownedForecastBySnapshot, ownedForecastPath } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
@@ -57,12 +58,15 @@ export default async function AnnoLucePage({ params }: Props) {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           {loaded.status === "ok" ? (
-            <AnnoLuceView
-              snapshotId={id}
-              forecast={loaded.row.payload}
-              expiresAt={loaded.row.expires_at}
-              nextUpdateAt={monthly?.nextUpdateAt ?? null}
-            />
+            <>
+              <AnnoLuceView
+                snapshotId={id}
+                forecast={loaded.row.payload}
+                expiresAt={loaded.row.expires_at}
+                nextUpdateAt={monthly?.nextUpdateAt ?? null}
+              />
+              <AnnoLuceDisclaimer />
+            </>
           ) : (
             <AnnoLuceMissing
               kind={loaded.status === "expired" ? "expired" : loaded.status === "unavailable" ? "unavailable" : "missing"}

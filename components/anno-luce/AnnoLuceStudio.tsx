@@ -412,7 +412,6 @@ export function AnnoLuceStudio({
                 : `Questo link anonimo scade il ${expiry}.`}
           </li>
         </ul>
-        <p className="mt-3 text-sm text-neutral-500">{forecast.disclaimer}</p>
       </details>
     </article>
   );

@@ -1,3 +1,4 @@
+import type { NotificationDisplayItem } from "@/lib/anno-luce/notifications";
 import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 
 /** Local screenshot fixtures. Development only, never on Vercel. */
@@ -28,11 +29,11 @@ export const FIXTURE_PASSKEYS = [
   },
 ] as const;
 
-export function fixtureNotificationLines() {
+export function fixtureNotificationLines(): NotificationDisplayItem[] {
   return [
-    "29 gennaio · Aggiorna la stima con i nuovi consumi",
-    "Avviso se cambia Enel Flex",
-    "Avviso se la stima varia più del 10%",
+    { type: "reminder", text: "29 gennaio · Aggiorna la stima con i nuovi consumi" },
+    { type: "offer", text: "Avviso se cambia Enel Flex" },
+    { type: "variation", text: "Avviso se la stima varia più del 10%" },
   ];
 }
 
