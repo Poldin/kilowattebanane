@@ -1,15 +1,5 @@
 import Link from "next/link";
-import type { AnnoLuceVersionReason, AnnoLuceVersionRow } from "@/lib/anno-luce/account";
-
-const REASON_LABEL: Record<AnnoLuceVersionReason, string> = {
-  created: "Creazione",
-  recalculated: "Ricalcolo",
-  mcp_update: "Aggiornamento",
-  scheduled: "Aggiornamento programmato",
-};
-
-const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
-const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
+import type { AnnoLuceVersionRow } from "@/lib/anno-luce/account";
 
 function shortDate(iso: string) {
   return new Intl.DateTimeFormat("it-IT", {
@@ -28,78 +18,54 @@ function longDate(iso: string) {
   }).format(new Date(iso));
 }
 
+function versionHref(forecastId: string, versionId: string, latestId: string | undefined) {
+  if (versionId === latestId) return `/anno-luce/f/${forecastId}`;
+  return `/anno-luce/f/${forecastId}/v/${versionId}`;
+}
+
 export function AnnoLuceVersionHistory({
   forecastId,
   versions,
+  openVersionId,
 }: {
   forecastId: string;
   versions: AnnoLuceVersionRow[];
+  openVersionId?: string | null;
 }) {
   if (versions.length === 0) return null;
-  const euros = versions.map((row) => row.annual_eur ?? 0);
-  const max = Math.max(...euros, 1);
-  const min = Math.min(...euros);
-  const floor = Math.max(0, min - Math.max(40, (max - min) * 0.4));
-  const span = Math.max(max - floor, 1);
-  const currentId = versions[versions.length - 1]?.id;
+  const latestId = versions[versions.length - 1]?.id;
+  const openId = openVersionId ?? latestId;
 
   return (
-    <section className="mt-8 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-      <h2 className="text-base font-medium">Evoluzione della stima</h2>
-      <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-        La pagina si apre sulla stima migliore attuale. Le versioni precedenti restano consultabili.
-      </p>
-      <div className="mt-4 overflow-x-auto">
-        <div
-          className="flex h-36 items-end gap-1"
-          style={{ minWidth: versions.length > 6 ? `${versions.length * 44}px` : undefined }}
-        >
-          {versions.map((row) => {
-            const value = row.annual_eur ?? 0;
-            const height = Math.max(16, ((value - floor) / span) * 72);
-            return (
-              <div key={row.id} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                <span className="text-[11px] tabular-nums text-neutral-600 dark:text-neutral-400">
-                  €{euro0.format(Math.round(value))}
-                </span>
-                <div
-                  className="w-full max-w-10 rounded-t bg-amber-200 dark:bg-amber-300/70"
-                  style={{ height: `${height}px` }}
-                  title={`${longDate(row.created_at)} · €${euro0.format(Math.round(value))}`}
-                />
-                <span className="text-[10px] leading-tight text-neutral-500">{shortDate(row.created_at)}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <ol className="mt-4 divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
-        {versions
-          .slice()
-          .reverse()
-          .map((row) => (
-            <li key={row.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-baseline sm:justify-between">
-              <span>
-                {row.id === currentId ? (
-                  <span>
-                    {longDate(row.created_at)} · {REASON_LABEL[row.reason]} · attuale
-                  </span>
-                ) : (
-                  <Link href={`/anno-luce/f/${forecastId}/v/${row.id}`} className="underline">
-                    {longDate(row.created_at)} · {REASON_LABEL[row.reason]}
-                  </Link>
-                )}
-                {row.best_offer_name ? (
-                  <span className="text-neutral-500"> · {row.best_offer_name}</span>
-                ) : null}
-              </span>
-              <span className="tabular-nums text-neutral-600 dark:text-neutral-400">
-                {row.annual_eur == null ? "—" : `€${euro0.format(Math.round(row.annual_eur))}`}
-                {" · "}
-                {row.annual_kwh == null ? "—" : `${kwh0.format(Math.round(row.annual_kwh))} kWh`}
-              </span>
+    <section className="mt-6">
+      <h2 className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Evoluzione della stima</h2>
+      <ol className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+        {versions.map((row) => {
+          const latest = row.id === latestId;
+          const open = row.id === openId;
+          return (
+            <li key={row.id} className="shrink-0">
+              <Link
+                href={versionHref(forecastId, row.id, latestId)}
+                aria-current={open ? "page" : undefined}
+                aria-label={`Stima del ${longDate(row.created_at)}${latest ? ", ultima modifica" : ""}${
+                  open && !latest ? ", aperta" : ""
+                }`}
+                className={[
+                  "flex min-w-14 items-center justify-center rounded-md border px-2 py-1.5 text-[11px] leading-none tabular-nums",
+                  latest
+                    ? "border-amber-400 bg-amber-100 font-semibold text-neutral-900 dark:border-amber-300 dark:bg-amber-300/25 dark:text-amber-50"
+                    : "border-neutral-200 bg-neutral-50 text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300",
+                  open && !latest ? "ring-1 ring-neutral-400 dark:ring-neutral-500" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {shortDate(row.created_at)}
+              </Link>
             </li>
-          ))}
+          );
+        })}
       </ol>
     </section>
   );
