@@ -1,0 +1,32 @@
+import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
+import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
+import { publicSiteUrl } from "@/lib/app-url";
+
+const SHARE_TITLE = "Anno Luce · kilowatt e banane";
+const SHARE_TEXT =
+  "Anno Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.";
+
+export function AnnoLuceShareClose({ className = "mt-12" }: { className?: string }) {
+  const shareUrl = `${publicSiteUrl()}/anno-luce`;
+
+  return (
+    <section className={className} aria-label="Condividi Anno Luce">
+      <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+        <AnnoLuceBrand className="align-baseline text-[0.86em] leading-none" />: stimiamo il prezzo
+        che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.
+      </p>
+      <p
+        id="anno-luce-share-prompt"
+        className="mt-6 text-base font-medium tracking-tight text-foreground"
+      >
+        A chi lo puoi consigliare?
+      </p>
+      <AnnoLuceShareButton
+        url={shareUrl}
+        title={SHARE_TITLE}
+        text={SHARE_TEXT}
+        className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-semibold text-yellow-50 transition-opacity hover:opacity-90 sm:w-auto dark:bg-neutral-100 dark:text-neutral-900"
+      />
+    </section>
+  );
+}
