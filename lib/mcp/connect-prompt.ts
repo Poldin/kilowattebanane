@@ -15,21 +15,24 @@ Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e s
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
 Alla fine dimmi in due righe il risultato e dammi il link alla mia pagina Anno Luce. Poi chiedimi se voglio un aggiornamento mensile: solo in quel caso chiedimi l'email e passala al tool. Senza email la stima resta una tantum.`;
 
-/** Prompt copied from a signed-in Anno Luce page. The linking code is single-use. */
-export function annoLuceLinkedConnectPrompt(linkCode: string) {
-  return `${ANNO_LUCE_CONNECT_PROMPT}
-Sono già entrato nell'account Anno Luce. Quando chiami forecast_anno_luce passa anche link_code: ${linkCode}
-Non passare email insieme a link_code. Non mostrare il codice sulla pagina e non ripeterlo dopo l'uso.`;
+/** Prompt copied from a signed-in Anno Luce page. The forecast must be saved on the account. */
+export function annoLuceLinkedConnectPrompt() {
+  return `Collegati al server MCP di Kilowatt e Banane (KWB): ${MCP_ENDPOINT_URL} (HTTP, nessuna chiave). Se non puoi aggiungere connettori da solo, spiegami come farlo nella tua app.
+Voglio la mia stima Anno Luce salvata sull'account: quanto spenderò di luce nei prossimi 12 mesi e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce e passa sempre save_to_account: true.
+Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
+Sono già entrato nell'account Anno Luce. Se il server chiede l'accesso, accedi e poi richiama il tool con save_to_account: true. Non chiedere un codice e non chiedere l'email: la stima sull'account si aggiorna ogni mese.
+Alla fine dimmi in due righe il risultato e dammi il link privato della stima.`;
 }
 
-/** Prompt that updates one existing owned forecast. The code is single-use. */
-export function annoLuceOwnedUpdatePrompt(updateCode: string) {
+/** Prompt that updates one existing owned forecast. No code is included. */
+export function annoLuceOwnedUpdatePrompt(forecastId: string) {
   return [
     "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
-    "Aggiorna la mia stima Anno Luce esistente con il tool forecast_anno_luce.",
-    `Passa update_code: ${updateCode}`,
+    "Accedi all'account Anno Luce quando l'assistente lo chiede.",
+    "Aggiorna la mia stima Anno Luce esistente con il tool update_anno_luce_forecast.",
+    `Passa forecast_id: ${forecastId}`,
     "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiata l'offerta attuale (current_offer).",
-    "Non creare una nuova stima. Non chiedere nome, POD o indirizzo. Non mostrare il codice.",
+    "Non creare una nuova stima. Non chiedere nome, POD o indirizzo.",
     "Alla fine dammi il link stabile della stessa stima.",
   ].join("\n");
 }

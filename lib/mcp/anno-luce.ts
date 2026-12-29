@@ -17,6 +17,8 @@ import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@
 import { parseStartMonth } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
 import { PORTALE_CONSUMI_URL } from "@/lib/mcp/offers-inputs";
+import { legacyCodeAccountDecision } from "@/lib/anno-luce/code-account";
+import { currentMcpUser } from "@/lib/mcp/oauth-context";
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
@@ -68,9 +70,9 @@ const DESCRIPTION = `**Purpose:** Anno Luce: a 12-month energy flow (kWh) + cash
 
 **NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass name, POD or street address.
 
-**Account link (optional):** if the user copied the prompt from a signed-in Anno Luce page, pass link_code exactly as given. The code is single-use and short-lived. A valid code attaches the forecast to that account. An invalid, used or expired code stops the call. Do not invent a code. Never echo the code back.
+**Account:** without login this tool still creates an anonymous forecast and can start the existing email reminder (email, then update_token). Pass save_to_account true only when the user explicitly asks to save the forecast on their Anno Luce account; that call needs login. When the caller is already signed in, a new forecast is saved privately on that account with the default monthly update, unless one_off is true. Do not invent link_code or update_code. Codes issued earlier may still work until they expire, and a code cannot be used with a different signed-in account.
 
-**Monthly updates (optional):** after the first forecast, offer a monthly reminder. Ask for an email only if the user wants that reminder. Pass email to start the subscription. We send a confirmation link; reminders go out only after the address is confirmed. The response includes next_update_at and a private update_token: keep the token, never put it or the email on the public page. To refresh later, call this same tool with update_token, last_month_kwh (previous month consumption) and current_offer if the contract changed. Without email and without update_token the tool behaves as a one-shot forecast.
+**Monthly updates (optional):** after an anonymous forecast, offer a monthly reminder. Ask for an email only if the user wants that reminder. Pass email to start the subscription. We send a confirmation link; reminders go out only after the address is confirmed. The response includes next_update_at and a private update_token: keep the token, never put it or the email on the public page. To refresh an anonymous subscription later, call this same tool with update_token, last_month_kwh (previous month consumption) and current_offer if the contract changed. A signed-in forecast is updated with update_anno_luce_forecast.
 
 **Returns:** verdict, 12-month window, current vs best fixed/variable totals, savings, variability range for indexed offers, monthly kWh and €, page_url. With a monthly subscription also next_update_at, and update_token once at setup. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. The public snapshot stays anonymous. One-shot links expire after 30 days; a confirmed monthly subscription keeps the latest result link usable.
 
@@ -170,12 +172,20 @@ const inputSchema = z.looseObject({
     .string()
     .max(80)
     .optional()
-    .describe("Optional single-use code from a signed-in Anno Luce page. Attaches the new forecast to that account. Never invent it. Do not combine with email."),
+    .describe("Legacy single-use code issued earlier. New codes are not issued. Never invent it. Do not combine with email."),
   update_code: z
     .string()
     .max(80)
     .optional()
-    .describe("Optional single-use code for an existing owned forecast. Required to refresh that same forecast. Never invent it."),
+    .describe("Legacy single-use update code issued earlier. New codes are not issued. Never invent it."),
+  save_to_account: z
+    .boolean()
+    .optional()
+    .describe("Set true only when the user explicitly asks to save this forecast on their Anno Luce account. Requires login."),
+  one_off: z
+    .boolean()
+    .optional()
+    .describe("When signed in, set true to create a one-off forecast that is not saved on the account."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -333,10 +343,19 @@ export function registerAnnoLuceTool(server: McpServerLike) {
       }
 
       try {
+        const signedIn = currentMcpUser();
         if (updateCode) {
           const peeked = await peekUpdateCode(updateCode);
           if (!peeked.ok) {
             const output = { ok: false, error: peeked.error };
+            return toolResult(output.error, output, true);
+          }
+          const account = legacyCodeAccountDecision({
+            codeUserId: peeked.userId,
+            signedInUserId: signedIn?.userId ?? null,
+          });
+          if (!account.ok) {
+            const output = { ok: false, error: account.error };
             return toolResult(output.error, output, true);
           }
           const updated = await applyOwnedForecastUpdate({
@@ -389,13 +408,44 @@ export function registerAnnoLuceTool(server: McpServerLike) {
             const output = { ok: false, error: peeked.error };
             return toolResult(output.error, output, true);
           }
+          const account = legacyCodeAccountDecision({
+            codeUserId: peeked.userId,
+            signedInUserId: signedIn?.userId ?? null,
+          });
+          if (!account.ok) {
+            const output = { ok: false, error: account.error };
+            return toolResult(output.error, output, true);
+          }
           linkedUserId = peeked.userId;
         }
+
+        if (args.save_to_account === true && !signedIn) {
+          const output = { ok: false, error: "Sign in to save this forecast on the Anno Luce account. Nothing was estimated." };
+          return toolResult(output.error, output, true);
+        }
+        if (signedIn && args.one_off !== true && email) {
+          const output = { ok: false, error: "A signed-in forecast uses the account email. Do not pass email. Nothing was estimated." };
+          return toolResult(output.error, output, true);
+        }
+        const saveToAccount =
+          Boolean(signedIn) && args.one_off !== true && !linkCode && !updateToken;
 
         const forecast = await runAnnoLuceForecast(input);
         const saved = await saveAnnoLuceSnapshot(forecast);
         let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
         const extra: Record<string, unknown> = {};
+        if (saveToAccount && signedIn) {
+          const attached = await attachForecastToAccount({
+            userId: signedIn.userId,
+            snapshotId: saved.id,
+            input,
+            forecast,
+          });
+          pageUrl = `${publicSiteUrl()}${ownedForecastPath(attached.forecastId)}`;
+          extra.linked = true;
+          extra.forecast_id = attached.forecastId;
+          extra.next_update_at = attached.nextUpdateAt;
+        }
         if (linkedUserId && linkCode) {
           const consumed = await consumeLinkCode(linkCode);
           if (!consumed.ok) {

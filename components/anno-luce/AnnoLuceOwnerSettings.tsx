@@ -30,7 +30,7 @@ export function AnnoLuceOwnerSettings({
   const [webhookSaved, setWebhookSaved] = useState(hasWebhook);
   const [secret, setSecret] = useState(webhookSecret);
   const [shareUrl, setShareUrl] = useState(publicShareUrl);
-  const [updatePrompt, setUpdatePrompt] = useState<string | null>(null);
+  const updatePrompt = annoLuceOwnedUpdatePrompt(forecastId);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,25 +41,6 @@ export function AnnoLuceOwnerSettings({
     window.addEventListener("anno-luce-share", onShare);
     return () => window.removeEventListener("anno-luce-share", onShare);
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/anno-luce/account", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "update_code", forecastId }),
-    })
-      .then((response) => response.json())
-      .then((data: { ok?: boolean; code?: string }) => {
-        if (!cancelled && data.ok && data.code) setUpdatePrompt(annoLuceOwnedUpdatePrompt(data.code));
-      })
-      .catch(() => {
-        if (!cancelled) setMessage("Codice di aggiornamento non disponibile.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [forecastId]);
 
   async function save(extra: Record<string, unknown> = {}) {
     setMessage(null);
@@ -177,11 +158,7 @@ export function AnnoLuceOwnerSettings({
           Per aggiornare questa stima con i consumi nuovi, copia le istruzioni.
         </p>
         <div className="mt-3">
-          {updatePrompt ? (
-            <AnnoLuceCopyPrompt prompt={updatePrompt} />
-          ) : (
-            <p className="text-sm text-neutral-500">Preparazione delle istruzioni…</p>
-          )}
+          <AnnoLuceCopyPrompt prompt={updatePrompt} />
         </div>
       </div>
       {message ? <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{message}</p> : null}

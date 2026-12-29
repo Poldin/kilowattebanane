@@ -55,6 +55,7 @@ import { registerPlatformStatsTool } from "@/lib/mcp/platform-stats";
 import { registerOfferDetailsTool } from "@/lib/mcp/offer-details";
 import { registerHaCostTool } from "@/lib/mcp/ha-cost";
 import { registerAnnoLuceTool } from "@/lib/mcp/anno-luce";
+import { registerAnnoLuceAccountTools } from "@/lib/mcp/anno-luce-account";
 import { PROVENANCE_INFO } from "@/lib/mcp/provenance";
 
 const ZONE_ENUM = MARKET_ZONE_IDS as [MarketZoneId, ...MarketZoneId[]];
@@ -824,6 +825,7 @@ export const mcpHandler = createMcpHandler(
     registerPlatformStatsTool(server);
     registerHaCostTool(server);
     registerAnnoLuceTool(server);
+    registerAnnoLuceAccountTools(server);
     registerTernaTools(server);
 
     server.registerTool(

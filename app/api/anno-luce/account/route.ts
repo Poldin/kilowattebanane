@@ -2,8 +2,6 @@ import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import {
   createOrReusePublicShare,
   ensureAnnoLuceAccount,
-  issueLinkCode,
-  issueUpdateCode,
   listOwnedForecasts,
   ownedForecastById,
   revokePublicShare,
@@ -60,28 +58,14 @@ export async function POST(request: Request) {
   const action = typeof payload.action === "string" ? payload.action : "";
 
   if (annoLuceFixtureEnabled()) {
-    if (action === "link_code") return Response.json({ ok: true, code: "kwbll_fixtureLinkCodeValue0001" });
-    if (action === "update_code") return Response.json({ ok: true, code: "kwblau_fixtureUpdateCodeValue01" });
     if (action === "share") {
       return Response.json({ ok: true, url: `${publicSiteUrl()}/anno-luce/p/${FIXTURE_SHARE_ID}` });
     }
     if (action === "revoke_share" || action === "settings") return Response.json({ ok: true, webhookSecret: "whsec_fixture" });
   }
 
-  if (action === "link_code") {
-    const issued = await issueLinkCode(user.id);
-    if (!issued.ok) return Response.json(issued, { status: 429 });
-    return Response.json({ ok: true, code: issued.code, expiresAt: issued.expiresAt });
-  }
-
   const forecastId = typeof payload.forecastId === "string" ? payload.forecastId : "";
   if (!forecastId) return Response.json({ ok: false, error: "Previsione mancante." }, { status: 400 });
-
-  if (action === "update_code") {
-    const issued = await issueUpdateCode(user.id, forecastId);
-    if (!issued.ok) return Response.json(issued, { status: 404 });
-    return Response.json({ ok: true, code: issued.code, expiresAt: issued.expiresAt });
-  }
 
   if (action === "share") {
     const shared = await createOrReusePublicShare(user.id, forecastId);

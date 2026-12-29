@@ -21,6 +21,15 @@ import {
   originAllowed,
   takeRateLimit,
 } from "@/lib/mcp/rate-limit";
+import { runWithMcpAuth, type McpAuthState } from "@/lib/mcp/oauth-context";
+import {
+  challengeResponse,
+  parseRpcCalls,
+  requestNeedsChallenge,
+  withToolSecuritySchemes,
+} from "@/lib/mcp/oauth-challenge";
+import { oauthEnabled } from "@/lib/mcp/oauth-resource";
+import { bearerToken, verifyMcpAccessToken } from "@/lib/mcp/oauth-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -184,27 +193,93 @@ async function route(request: Request) {
     }
   }
 
-  const response = await mcpHandler(request);
+  let auth: McpAuthState = { status: "anonymous" };
+  let calls = parseRpcCalls(null);
+  if (request.method === "POST" && oauthEnabled()) {
+    try {
+      calls = parseRpcCalls(await request.clone().json());
+    } catch {
+      calls = [];
+    }
+    const token = bearerToken(request.headers.get("authorization"));
+    if (token) {
+      const checked = await verifyMcpAccessToken(token);
+      if (!checked.ok && checked.unavailable) {
+        return jsonRpcError(calls[0]?.id ?? null, "Authentication is temporarily unavailable.", 503);
+      }
+      auth = checked.ok
+        ? { status: "authenticated", user: checked.user }
+        : { status: "invalid", reason: checked.reason };
+    }
+    if (requestNeedsChallenge(calls, auth)) {
+      const description =
+        auth.status === "invalid"
+          ? "The access token is invalid or expired."
+          : "Authentication required for this tool.";
+      return challengeResponse({
+        userAgent: request.headers.get("user-agent"),
+        calls,
+        description,
+        authStatus: auth.status,
+      });
+    }
+  }
+
+  const response = await runWithMcpAuth(auth, () => mcpHandler(request));
+  const wantsSchemes = calls.some((call) => call.method === "tools/list");
+  const outbound = wantsSchemes ? await rewriteToolsList(response) : response;
   // The copy is read only after the response is out; the client's stream is untouched.
-  const copy = messages.length > 0 ? response.clone() : null;
-  const headers = new Headers(response.headers);
+  const copy = messages.length > 0 ? outbound.clone() : null;
+  const headers = new Headers(outbound.headers);
   headers.set("Cache-Control", "no-store");
   if (copy) {
     after(async () => {
       try {
         const body = await readRpcBody(copy);
-        const rows = buildRows(request, messages, { status: response.status, body }, Date.now() - started);
+        const rows = buildRows(request, messages, { status: outbound.status, body }, Date.now() - started);
         await writeMcpCalls(rows);
       } catch {
         // metrics must never affect the MCP route
       }
     });
   }
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
+  return new Response(outbound.body, {
+    status: outbound.status,
+    statusText: outbound.statusText,
     headers,
   });
+}
+
+async function rewriteToolsList(response: Response) {
+  const contentType = response.headers.get("content-type") ?? "";
+  const text = await response.text();
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  if (contentType.includes("text/event-stream")) {
+    const rewritten = text
+      .split("\n")
+      .map((line) => {
+        if (!line.startsWith("data:")) return line;
+        try {
+          const payload = JSON.parse(line.slice(5).trim()) as unknown;
+          return `data: ${JSON.stringify(withToolSecuritySchemes(payload))}`;
+        } catch {
+          return line;
+        }
+      })
+      .join("\n");
+    return new Response(rewritten, { status: response.status, statusText: response.statusText, headers });
+  }
+  try {
+    const payload = JSON.parse(text) as unknown;
+    return new Response(JSON.stringify(withToolSecuritySchemes(payload)), {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  } catch {
+    return new Response(text, { status: response.status, statusText: response.statusText, headers });
+  }
 }
 
 export { route as GET, route as POST, route as DELETE };
