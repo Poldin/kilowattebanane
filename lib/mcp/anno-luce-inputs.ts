@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
+import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno-luce/update-input";
+import { resolveActivation } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
 
 export const PROFILE_ALIASES = {
@@ -158,7 +160,7 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
   forecast: AnnoLuceForecast,
   id: string,
   pageUrl: string,
-  expiresAt: string,
+  expiresAt: string | null,
   extra: T = {} as T,
 ) {
   return {
@@ -187,7 +189,7 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     ok: true;
     id: string;
     page_url: string;
-    expires_at: string;
+    expires_at: string | null;
     verdict: AnnoLuceForecast["verdict"];
     window: {
       start_month: string;
@@ -230,11 +232,23 @@ export function summaryText(
     .join(" ");
 }
 
-export function storedParameters(input: AnnoLuceInput) {
+export function storedParameters(
+  input: AnnoLuceInput,
+  options: { snapshotStartMonth?: string | null; now?: Date } = {},
+) {
+  const now = options.now ?? new Date();
+  const originalStart = originalMonthlyWindowStart(input, options.snapshotStartMonth);
+  const aligned = alignStoredForecastInput(input, {
+    snapshotStartMonth: options.snapshotStartMonth,
+    now,
+  });
+  const customerType = aligned.customer_type === "business" ? "business" : "household";
+  const canAlign = aligned.monthly_kwh?.length === 12 && Boolean(originalStart);
+  const firstMonth = canAlign ? resolveActivation({ now, customerType }).startMonth : (originalStart ?? null);
   return {
-    monthly_kwh_first_month: input.monthly_kwh?.length === 12 ? (input.start_month ?? null) : null,
-    annual_consumption_kwh: input.annual_consumption_kwh ?? null,
-    monthly_kwh: input.monthly_kwh ?? null,
+    monthly_kwh_first_month: firstMonth,
+    annual_consumption_kwh: aligned.annual_consumption_kwh ?? null,
+    monthly_kwh: aligned.monthly_kwh ?? null,
     consumption_by_band: input.consumption_by_band ?? null,
     household_profile: input.household_profile ?? null,
     contracted_power_kw: input.contracted_power_kw ?? null,

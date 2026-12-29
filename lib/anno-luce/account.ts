@@ -416,7 +416,7 @@ function monthlyTotalsMatch(stored: AnnoLuceInput, snapshotKwh: number[] | undef
   return monthly.every((value, index) => Math.abs(value - (snapshotKwh[index] ?? Number.NaN)) < 0.05);
 }
 
-async function snapshotStartMonthForOwned(owned: AnnoLuceForecastRow) {
+export async function snapshotStartMonthForOwned(owned: AnnoLuceForecastRow) {
   if (owned.forecast_input.start_month) return owned.forecast_input.start_month;
   const latest = await loadAnnoLuceSnapshot(owned.latest_snapshot_id);
   if (latest.status === "ok") {

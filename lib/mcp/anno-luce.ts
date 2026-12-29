@@ -208,7 +208,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
             return toolResult(output.error, output, true);
           }
           const pageUrl = `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`;
-          const output = forecastOutput(updated.forecast, updated.forecastId, pageUrl, updated.nextUpdateAt, {
+          const output = forecastOutput(updated.forecast, updated.forecastId, pageUrl, null, {
             next_update_at: updated.nextUpdateAt,
             linked: true,
             forecast_id: updated.forecastId,
@@ -328,7 +328,13 @@ export function registerAnnoLuceTool(server: McpServerLike) {
             };
           }
         }
-        const output = forecastOutput(forecast, extra.forecast_id ? String(extra.forecast_id) : saved.id, pageUrl, saved.expiresAt, extra);
+        const output = forecastOutput(
+          forecast,
+          extra.forecast_id ? String(extra.forecast_id) : saved.id,
+          pageUrl,
+          extra.linked === true ? null : saved.expiresAt,
+          extra,
+        );
         const nextNote =
           typeof extra.next_update_at === "string" ? ` Next update ${extra.next_update_at}.` : "";
         const accountNote =

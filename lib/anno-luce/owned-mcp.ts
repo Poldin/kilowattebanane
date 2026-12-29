@@ -6,6 +6,7 @@ import {
   listOwnedForecasts,
   ownedForecastById,
   ownedForecastPath,
+  snapshotStartMonthForOwned,
   type AnnoLuceForecastRow,
 } from "@/lib/anno-luce/account";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
@@ -69,14 +70,15 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
   const history = await listForecastVersions(owned.id, userId);
   const notifications = await forecastNotificationState(owned);
   const pageUrl = `${publicSiteUrl()}${ownedForecastPath(owned.id)}`;
+  const snapshotStart = await snapshotStartMonthForOwned(owned);
   return {
-    ...forecastOutput(snapshot.row.payload, owned.id, pageUrl, owned.next_update_at, {
+    ...forecastOutput(snapshot.row.payload, owned.id, pageUrl, null, {
       forecast_id: owned.id,
       forecast_name: forecastName(owned),
       latest_estimate_eur: owned.last_annual_eur,
       next_update_at: owned.next_update_at,
       private_link: pageUrl,
-      parameters: storedParameters(owned.forecast_input),
+      parameters: storedParameters(owned.forecast_input, { snapshotStartMonth: snapshotStart }),
       notifications: publicNotificationState(notifications),
       history: history.map((version) => ({
         version_id: version.id,
@@ -120,13 +122,16 @@ export async function updateAccountForecast(options: {
       renamed: true,
     };
   }
+  const snapshotStart = owned ? await snapshotStartMonthForOwned(owned) : null;
   return {
-    ...forecastOutput(updated.forecast, updated.forecastId, pageUrl, updated.nextUpdateAt, {
+    ...forecastOutput(updated.forecast, updated.forecastId, pageUrl, null, {
       forecast_id: updated.forecastId,
       forecast_name: owned ? forecastName(owned) : "Stima senza etichetta",
       next_update_at: updated.nextUpdateAt,
       private_link: pageUrl,
-      parameters: owned ? storedParameters(owned.forecast_input) : storedParameters({}),
+      parameters: owned
+        ? storedParameters(owned.forecast_input, { snapshotStartMonth: snapshotStart })
+        : storedParameters({}),
     }),
   };
 }

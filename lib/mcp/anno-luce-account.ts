@@ -115,7 +115,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Leggi una stima Anno Luce",
       description:
-        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]; it is an alignment anchor, not a user-chosen activation month. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
+        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh is aligned to the current activation window, and parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]. Account forecasts do not expire: expires_at is null. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
       }),
