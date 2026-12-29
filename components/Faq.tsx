@@ -60,7 +60,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: "È davvero gratis?",
     answer:
-      "Sì. Ti iscrivi con regione ed email, confermi il codice che ti arriva, e ricevi l'aggiornamento quotidiano. Se cambi regione o piano, confermi di nuovo con un codice: fino ad allora la mail resta quella di prima. Puoi annullare quando vuoi dal link in fondo a ogni messaggio. Grafico, tabella e simulazione li usi anche senza iscriverti.",
+      "Sì, per il grafico, la tabella, la simulazione e la mail quotidiana. Ti iscrivi con regione ed email, confermi il codice che ti arriva, e ricevi l'aggiornamento quotidiano. Se cambi regione o piano, confermi di nuovo con un codice: fino ad allora la mail resta quella di prima. Puoi annullare quando vuoi dal link in fondo a ogni messaggio. Grafico, tabella e simulazione li usi anche senza iscriverti. Anno Luce è un servizio a parte: costa €28 all'anno. I primi 100 profili registrati sono gratis per sempre.",
   },
   {
     question: "Perché conta la regione?",

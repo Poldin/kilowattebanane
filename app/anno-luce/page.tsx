@@ -33,6 +33,16 @@ export const metadata: Metadata = {
 
 const FAQ = [
   {
+    question: "Quanto costa Anno Luce?",
+    answer:
+      "Anno Luce costa 28 € all'anno, poco più di 2 € al mese. Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese. I primi 100 profili registrati lo hanno gratis per sempre.",
+  },
+  {
+    question: "Se esistono già comparatori gratis, perché dovrei pagare per Anno Luce?",
+    answer:
+      "Molti comparatori gratuiti guadagnano dai fornitori partner a cui ti indirizzano. Per questo non sempre ti mostrano tutto il mercato e si fermano al confronto di oggi. Anno Luce lo paghi tu, quindi lavora solo per te: parte dai tuoi consumi, ti mostra quanto spenderai nei prossimi 12 mesi e aggiorna l'analisi ogni mese.",
+  },
+  {
     question: "Come funziona la stima?",
     answer:
       "Le offerte arrivano dal Portale Offerte di ARERA. La stima combina i tuoi consumi mese per mese con il costo di ogni offerta. I prezzi delle offerte variabili sono stimati sui prezzi attesi per i prossimi mesi, quindi possono cambiare.",
@@ -62,6 +72,9 @@ export default async function AnnoLuceLandingPage() {
     <SignupProvider>
       <div className="flex min-h-full flex-1 flex-col bg-background font-sans text-foreground">
         <Header />
+        <p className="w-full bg-[#F5D547] px-4 py-2 text-center text-sm font-medium leading-snug text-[#111111] sm:py-2.5">
+          I primi 100 profili registrati hanno Anno Luce gratis per sempre.
+        </p>
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <header>
             <p className="text-4xl leading-none sm:text-5xl">
@@ -147,6 +160,19 @@ export default async function AnnoLuceLandingPage() {
               <AnnoLuceCopyPrompt />
             </div>
             <AnnoLuceConnect />
+          </section>
+
+          <section className="mt-12" aria-labelledby="anno-luce-price">
+            <h2 id="anno-luce-price" className="text-xl font-semibold tracking-tight">
+              Prezzo
+            </h2>
+            <p className="mt-3 text-2xl font-semibold tabular-nums tracking-tight">€28 all&apos;anno</p>
+            <p className="mt-2 text-pretty text-base font-medium tracking-tight">
+              I primi 100 profili registrati lo hanno gratis per sempre.
+            </p>
+            <p className="mt-3 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+              Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.
+            </p>
           </section>
 
           <section className="mt-12" aria-labelledby="anno-luce-faq">

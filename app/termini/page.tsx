@@ -26,8 +26,13 @@ export default function TerminiPage() {
               percorso di iscrizione digitale a una comunità energetica.
             </p>
             <p>
-              Il servizio è gratuito. Non vendiamo energia e non chiediamo un
-              pagamento per iscriverti.
+              Il sito e la mail quotidiana restano gratuiti. Non vendiamo
+              energia e non chiediamo un pagamento per iscriverti a una
+              comunità energetica.
+            </p>
+            <p>
+              Anno Luce costa €28 all&apos;anno. I primi 100 profili Anno Luce
+              registrati sono gratis per sempre.
             </p>
             <p>
               I dati che ci invii servono a completare l’iscrizione e a
