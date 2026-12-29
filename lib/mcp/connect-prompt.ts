@@ -15,10 +15,13 @@ Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e s
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
 Alla fine dimmi in due righe il risultato e dammi il link alla mia pagina Anno Luce. Poi chiedimi se voglio un aggiornamento mensile: solo in quel caso chiedimi l'email e passala al tool. Senza email la stima resta una tantum.`;
 
-/** Prompt copied from a signed-in Anno Luce page. Login happens in the assistant, without a code. */
+/** Prompt copied from a signed-in Anno Luce page. The forecast must be saved on the account. */
 export function annoLuceLinkedConnectPrompt() {
-  return `${ANNO_LUCE_CONNECT_PROMPT}
-Sono già entrato nell'account Anno Luce. Collega il server e, quando serve l'account, accedi. Salva la nuova stima sull'account. Non chiedere un codice.`;
+  return `Collegati al server MCP di Kilowatt e Banane (KWB): ${MCP_ENDPOINT_URL} (HTTP, nessuna chiave). Se non puoi aggiungere connettori da solo, spiegami come farlo nella tua app.
+Voglio la mia stima Anno Luce salvata sull'account: quanto spenderò di luce nei prossimi 12 mesi e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce e passa sempre save_to_account: true.
+Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
+Sono già entrato nell'account Anno Luce. Se il server chiede l'accesso, accedi e poi richiama il tool con save_to_account: true. Non chiedere un codice e non chiedere l'email: la stima sull'account si aggiorna ogni mese.
+Alla fine dimmi in due righe il risultato e dammi il link privato della stima.`;
 }
 
 /** Prompt that updates one existing owned forecast. No code is included. */

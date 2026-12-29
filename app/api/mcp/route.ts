@@ -204,6 +204,9 @@ async function route(request: Request) {
     const token = bearerToken(request.headers.get("authorization"));
     if (token) {
       const checked = await verifyMcpAccessToken(token);
+      if (!checked.ok && checked.unavailable) {
+        return jsonRpcError(calls[0]?.id ?? null, "Authentication is temporarily unavailable.", 503);
+      }
       auth = checked.ok
         ? { status: "authenticated", user: checked.user }
         : { status: "invalid", reason: checked.reason };
@@ -217,6 +220,7 @@ async function route(request: Request) {
         userAgent: request.headers.get("user-agent"),
         calls,
         description,
+        authStatus: auth.status,
       });
     }
   }

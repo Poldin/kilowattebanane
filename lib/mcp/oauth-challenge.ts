@@ -89,10 +89,15 @@ export function challengeResponse(options: {
   userAgent: string | null;
   calls: RpcCall[];
   description: string;
+  authStatus: McpAuthState["status"];
 }) {
-  if (prefersToolAuthChallenge(options.userAgent)) {
-    const call = options.calls.find((item) => item.method === "tools/call") ?? options.calls[0];
-    return Response.json(chatGptAuthResult(call?.id ?? null, options.description), {
+  const toolCall = options.calls.find((item) => item.method === "tools/call");
+  const anonymousToolCall =
+    options.authStatus === "anonymous" &&
+    Boolean(toolCall) &&
+    options.calls.every((item) => item.method === "tools/call");
+  if (anonymousToolCall && prefersToolAuthChallenge(options.userAgent) && toolCall) {
+    return Response.json(chatGptAuthResult(toolCall.id, options.description), {
       status: 200,
       headers: { "Cache-Control": "no-store" },
     });

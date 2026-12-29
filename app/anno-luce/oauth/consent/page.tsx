@@ -8,6 +8,7 @@ import { AnnoLuceConsentForm } from "@/components/anno-luce/AnnoLuceConsentForm"
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import { annoLuceFixtureEnabled } from "@/lib/anno-luce/fixture";
 import { createClient } from "@/lib/supabase/server";
+import { safeOAuthRedirect } from "@/lib/anno-luce/oauth-redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,9 @@ export default async function AnnoLuceConsentPage({
     return consentShell({ error: "La richiesta di autorizzazione non è valida o è scaduta." });
   }
   if (!("authorization_id" in data)) {
-    redirect(data.redirect_url);
+    const redirectUrl = safeOAuthRedirect(data.redirect_url);
+    if (!redirectUrl) return consentShell({ error: "Il reindirizzamento dell'assistente non è accettato." });
+    redirect(redirectUrl);
   }
 
   return consentShell({

@@ -1,19 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
 import { annoLuceFixtureEnabled } from "@/lib/anno-luce/fixture";
+import { safeOAuthRedirect } from "@/lib/anno-luce/oauth-redirect";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function safeRedirect(url: string) {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.toString();
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -44,7 +35,7 @@ export async function POST(request: Request) {
   if (result.error || !result.data?.redirect_url) {
     return Response.json({ ok: false, error: "Autorizzazione non riuscita." }, { status: 400 });
   }
-  const redirectUrl = safeRedirect(result.data.redirect_url);
+  const redirectUrl = safeOAuthRedirect(result.data.redirect_url);
   if (!redirectUrl) return Response.json({ ok: false, error: "Reindirizzamento non valido." }, { status: 400 });
   return Response.json({ ok: true, redirectUrl });
 }

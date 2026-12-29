@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { oauthAccessClaimsDecision } from "@/lib/mcp/oauth-token";
+import { oauthAccessClaimsDecision, userInfoDecision } from "@/lib/mcp/oauth-token";
 import {
   callNeedsAccount,
+  challengeResponse,
   forecastAsksForAccount,
   requestNeedsChallenge,
   securitySchemesForTool,
   withToolSecuritySchemes,
 } from "@/lib/mcp/oauth-challenge";
+import { annoLuceLinkedConnectPrompt } from "@/lib/mcp/connect-prompt";
+import { safeOAuthRedirect } from "@/lib/anno-luce/oauth-redirect";
 import { prefersToolAuthChallenge } from "@/lib/mcp/oauth-resource";
 
 const issuer = "https://example.supabase.co/auth/v1";
@@ -120,5 +123,48 @@ describe("mixed authentication gate", () => {
       result: { tools: [{ name: "forecast_anno_luce" }, { name: "get_day_ahead_prices" }] },
     }) as { result: { tools: Array<{ _meta: { securitySchemes: unknown[] } }> } };
     assert.equal(patched.result.tools[0]._meta.securitySchemes.length, 2);
+  });
+
+  it("uses the ChatGPT tool challenge only for an anonymous tool call", async () => {
+    const anonymous = challengeResponse({
+      userAgent: "ChatGPT",
+      calls: [{ id: 4, method: "tools/call", tool: "list_anno_luce_forecasts", args: {} }],
+      description: "Authentication required for this tool.",
+      authStatus: "anonymous",
+    });
+    assert.equal(anonymous.status, 200);
+    const invalid = challengeResponse({
+      userAgent: "ChatGPT",
+      calls: [{ id: 5, method: "tools/list", tool: null, args: {} }],
+      description: "The access token is invalid or expired.",
+      authStatus: "invalid",
+    });
+    assert.equal(invalid.status, 401);
+    assert.match(invalid.headers.get("www-authenticate") ?? "", /resource_metadata=/);
+  });
+});
+
+describe("oauth userinfo and redirects", () => {
+  it("accepts userinfo only when sub matches", () => {
+    assert.equal(userInfoDecision(200, { sub: "user-1", email: "a@example.com" }, "user-1").ok, true);
+    assert.equal(userInfoDecision(200, { sub: "other" }, "user-1").ok, false);
+    assert.equal(userInfoDecision(401, {}, "user-1").ok, false);
+    const outage = userInfoDecision(503, {}, "user-1");
+    assert.equal(outage.ok, false);
+    if (!outage.ok) assert.equal(outage.unavailable, true);
+  });
+
+  it("allows app redirect schemes and blocks dangerous ones", () => {
+    assert.equal(safeOAuthRedirect("cursor://anysphere.cursor-mcp/oauth/callback"), "cursor://anysphere.cursor-mcp/oauth/callback");
+    assert.equal(safeOAuthRedirect("https://claude.ai/api/mcp/auth_callback")?.startsWith("https://"), true);
+    assert.equal(safeOAuthRedirect("javascript:alert(1)"), null);
+    assert.equal(safeOAuthRedirect("data:text/html,hi"), null);
+  });
+
+  it("tells a signed-in prompt to save on the account without asking for email", () => {
+    const prompt = annoLuceLinkedConnectPrompt();
+    assert.match(prompt, /save_to_account: true/);
+    assert.doesNotMatch(prompt, /chiedimi l'email/);
+    assert.doesNotMatch(prompt, /aggiornamento mensile/);
   });
 });

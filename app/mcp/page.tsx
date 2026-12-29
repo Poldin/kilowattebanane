@@ -145,6 +145,19 @@ export default function McpPage() {
               dal mese di attivazione reale, contratto attuale contro le migliori offerte fisse e
               variabili, con link condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>.
               Le variabili sono una previsione sulla curva futures, con intervallo.
+              Senza accesso resta anonima. Con l&apos;account Anno Luce, <span className="font-mono text-sm">save_to_account</span> salva la stima in privato.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">list_anno_luce_forecasts</span>
+              {" — "}elenca le stime private dell&apos;account: nome, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">get_anno_luce_forecast</span>
+              {" — "}legge una stima privata e la sua cronologia. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
+            </li>
+            <li>
+              <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
+              {" — "}aggiorna una stima dell&apos;account con i kWh del mese scorso e, se serve, la nuova offerta. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

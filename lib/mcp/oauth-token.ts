@@ -1,5 +1,4 @@
 import { createPublicKey, verify, type JsonWebKey } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
 import { mcpResourceUrl, supabaseAuthIssuer } from "@/lib/mcp/oauth-resource";
 
 export type McpOAuthUser = {
@@ -11,7 +10,7 @@ export type McpOAuthUser = {
 
 export type TokenCheck =
   | { ok: true; user: McpOAuthUser }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; unavailable?: boolean };
 
 type JwtPayload = Record<string, unknown>;
 
@@ -97,15 +96,44 @@ function verifyEs256(signingInput: string, signature: Buffer, jwk: JsonWebKey) {
   return verify("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" }, signature);
 }
 
-async function sessionStillActive(token: string) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+export function userInfoDecision(
+  status: number,
+  body: unknown,
+  expectedSub: string,
+): { ok: true; email: string | null } | { ok: false; reason: string; unavailable?: boolean } {
+  if (status === 401 || status === 403) return { ok: false, reason: "revoked" };
+  if (status !== 200) return { ok: false, reason: "userinfo_unavailable", unavailable: true };
+  if (!body || typeof body !== "object") return { ok: false, reason: "userinfo_unavailable", unavailable: true };
+  const sub = (body as { sub?: unknown }).sub;
+  if (typeof sub !== "string" || sub !== expectedSub) return { ok: false, reason: "subject_mismatch" };
+  const email = (body as { email?: unknown }).email;
+  return { ok: true, email: typeof email === "string" ? email : null };
+}
+
+async function sessionStillActive(token: string, expectedSub: string) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) return false;
-  const supabase = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await supabase.auth.getUser(token);
-  return !error && Boolean(data.user);
+  if (!url || !key) return { ok: false as const, reason: "auth_unconfigured", unavailable: true };
+  let response: Response;
+  try {
+    response = await fetch(`${url}/auth/v1/oauth/userinfo`, {
+      headers: {
+        Accept: "application/json",
+        apikey: key,
+        Authorization: `Bearer ${token}`,
+      },
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false as const, reason: "userinfo_unavailable", unavailable: true };
+  }
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  return userInfoDecision(response.status, body, expectedSub);
 }
 
 export async function verifyMcpAccessToken(token: string): Promise<TokenCheck> {
@@ -141,18 +169,18 @@ export async function verifyMcpAccessToken(token: string): Promise<TokenCheck> {
   });
   if (!claims.ok) return claims;
 
-  const active = await sessionStillActive(token);
-  if (!active) return { ok: false, reason: "revoked" };
-
   const userId =
     typeof parsed.payload.sub === "string"
       ? parsed.payload.sub
       : String(parsed.payload.user_id);
+  const active = await sessionStillActive(token, userId);
+  if (!active.ok) return active;
+
   return {
     ok: true,
     user: {
       userId,
-      email: typeof parsed.payload.email === "string" ? parsed.payload.email : null,
+      email: active.email ?? (typeof parsed.payload.email === "string" ? parsed.payload.email : null),
       clientId: String(parsed.payload.client_id),
       sessionId: typeof parsed.payload.session_id === "string" ? parsed.payload.session_id : null,
     },
