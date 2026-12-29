@@ -52,6 +52,16 @@ function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
   if (parsed.market) patch.market = parsed.market;
   if (parsed.green_only !== undefined) patch.green_only = parsed.green_only;
   if (parsed.current_offer) patch.current_offer = parsed.current_offer;
+  if (parsed.horizon_months != null) patch.horizon_months = parsed.horizon_months;
+  if (parsed.offer_selection) patch.offer_selection = parsed.offer_selection;
+  if (parsed.compared_offer_codes) patch.compared_offer_codes = parsed.compared_offer_codes;
+  if (Array.isArray(args.compared_offer_codes)) patch.offer_selection = "listed";
+  if (Array.isArray(args.add_offer_codes)) patch.add_offer_codes = args.add_offer_codes as string[];
+  if (Array.isArray(args.remove_offer_codes)) patch.remove_offer_codes = args.remove_offer_codes as string[];
+  if (args.chosen_offer_code !== undefined) {
+    patch.chosen_offer_code = typeof args.chosen_offer_code === "string" ? args.chosen_offer_code : null;
+  }
+  if (parsed.offer_notes) patch.offer_notes = parsed.offer_notes;
   return patch;
 }
 
@@ -69,7 +79,7 @@ const NOTIFICATIONS_DESCRIPTION = `Adds, changes or removes reminders and alerts
 
 **Default reminder:** saving a forecast creates a periodic reminder, usually monthly, that recomputes the estimate and asks the person to refresh consumption. Removing that default reminder stops the periodic update.
 
-**Following an offer:** daily checks notify if the followed offer changes price, discounts or conditions, is close to its subscription expiry, leaves the market, or if the seller has a relevant problem (no longer on the MASE list, a recent sanction or commitment). Offer codes are in the forecast: current.offer_code, recommended.offer_code, best_fixed.offer_code, best_variable.offer_code.
+**Following an offer:** daily checks notify if the followed offer changes price, discounts or conditions, is close to its subscription expiry, leaves the market, or if the seller has a relevant problem (no longer on the MASE list, a recent sanction or commitment). Any offer in the forecast can be followed: use offers[].offer_code, including the current contract when it has a code.
 
 **Variation threshold:** once a day the estimate is recomputed with current prices. A notice is sent only when the euro total moves by more than the chosen percent versus the last saved estimate, and again only if it later moves by more than that percent from the last alerted value.
 
@@ -148,7 +158,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Aggiorna una stima Anno Luce",
       description:
-        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences and current offer. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
+        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences, current offer, horizon_months, compared offers, chosen contract and offer_notes. Compared offers and the chosen contract persist across later recomputes. If a chosen offer left the market it is flagged, not dropped. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. After the update, review offer_notes with the user. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         last_month_kwh: z
@@ -264,7 +274,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           .min(8)
           .max(40)
           .optional()
-          .describe("Portale Offerte offer code from the forecast (current, recommended, best_fixed or best_variable)."),
+          .describe("Portale Offerte offer code from any offer in the forecast."),
         variation_threshold_pct: z
           .number()
           .min(1)

@@ -141,9 +141,9 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">forecast_anno_luce</span>
-              {" — "}Anno Luce: previsione a 12 mesi di flusso energetico (kWh) e flusso di cassa (€)
-              dal mese di attivazione reale, contratto attuale contro le migliori offerte fisse e
-              variabili. Le variabili sono una previsione sulla curva futures, con intervallo.
+              {" — "}Anno Luce: previsione di flusso energetico (kWh) e flusso di cassa (€)
+              dal mese di attivazione reale. Consiglia 12 mesi, massimo 24. Di default confronta il contratto attuale con le 3 offerte più economiche; si possono aggiungere o togliere offerte per codice, sceglierne una e salvare note «Tieni presente che».
+              Le variabili sono una previsione sulla curva futures, con intervallo.
               Il percorso principale è l&apos;account Anno Luce: da collegati la stima si salva in privato, con link <span className="font-mono text-sm">/anno-luce/f/&lt;forecast_id&gt;</span>.
               Senza accesso resta anonima, con pagina condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>; il vecchio promemoria via email resta disponibile.
             </li>
@@ -157,7 +157,7 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
-              {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, etichetta <span className="font-mono text-sm">forecast_name</span>. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. La versione precedente resta nella cronologia. Richiede l&apos;accesso.
+              {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, offerte confrontate, contratto scelto, note e etichetta <span className="font-mono text-sm">forecast_name</span>. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. Dopo l&apos;aggiornamento rivedi le note «Tieni presente che». La versione precedente resta nella cronologia. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">delete_anno_luce_forecast</span>
@@ -165,7 +165,7 @@ export default function McpPage() {
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">manage_anno_luce_notifications</span>
-              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. Il promemoria predefinito è l&apos;aggiornamento periodico: toglierlo ferma quell&apos;aggiornamento. Gli avvisi dello stesso giorno arrivano in una sola email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
+              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. Si può seguire qualsiasi offerta presente nella stima. Il promemoria predefinito è l&apos;aggiornamento periodico: toglierlo ferma quell&apos;aggiornamento. Gli avvisi dello stesso giorno arrivano in una sola email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

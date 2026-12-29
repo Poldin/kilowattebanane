@@ -2,7 +2,7 @@ import { estimateOfferBill, kernelBandPrices, type BillMonthBreakdown } from "@/
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
-import { currentOfferReady, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
+import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
@@ -14,6 +14,13 @@ import type {
   AnnoLuceWindowMonth,
 } from "@/lib/anno-luce/types";
 import { buildWindowMonths, italianDate, resolveActivation, windowLabel } from "@/lib/anno-luce/window";
+import {
+  ANNO_LUCE_CURRENT_KEY,
+  notesForOffer,
+  normalizeOfferCode,
+  parseHorizonMonths,
+  sanitizeOfferNotes,
+} from "@/lib/anno-luce/selection";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { forwardSourceShortLabel } from "@/lib/offerte/forward-source";
 
@@ -23,7 +30,7 @@ export const ANNO_LUCE_NEGLIGIBLE_EUR = 24;
 export const ANNO_LUCE_NEGLIGIBLE_PCT = 0.03;
 
 export const ANNO_LUCE_DISCLAIMER =
-  "Stima indicativa sui 12 mesi, non è consulenza e non è un'offerta vincolante. I totali delle offerte variabili sono una previsione sulla curva futures, con un intervallo: non sono una promessa di prezzo. Verifica condizioni e disponibilità sul sito del venditore o sul Portale Offerte prima di sottoscrivere.";
+  "Stima indicativa sul periodo scelto, non è consulenza e non è un'offerta vincolante. I totali delle offerte variabili sono una previsione sulla curva futures, con un intervallo: non sono una promessa di prezzo. Verifica condizioni e disponibilità sul sito del venditore o sul Portale Offerte prima di sottoscrivere.";
 
 function round2(value: number) {
   return Math.round(value * 100) / 100;
@@ -81,11 +88,30 @@ export function scaleForward(forward: PunForwardBlend, factor: number): PunForwa
 }
 
 export function alignForwardToWindow(forward: PunForwardBlend, window: AnnoLuceWindowMonth[]): PunForwardBlend {
+  return alignForwardToWindowDetailed(forward, window).forward;
+}
+
+export function alignForwardToWindowDetailed(
+  forward: PunForwardBlend,
+  window: AnnoLuceWindowMonth[],
+): { forward: PunForwardBlend; filledMonths: string[]; publishedMonths: string[] } {
   const byStart = new Map(forward.months.map((month) => [month.start, month]));
+  const published = new Set(
+    forward.months
+      .filter((month) => month.punEurKwh != null && month.quoted !== false)
+      .map((month) => month.start),
+  );
   let last = forward.punEurKwh;
+  const filledMonths: string[] = [];
+  const publishedMonths: string[] = [];
   const months = window.map((month) => {
     const found = byStart.get(month.start);
-    if (found?.punEurKwh != null) last = found.punEurKwh;
+    if (found?.punEurKwh != null && published.has(month.start)) {
+      last = found.punEurKwh;
+      publishedMonths.push(month.yearMonth);
+    } else {
+      filledMonths.push(month.yearMonth);
+    }
     const punEurKwh = found?.punEurKwh ?? last;
     return {
       start: month.start,
@@ -93,7 +119,7 @@ export function alignForwardToWindow(forward: PunForwardBlend, window: AnnoLuceW
       punEurKwh,
     };
   });
-  return { ...forward, months };
+  return { forward: { ...forward, months }, filledMonths, publishedMonths };
 }
 
 function priceOffer(
@@ -110,8 +136,35 @@ function priceOffer(
     window: AnnoLuceWindowMonth[];
   },
 ): AnnoLuceOfferForecast | null {
+  if (bundle.priced === false) {
+    return {
+      role: bundle.role,
+      source: bundle.role === "current" ? "current" : bundle.kernel.source,
+      offerCode: bundle.kernel.codOfferta,
+      name: bundle.name,
+      seller: bundle.seller,
+      priceType: bundle.kernel.variabile ? "variable" : "fixed",
+      plan: bundle.kernel.plan,
+      url: bundle.url,
+      annualEur: 0,
+      annualEurLow: null,
+      annualEurHigh: null,
+      months: [],
+      highlights: bundle.highlights ?? [],
+      discountNotes: [],
+      pcvEurYear: null,
+      energyEurKwh: null,
+      spreadEurKwh: null,
+      unavailable: true,
+      unavailableReason: bundle.unavailableReason ?? "Questa offerta non è più sul mercato.",
+      priced: false,
+    };
+  }
+  const yearKwh =
+    options.kwhByMonth.slice(0, Math.min(12, options.kwhByMonth.length)).reduce((sum, value) => sum + value, 0) ||
+    options.annualKwh;
   const bill = estimateOfferBill(bundle.kernel, {
-    consumoKwh: options.annualKwh,
+    consumoKwh: yearKwh,
     potenzaKw: options.powerKw,
     shares: options.fasciaShares,
     profilo: "standard",
@@ -121,6 +174,8 @@ function priceOffer(
     sconti: bundle.sconti,
     durataMesi: 12,
     calendarMonthShares: options.calendarShares,
+    horizonMonths: options.window.length,
+    kwhByMonth: options.kwhByMonth,
   });
   if (!bill) return null;
 
@@ -137,12 +192,13 @@ function priceOffer(
       breakdown: point?.breakdown ? roundMonthBreakdown(point.breakdown, eur) : undefined,
     };
   });
+  const periodEur = round2(months.reduce((sum, month) => sum + month.eur, 0));
 
   let annualEurLow: number | null = null;
   let annualEurHigh: number | null = null;
   if (bundle.kernel.variabile) {
     const low = estimateOfferBill(bundle.kernel, {
-      consumoKwh: options.annualKwh,
+      consumoKwh: yearKwh,
       potenzaKw: options.powerKw,
       shares: options.fasciaShares,
       profilo: "standard",
@@ -152,9 +208,11 @@ function priceOffer(
       sconti: bundle.sconti,
       durataMesi: 12,
       calendarMonthShares: options.calendarShares,
+      horizonMonths: options.window.length,
+      kwhByMonth: options.kwhByMonth,
     });
     const high = estimateOfferBill(bundle.kernel, {
-      consumoKwh: options.annualKwh,
+      consumoKwh: yearKwh,
       potenzaKw: options.powerKw,
       shares: options.fasciaShares,
       profilo: "standard",
@@ -164,9 +222,11 @@ function priceOffer(
       sconti: bundle.sconti,
       durataMesi: 12,
       calendarMonthShares: options.calendarShares,
+      horizonMonths: options.window.length,
+      kwhByMonth: options.kwhByMonth,
     });
-    annualEurLow = low ? round2(low.annualEur) : null;
-    annualEurHigh = high ? round2(high.annualEur) : null;
+    annualEurLow = low ? round2(low.months.reduce((sum, month) => sum + month.eur, 0)) : null;
+    annualEurHigh = high ? round2(high.months.reduce((sum, month) => sum + month.eur, 0)) : null;
   }
 
   const bands = kernelBandPrices(bundle.kernel);
@@ -180,7 +240,10 @@ function priceOffer(
     priceType: bundle.kernel.variabile ? "variable" : "fixed",
     plan: bundle.kernel.plan,
     url: bundle.url,
-    annualEur: round2(bill.annualEur),
+    annualEur: periodEur,
+    unavailable: bundle.unavailable === true,
+    unavailableReason: bundle.unavailableReason ?? null,
+    priced: true,
     annualEurLow,
     annualEurHigh,
     months,
@@ -192,24 +255,13 @@ function priceOffer(
   };
 }
 
-function pickRecommended(
-  bestFixed: AnnoLuceOfferForecast | null,
-  bestVariable: AnnoLuceOfferForecast | null,
-  pref: AnnoLuceInput["price_type"],
-) {
-  if (pref === "fixed") return bestFixed ?? bestVariable;
-  if (pref === "variable") return bestVariable ?? bestFixed;
-  if (bestFixed && bestVariable) {
-    return bestFixed.annualEur <= bestVariable.annualEur ? bestFixed : bestVariable;
-  }
-  return bestFixed ?? bestVariable;
-}
-
 function verdictOf(
   current: AnnoLuceOfferForecast | null,
   recommended: AnnoLuceOfferForecast | null,
   windowLabelText: string,
+  horizonMonths: number,
 ): AnnoLuceVerdict {
+  const period = horizonMonths === 12 ? "12 mesi" : `${horizonMonths} mesi`;
   if (!recommended) {
     return {
       kind: "compare_only",
@@ -222,7 +274,7 @@ function verdictOf(
   if (!current) {
     return {
       kind: "compare_only",
-      title: `Nei 12 mesi da ${windowLabelText} la migliore offerta costa ${round0(recommended.annualEur)} €`,
+      title: `Nei ${period} da ${windowLabelText} la migliore offerta costa ${round0(recommended.annualEur)} €`,
       summary:
         "Manca il contratto attuale: confrontiamo solo le offerte di mercato. Aggiungi prezzo, PCV e tipo (fisso o variabile) per sapere se conviene cambiare.",
       savingsEur: null,
@@ -239,16 +291,16 @@ function verdictOf(
       title: "Sei già messo bene, non conviene cambiare",
       summary:
         savingsEur <= 0
-          ? `Restando dove sei spendi ${round0(current.annualEur)} € in 12 mesi; la migliore alternativa costa ${round0(recommended.annualEur)} €.`
-          : `Il risparmio stimato è ${round0(savingsEur)} € in 12 mesi (${String(savingsPct).replace(".", ",")}%), sotto la soglia in cui il cambio vale la pena.`,
+          ? `Restando dove sei spendi ${round0(current.annualEur)} € in ${period}; la migliore alternativa costa ${round0(recommended.annualEur)} €.`
+          : `Il risparmio stimato è ${round0(savingsEur)} € in ${period} (${String(savingsPct).replace(".", ",")}%), sotto la soglia in cui il cambio vale la pena.`,
       savingsEur,
       savingsPct,
     };
   }
   return {
     kind: "switch",
-    title: `Cambiando ora risparmi circa ${round0(savingsEur)} € in 12 mesi`,
-    summary: `Se cambi ora, il contratto parte a ${windowLabelText.split(" – ")[0]}. Nei 12 mesi spendi ${round0(recommended.annualEur)} € invece di ${round0(current.annualEur)} € (risparmio ${round0(savingsEur)} €, ${String(savingsPct).replace(".", ",")}%).`,
+    title: `Cambiando ora risparmi circa ${round0(savingsEur)} € in ${period}`,
+    summary: `Se cambi ora, il contratto parte a ${windowLabelText.split(" – ")[0]}. Nei ${period} spendi ${round0(recommended.annualEur)} € invece di ${round0(current.annualEur)} € (risparmio ${round0(savingsEur)} €, ${String(savingsPct).replace(".", ",")}%).`,
     savingsEur,
     savingsPct,
   };
@@ -263,14 +315,16 @@ export function buildAnnoLuceForecast(options: {
   currentBundle?: AnnoLuceOfferBundle | null;
   bestFixed?: AnnoLuceOfferBundle | null;
   bestVariable?: AnnoLuceOfferBundle | null;
+  comparedBundles?: AnnoLuceOfferBundle[] | null;
 }): AnnoLuceForecast {
   const customerType = options.input.customer_type === "business" ? "business" : "household";
+  const horizonMonths = parseHorizonMonths(options.input.horizon_months);
   const activation = resolveActivation({
     now: options.now,
     startMonth: options.input.start_month,
     customerType,
   });
-  const window = buildWindowMonths(activation.startMonth);
+  const window = buildWindowMonths(activation.startMonth, horizonMonths);
   const householdProfile = parseHouseholdProfile(options.input.household_profile);
   const consumption = distributeConsumption({
     window,
@@ -284,7 +338,8 @@ export function buildAnnoLuceForecast(options: {
     customerType === "business" ? "non domestico" : "domestico",
   );
   const resident = customerType === "household" && options.input.resident !== false;
-  const forward = alignForwardToWindow(options.forward, window);
+  const aligned = alignForwardToWindowDetailed(options.forward, window);
+  const forward = aligned.forward;
   const priceOpts = {
     annualKwh: consumption.annualKwh,
     kwhByMonth: consumption.kwhByMonth,
@@ -298,7 +353,7 @@ export function buildAnnoLuceForecast(options: {
   };
 
   let currentBundle = options.currentBundle ?? null;
-  if (!currentBundle && currentOfferReady(options.input.current_offer) && !options.input.current_offer?.offer_code) {
+  if (!currentBundle && currentOfferHasManualPrices(options.input.current_offer)) {
     const current = options.input.current_offer!;
     currentBundle = {
       kernel: kernelFromCurrentOffer(current),
@@ -316,21 +371,62 @@ export function buildAnnoLuceForecast(options: {
     };
   }
 
-  const current = currentBundle ? priceOffer({ ...currentBundle, role: "current" }, priceOpts) : null;
-  const bestFixed = options.bestFixed ? priceOffer({ ...options.bestFixed, role: "best_fixed" }, priceOpts) : null;
-  const bestVariable = options.bestVariable
-    ? priceOffer({ ...options.bestVariable, role: "best_variable" }, priceOpts)
-    : null;
-  const recommendedRaw = pickRecommended(bestFixed, bestVariable, options.input.price_type ?? "any");
-  const recommended = recommendedRaw ? { ...recommendedRaw, role: "best" as const } : null;
-  const label = windowLabel(window[0]!.start, window[11]!.start);
+  const notes = sanitizeOfferNotes(options.input.offer_notes);
+  const attachNotes = (offer: AnnoLuceOfferForecast | null): AnnoLuceOfferForecast | null =>
+    offer ? { ...offer, notes: notesForOffer(notes, offer) } : null;
+
+  const current = attachNotes(currentBundle ? priceOffer({ ...currentBundle, role: "current" }, priceOpts) : null);
+
+  const comparedBundles =
+    options.comparedBundles && options.comparedBundles.length > 0
+      ? options.comparedBundles
+      : [options.bestFixed, options.bestVariable].filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
+
+  const compared = comparedBundles
+    .map((bundle) => attachNotes(priceOffer({ ...bundle, role: bundle.role === "current" ? "compared" : bundle.role }, priceOpts)))
+    .filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
+
+  const availableCompared = compared.filter((offer) => offer.priced !== false && !offer.unavailable);
+  const bestFixedOffer =
+    availableCompared.filter((offer) => offer.priceType === "fixed").sort((a, b) => a.annualEur - b.annualEur)[0] ?? null;
+  const bestVariableOffer =
+    availableCompared.filter((offer) => offer.priceType === "variable").sort((a, b) => a.annualEur - b.annualEur)[0] ??
+    null;
+  const bestFixed = bestFixedOffer ? { ...bestFixedOffer, role: "best_fixed" as const } : null;
+  const bestVariable = bestVariableOffer ? { ...bestVariableOffer, role: "best_variable" as const } : null;
+
+  const pool = [current, ...compared].filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
+  const availablePool = pool.filter((offer) => offer.priced !== false && !offer.unavailable && offer.months.length > 0);
+  const cheapest =
+    availablePool.length > 0
+      ? availablePool.reduce((best, offer) => (offer.annualEur < best.annualEur ? offer : best))
+      : null;
+
+  const chosenCode = options.input.chosen_offer_code?.trim() || null;
+  let chosen: AnnoLuceOfferForecast | null = null;
+  if (chosenCode === ANNO_LUCE_CURRENT_KEY || (current && chosenCode && normalizeOfferCode(current.offerCode) === normalizeOfferCode(chosenCode))) {
+    chosen = current;
+  } else if (chosenCode) {
+    chosen = pool.find((offer) => normalizeOfferCode(offer.offerCode) === normalizeOfferCode(chosenCode)) ?? null;
+  }
+  const recommendedBase = chosen && !chosen.unavailable ? chosen : cheapest;
+  const recommended = recommendedBase ? { ...recommendedBase, role: "best" as const, chosen: true } : null;
+  const label = windowLabel(window[0]!.start, window[window.length - 1]!.start);
+
+  const offers: AnnoLuceOfferForecast[] = pool.map((offer) => ({
+    ...offer,
+    chosen:
+      recommended != null &&
+      ((offer.role === "current" && recommended.name === offer.name && recommended.annualEur === offer.annualEur) ||
+        (offer.offerCode != null && offer.offerCode === recommended.offerCode)),
+  }));
 
   const assumptions = [
     activation.note,
-    `Finestra: ${label}. Dodici mesi di calendario, ciascuno contato per intero.`,
+    `Finestra: ${label}. ${horizonMonths} mesi di calendario, ciascuno contato per intero.`,
     consumption.consumptionSource === "monthly"
-      ? "Consumi mensili espliciti sulla finestra di 12 mesi."
-      : `Consumi distribuiti con il profilo ${householdProfile.replaceAll("_", " ")}.`,
+      ? `Consumi mensili espliciti sulla finestra di ${horizonMonths} mesi.`
+      : `Consumi distribuiti con il profilo ${householdProfile.replaceAll("_", " ")}. Il consumo annuo è ripetuto sui mesi oltre i primi 12.`,
     "Componenti regolate ARERA (rete, oneri, accise, IVA) e perdite di rete come nel motore offerte del sito.",
     "PCV qui è la quota fissa commerciale del venditore, non il corrispettivo di maggior tutela.",
     options.forward.asOf
@@ -339,6 +435,11 @@ export function buildAnnoLuceForecast(options: {
     `Offerte variabili: scenario basso/alto = PUN futures −${Math.round((1 - ANNO_LUCE_PUN_LOW) * 100)}% / +${Math.round((ANNO_LUCE_PUN_HIGH - 1) * 100)}%.`,
     "Lo snapshot della pagina non contiene nome, email, POD o indirizzo. Senza aggiornamenti mensili il link scade dopo 30 giorni.",
   ];
+  if (aligned.filledMonths.length > 0) {
+    assumptions.push(
+      `Per i mesi senza prezzo futures quotato (${aligned.filledMonths.join(", ")}) si usa l'ultimo PUN mensile disponibile, senza inventare una nuova curva. È un'ipotesi dichiarata, non un prezzo di mercato.`,
+    );
+  }
 
   const caveats: string[] = [];
   if (current?.discountNotes.length) caveats.push(...current.discountNotes);
@@ -356,14 +457,39 @@ export function buildAnnoLuceForecast(options: {
   if (!options.input.cap) {
     caveats.push("Senza CAP confrontiamo solo le offerte valide in tutta Italia.");
   }
+  for (const offer of compared) {
+    if (offer.unavailable) {
+      caveats.push(
+        `${offer.name} (${offer.offerCode ?? "codice sconosciuto"}) non è più sul mercato. Resta nel confronto, segnalata, e non viene tolta in silenzio.`,
+      );
+    }
+  }
+  if (chosen?.unavailable) {
+    caveats.push(
+      `Il contratto scelto ${chosen.name} non è più disponibile. La stima principale usa l'offerta confrontabile più economica finché non ne scegli un'altra.`,
+    );
+  }
+
+  const storedInput: AnnoLuceInput = {
+    ...options.input,
+    add_offer_codes: undefined,
+    remove_offer_codes: undefined,
+    horizon_months: horizonMonths,
+    offer_selection: options.input.offer_selection === "listed" ? "listed" : "default",
+    compared_offer_codes:
+      options.input.offer_selection === "listed"
+        ? compared.map((offer) => offer.offerCode).filter((code): code is string => Boolean(code))
+        : undefined,
+    offer_notes: Object.keys(notes).length > 0 ? notes : options.input.offer_notes,
+  };
 
   return {
     version: 1,
     computedAt: new Date(options.now ?? Date.now()).toISOString(),
-    input: options.input,
+    input: storedInput,
     window: {
       startMonth: activation.startMonth,
-      endMonth: window[11]!.yearMonth,
+      endMonth: window[window.length - 1]!.yearMonth,
       label,
       activationDate: activation.activationDate,
       activationRule: activation.rule,
@@ -381,11 +507,17 @@ export function buildAnnoLuceForecast(options: {
       cap: options.input.cap?.trim() || null,
       consumptionSource: consumption.consumptionSource,
     },
-    current,
+    current: current ? { ...current, chosen: recommended?.name === current.name && recommended.annualEur === current.annualEur } : null,
     recommended,
     bestFixed,
     bestVariable,
-    verdict: verdictOf(current, recommended, label),
+    offers,
+    chosenOfferCode:
+      recommended?.role === "best" && recommended.name === current?.name && recommended.annualEur === current.annualEur
+        ? ANNO_LUCE_CURRENT_KEY
+        : (recommended?.offerCode ?? chosenCode),
+    horizonMonths,
+    verdict: verdictOf(current, recommended, label, horizonMonths),
     assumptions,
     caveats,
     disclaimer: ANNO_LUCE_DISCLAIMER,

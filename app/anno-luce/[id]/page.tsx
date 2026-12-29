@@ -7,6 +7,7 @@ import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { ownedForecastBySnapshot, ownedForecastPath } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
+import { stripOfferNotesFromForecast } from "@/lib/anno-luce/selection";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { publicSubscriptionForSnapshot } from "@/lib/anno-luce/subscription";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -61,7 +62,7 @@ export default async function AnnoLucePage({ params }: Props) {
             <>
               <AnnoLuceView
                 snapshotId={id}
-                forecast={loaded.row.payload}
+                forecast={stripOfferNotesFromForecast(loaded.row.payload)}
                 nextUpdateAt={monthly?.nextUpdateAt ?? null}
               />
               <AnnoLuceDisclaimer />

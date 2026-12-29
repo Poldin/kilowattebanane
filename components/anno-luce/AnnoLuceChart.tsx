@@ -14,12 +14,13 @@ export function AnnoLuceChart({
 }) {
   const maxKwh = Math.max(...kwhByMonth, 1);
   const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), 1);
-  const w = 640;
+  const count = Math.max(months.length, 1);
+  const w = Math.max(358, count * 30);
   const h = 220;
   const pad = { t: 22, r: 12, b: 36, l: 36 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
-  const slot = innerW / 12;
+  const slot = innerW / count;
   const barW = Math.max(8, slot * 0.42);
 
   function x(index: number) {
@@ -33,12 +34,12 @@ export function AnnoLuceChart({
   }
 
   return (
-    <figure className="mt-8 overflow-x-auto">
+    <figure className="mt-4 overflow-x-auto">
       <svg
         viewBox={`0 0 ${w} ${h}`}
         role="img"
         aria-label="Flusso energetico in kWh e flusso di cassa in euro per ciascun mese"
-        className="h-auto min-h-[220px] w-full min-w-[560px]"
+        className="h-auto min-h-[220px] w-full"
       >
         {months.map((month, index) => {
           const value = kwhByMonth[index] ?? 0;
@@ -60,12 +61,19 @@ export function AnnoLuceChart({
           const d = offer.months
             .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
             .join(" ");
+          const colorIndex =
+            offer.role === "current"
+              ? 0
+              : Math.max(
+                  0,
+                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                );
           return (
             <path
               key={offerKey(offer)}
               d={d}
               fill="none"
-              className={offerTone(offer).strokeClass}
+              stroke={offerTone(offer, colorIndex).stroke}
               strokeWidth={2.2}
             />
           );
@@ -88,7 +96,7 @@ export function AnnoLuceChart({
             className="fill-neutral-500"
             fontSize={10}
           >
-            {month.label.replace(".", "")}
+            {month.label.replace(".", "").slice(0, 3)}
           </text>
         ))}
       </svg>
@@ -97,13 +105,22 @@ export function AnnoLuceChart({
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Flusso energetico (kWh)
         </span>
-        {offers.map((offer) => (
+        {offers.map((offer) => {
+          const colorIndex =
+            offer.role === "current"
+              ? 0
+              : Math.max(
+                  0,
+                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                );
+          return (
           <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-            <span className={`inline-block h-0.5 w-3 ${offerTone(offer).swatchClass}`} />
-            <OfferBadge offer={offer} />
+            <span className="inline-block h-0.5 w-3" style={{ background: offerTone(offer, colorIndex).swatch }} />
+            <OfferBadge offer={offer} index={colorIndex} />
             <span>(€)</span>
           </span>
-        ))}
+          );
+        })}
       </figcaption>
     </figure>
   );

@@ -42,6 +42,8 @@ export type PunMonthPoint = {
   start: string;
   punEurMwh: number | null;
   punEurKwh: number | null;
+  /** False when the month had no quoted futures price and reused an earlier value. */
+  quoted?: boolean;
 };
 
 export type PunForwardBlend = {
@@ -154,6 +156,7 @@ export function monthlyPunFromPoints(
       start,
       punEurMwh,
       punEurKwh: punEurMwh == null ? null : punEurMwh / 1000,
+      quoted: found != null,
     };
   });
 }

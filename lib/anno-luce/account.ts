@@ -28,6 +28,11 @@ import { checkWebhookUrl } from "@/lib/anno-luce/webhook";
 import { sendAnnoLuceUpdateEmail, sendAnnoLuceWelcomeEmail } from "@/lib/anno-luce/mail";
 import { deliverAnnoLuceWebhook } from "@/lib/anno-luce/webhook";
 import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
+import {
+  needsShownComparedCodes,
+  shownComparedCodes,
+  withShownComparedCodes,
+} from "@/lib/anno-luce/selection";
 import { isPermanentlySuppressed } from "@/lib/mail/suppression";
 
 export const ANNO_LUCE_ACCOUNTS = "kwb_anno_luce_accounts";
@@ -739,7 +744,14 @@ export async function applyOwnedForecastUpdate(options: {
   }
   const now = options.now ?? new Date();
   const snapshotStart = await snapshotStartMonthForOwned(owned);
-  const input = applyForecastParameterUpdate(owned.forecast_input, parameters, {
+  let stored = owned.forecast_input;
+  if (needsShownComparedCodes(stored, parameters)) {
+    const snapshot = await loadAnnoLuceSnapshot(owned.latest_snapshot_id);
+    if (snapshot.status === "ok") {
+      stored = withShownComparedCodes(stored, shownComparedCodes(snapshot.row.payload));
+    }
+  }
+  const input = applyForecastParameterUpdate(stored, parameters, {
     lastMonthKwh: options.lastMonthKwh,
     snapshotStartMonth: snapshotStart,
     now,

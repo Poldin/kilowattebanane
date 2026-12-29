@@ -201,6 +201,7 @@ describe("buildAnnoLuceForecast", () => {
     });
 
     assert.equal(forecast.window.months.length, 12);
+    assert.ok((forecast.offers?.length ?? 0) >= 2);
     assert.equal(forecast.window.label, "Febbraio 2027 – Gennaio 2028");
     assert.equal(forecast.current?.months.length, 12);
     assert.ok((forecast.current?.annualEur ?? 0) > (forecast.recommended?.annualEur ?? 0));
@@ -296,5 +297,121 @@ describe("buildAnnoLuceForecast", () => {
     });
     assert.equal(forecast.verdict.kind, "stay");
     assert.match(forecast.verdict.title, /già messo bene/);
+  });
+
+  it("prices an 18-month window and flags a missing compared offer", () => {
+    const months = Array.from({ length: 18 }, (_, i) => {
+      const date = new Date(Date.UTC(2027, 1 + i, 1));
+      const start = date.toISOString().slice(0, 10);
+      return { start, punEurMwh: 120, punEurKwh: 0.12, quoted: i < 14 };
+    });
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        horizon_months: 18,
+        annual_consumption_kwh: 2700,
+        chosen_offer_code: "GONE1",
+        compared_offer_codes: ["FIX1", "GONE1"],
+        offer_selection: "listed",
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: {
+        asOf: "2026-12-20",
+        source: "test",
+        punEurMwh: 120,
+        punEurKwh: 0.12,
+        quarters: [],
+        months,
+      },
+      shape: null,
+      comparedBundles: [
+        {
+          kernel: kernel({ variabile: false, codOfferta: "FIX1", energyFissoF0: 0.11, eurYearFixed: 72 }),
+          name: "Fisso economico",
+          seller: "Venditore A",
+          url: null,
+          role: "compared",
+        },
+        {
+          kernel: kernel({ variabile: false, codOfferta: "GONE1", energyFissoF0: 0.2, eurYearFixed: 72 }),
+          name: "Offerta uscita",
+          seller: "Venditore C",
+          url: null,
+          role: "compared",
+          unavailable: true,
+          unavailableReason: "Questa offerta non è più sul mercato.",
+        },
+      ],
+    });
+    assert.equal(forecast.window.months.length, 18);
+    assert.equal(forecast.offers?.some((offer) => offer.offerCode === "GONE1" && offer.unavailable), true);
+    assert.equal(forecast.recommended?.offerCode, "FIX1");
+    assert.match(forecast.assumptions.join(" "), /ultimo PUN mensile disponibile/);
+    const kwhSum = forecast.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    assert.ok(kwhSum > 2700);
+  });
+
+  it("falls back to manual current-offer prices when the offer code has no kernel", () => {
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        annual_consumption_kwh: 2700,
+        current_offer: {
+          offer_code: "MISSING1",
+          price_type: "fixed",
+          energy_eur_kwh: 0.18,
+          pcv_eur_year: 144,
+        },
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: forwardFrom("2027-02"),
+      shape: null,
+      currentBundle: null,
+    });
+    assert.equal(forecast.current?.offerCode, "MISSING1");
+    assert.ok((forecast.current?.annualEur ?? 0) > 0);
+  });
+
+  it("keeps 12-month energy and scales 18- and 24-month energy by each month's kWh", () => {
+    const build = (horizon: number, monthly?: number[]) =>
+      buildAnnoLuceForecast({
+        input: {
+          start_month: "2027-01",
+          horizon_months: horizon,
+          annual_consumption_kwh: monthly ? undefined : 2400,
+          monthly_kwh: monthly,
+          current_offer: { price_type: "fixed", energy_eur_kwh: 0.2, pcv_eur_year: 120 },
+        },
+        regulated,
+        forward: {
+          asOf: "2026-12-20",
+          source: "test",
+          punEurMwh: 120,
+          punEurKwh: 0.12,
+          quarters: [],
+          months: Array.from({ length: horizon }, (_, i) => {
+            const date = new Date(Date.UTC(2027, i, 1));
+            return { start: date.toISOString().slice(0, 10), punEurMwh: 120, punEurKwh: 0.12, quoted: true };
+          }),
+        },
+        shape: null,
+      });
+
+    const year = build(12);
+    const eighteen = build(18);
+    const monthly24 = Array.from({ length: 24 }, (_, i) => (i < 12 ? 100 : 300));
+    const twentyFour = build(24, monthly24);
+    const energy = (forecast: typeof year) =>
+      forecast.current!.months.reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    const yearEnergy = energy(year);
+    const yearKwh = year.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    const eighteenKwh = eighteen.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    assert.ok(yearEnergy > 0);
+    assert.ok(Math.abs(energy(eighteen) / yearEnergy - eighteenKwh / yearKwh) < 0.02);
+    const firstYear = twentyFour.current!.months.slice(0, 12).reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    const secondYear = twentyFour.current!.months.slice(12).reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    assert.ok(secondYear > firstYear * 2.5);
   });
 });

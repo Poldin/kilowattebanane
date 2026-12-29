@@ -1,4 +1,14 @@
+import {
+  normalizeOfferCodes,
+  parseHorizonMonths,
+  sanitizeOfferNotes,
+} from "@/lib/anno-luce/selection";
 import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
+
+function yearlyFromPeriod(periodKwh: number, months: number) {
+  if (!(months > 0)) return periodKwh;
+  return Math.round(((periodKwh * 12) / months) * 100) / 100;
+}
 
 /** Rebuild editable inputs from a snapshot, including older payloads that did not store `input`. */
 export function inputFromForecast(forecast: AnnoLuceForecast): AnnoLuceInput {
@@ -8,7 +18,9 @@ export function inputFromForecast(forecast: AnnoLuceForecast): AnnoLuceInput {
       start_month: forecast.input.start_month ?? forecast.window.startMonth,
       annual_consumption_kwh:
         forecast.input.annual_consumption_kwh ??
-        (forecast.profile.consumptionSource === "monthly" ? undefined : forecast.profile.annualKwh),
+        (forecast.profile.consumptionSource === "monthly"
+          ? undefined
+          : yearlyFromPeriod(forecast.profile.annualKwh, forecast.window.months.length)),
       household_profile: forecast.input.household_profile ?? forecast.profile.householdProfile,
       contracted_power_kw: forecast.input.contracted_power_kw ?? forecast.profile.powerKw,
       resident: forecast.input.resident ?? forecast.profile.resident,
@@ -18,7 +30,9 @@ export function inputFromForecast(forecast: AnnoLuceForecast): AnnoLuceInput {
     forecast.profile.consumptionSource === "monthly" ? forecast.profile.kwhByMonth : undefined;
   return {
     start_month: forecast.window.startMonth,
-    annual_consumption_kwh: monthly ? undefined : forecast.profile.annualKwh,
+    annual_consumption_kwh: monthly
+      ? undefined
+      : yearlyFromPeriod(forecast.profile.annualKwh, forecast.window.months.length),
     monthly_kwh: monthly,
     household_profile: forecast.profile.householdProfile,
     contracted_power_kw: forecast.profile.powerKw,
@@ -84,5 +98,16 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (value.current_offer && typeof value.current_offer === "object") {
     input.current_offer = value.current_offer as AnnoLuceInput["current_offer"];
   }
+  if (value.horizon_months != null) input.horizon_months = parseHorizonMonths(value.horizon_months);
+  if (Array.isArray(value.compared_offer_codes)) {
+    input.compared_offer_codes = normalizeOfferCodes(value.compared_offer_codes);
+  }
+  if (value.offer_selection === "default" || value.offer_selection === "listed") {
+    input.offer_selection = value.offer_selection;
+  }
+  if (typeof value.chosen_offer_code === "string" && value.chosen_offer_code.trim()) {
+    input.chosen_offer_code = value.chosen_offer_code.trim();
+  }
+  if (value.offer_notes) input.offer_notes = sanitizeOfferNotes(value.offer_notes);
   return input;
 }

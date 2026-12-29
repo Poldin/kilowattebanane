@@ -61,6 +61,22 @@ export type AnnoLuceInput = {
   market?: AnnoLuceMarket;
   green_only?: boolean;
   current_offer?: AnnoLuceCurrentOfferInput;
+  /** Estimate length in months. Default 12, hard maximum 24. */
+  horizon_months?: number;
+  /**
+   * Market offers to compare, by Portale Offerte code.
+   * Omitted: keep the 3 cheapest. Empty after an explicit "only these" list is allowed.
+   */
+  compared_offer_codes?: string[];
+  /** `listed` means compared_offer_codes is the full market set, not the default cheapest 3. */
+  offer_selection?: "default" | "listed";
+  /** Chosen contract: a compared offer code, or `current`. Omitted: cheapest available offer. */
+  chosen_offer_code?: string;
+  /** Short "Tieni presente che" notes keyed by offer code or `current`. */
+  offer_notes?: Record<string, string[]>;
+  /** Transient MCP patch. Not stored. */
+  add_offer_codes?: string[];
+  remove_offer_codes?: string[];
 };
 
 export type AnnoLuceWindowMonth = {
@@ -99,7 +115,7 @@ export type AnnoLuceCashMonth = {
 };
 
 export type AnnoLuceOfferForecast = {
-  role: "current" | "best" | "best_fixed" | "best_variable";
+  role: "current" | "best" | "best_fixed" | "best_variable" | "compared";
   source: "current" | "placet" | "ml";
   offerCode: string | null;
   name: string;
@@ -116,6 +132,13 @@ export type AnnoLuceOfferForecast = {
   pcvEurYear: number | null;
   energyEurKwh: number | null;
   spreadEurKwh: number | null;
+  /** True when a chosen or listed offer is no longer on the market. */
+  unavailable?: boolean;
+  unavailableReason?: string | null;
+  /** False when the offer cannot be priced, for example it left the market and has no kernel. */
+  priced?: boolean;
+  notes?: string[];
+  chosen?: boolean;
 };
 
 export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
@@ -157,6 +180,10 @@ export type AnnoLuceForecast = {
   recommended: AnnoLuceOfferForecast | null;
   bestFixed: AnnoLuceOfferForecast | null;
   bestVariable: AnnoLuceOfferForecast | null;
+  /** Compared offers, including the current contract when present. Absent on older snapshots. */
+  offers?: AnnoLuceOfferForecast[];
+  chosenOfferCode?: string | null;
+  horizonMonths?: number;
   verdict: AnnoLuceVerdict;
   assumptions: string[];
   caveats: string[];
@@ -172,6 +199,9 @@ export type AnnoLuceOfferBundle = {
   highlights?: string[];
   discountNotes?: string[];
   role: AnnoLuceOfferForecast["role"];
+  unavailable?: boolean;
+  unavailableReason?: string | null;
+  priced?: boolean;
 };
 
 export type AnnoLuceSnapshotRow = {

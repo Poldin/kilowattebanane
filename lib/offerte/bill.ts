@@ -223,11 +223,18 @@ export function estimateOfferBill(
     calendarMonthShares?: readonly number[];
     /** Also count discounts that hold only with a gas supply from the same seller (the "con gas" price). */
     conGas?: boolean;
+    /** Anno Luce only: bill this many months (12-24) instead of the offer-search 12/24 rule. */
+    horizonMonths?: number | null;
+    /** Explicit monthly kWh. Each month's energy share is that month's kWh divided by consumoKwh. */
+    kwhByMonth?: readonly number[];
   },
 ): BillEstimate | null {
   if (kernel.needsForward && options.forward.punEurKwh == null) return null;
 
-  const n = billHorizon(options.durataMesi);
+  const n =
+    options.horizonMonths != null && Number.isFinite(options.horizonMonths)
+      ? Math.min(FORWARD_MONTH_HORIZON, Math.max(1, Math.round(options.horizonMonths)))
+      : billHorizon(options.durataMesi);
   const profilo = parseConsumoProfilo(options.profilo);
   const shares = options.shares ?? fasciaSharesFor(profilo);
   const hours = hourShares(profilo, options.shape?.hourlyRel);
@@ -235,8 +242,12 @@ export function estimateOfferBill(
   const monthStarts = options.forward.months ?? [];
   const starts = Array.from({ length: n }, (_, i) => monthStarts[i]?.start ?? "");
   const puns = Array.from({ length: n }, (_, i) => monthStarts[i]?.punEurKwh ?? pun0);
-  const monthShares = monthKwhShares({ profilo, starts, punEurKwh: puns, calendarShares: options.calendarMonthShares });
-  const kwhByMonth = monthShares.map((share) => options.consumoKwh * share);
+  const explicitKwh =
+    options.kwhByMonth && options.kwhByMonth.length >= n ? options.kwhByMonth.slice(0, n).map((value) => Math.max(0, value)) : null;
+  const monthShares = explicitKwh
+    ? explicitKwh.map((kwh) => (options.consumoKwh > 0 ? kwh / options.consumoKwh : 0))
+    : monthKwhShares({ profilo, starts, punEurKwh: puns, calendarShares: options.calendarMonthShares });
+  const kwhByMonth = explicitKwh ?? monthShares.map((share) => options.consumoKwh * share);
   const vendorFixed = kernel.eurYearFixed;
   const dispFromVendor = kernel.dispacciamentoEurKwh > 0;
   const dispKwh = dispFromVendor ? kernel.dispacciamentoEurKwh : options.regulated.cdispPerKwh;

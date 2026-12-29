@@ -5,6 +5,7 @@ import { SignupProvider } from "@/components/SignupForm";
 import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { decideShareAccess, publicSharePayloadSafe } from "@/lib/anno-luce/access";
+import { stripOfferNotesFromForecast } from "@/lib/anno-luce/selection";
 import { forecastByShareId } from "@/lib/anno-luce/account";
 import { annoLuceFixtureEnabled, FIXTURE_SHARE_ID, fixtureForecast } from "@/lib/anno-luce/fixture";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
@@ -56,13 +57,14 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
 
   const loaded =
     access.kind === "public" ? await loadAnnoLuceSnapshot(access.snapshotId) : { status: "missing" as const };
-  const safe = loaded.status === "ok" ? publicSharePayloadSafe(loaded.row.payload) : false;
+  const publicForecast = loaded.status === "ok" ? stripOfferNotesFromForecast(loaded.row.payload) : null;
+  const safe = publicForecast ? publicSharePayloadSafe(publicForecast) : false;
 
   return shareShell(
-    loaded.status === "ok" && safe ? (
+    publicForecast && safe ? (
       <>
         <AnnoLuceView
-          forecast={loaded.row.payload}
+          forecast={publicForecast}
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
         />

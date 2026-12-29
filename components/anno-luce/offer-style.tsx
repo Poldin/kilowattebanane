@@ -1,64 +1,34 @@
 import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 export type OfferTone = {
-  strokeClass: string;
-  swatchClass: string;
+  stroke: string;
+  swatch: string;
   badgeClass: string;
-  pillOnClass: string;
-  pillOffClass: string;
-  pillInfoOnClass: string;
-  pillInfoOffClass: string;
+  dot: string;
 };
 
-const PILL_OFF =
-  "border-neutral-300 bg-neutral-50 text-neutral-600 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-400";
+/** Market-offer colors. Index 0 is never the current-contract slate. */
+const PALETTE: OfferTone[] = [
+  { stroke: "#155dfc", swatch: "#155dfc", badgeClass: "bg-[#155dfc] text-white", dot: "#155dfc" },
+  { stroke: "#4f39f6", swatch: "#4f39f6", badgeClass: "bg-[#4f39f6] text-white", dot: "#4f39f6" },
+  { stroke: "#0f766e", swatch: "#0f766e", badgeClass: "bg-[#0f766e] text-white", dot: "#0f766e" },
+  { stroke: "#c2410c", swatch: "#c2410c", badgeClass: "bg-[#c2410c] text-white", dot: "#c2410c" },
+  { stroke: "#a21caf", swatch: "#a21caf", badgeClass: "bg-[#a21caf] text-white", dot: "#a21caf" },
+  { stroke: "#b45309", swatch: "#b45309", badgeClass: "bg-[#b45309] text-white", dot: "#b45309" },
+  { stroke: "#be123c", swatch: "#be123c", badgeClass: "bg-[#be123c] text-white", dot: "#be123c" },
+  { stroke: "#0369a1", swatch: "#0369a1", badgeClass: "bg-[#0369a1] text-white", dot: "#0369a1" },
+  { stroke: "#3f6212", swatch: "#3f6212", badgeClass: "bg-[#3f6212] text-white", dot: "#3f6212" },
+];
 
-const PILL_INFO_OFF =
-  "border-neutral-300 hover:bg-neutral-100 dark:border-neutral-600 dark:hover:bg-neutral-800";
-
-const PILL_INFO_ON = "border-white/35 hover:bg-white/15";
-
-const TONES: Record<AnnoLuceOfferForecast["role"], OfferTone> = {
-  current: {
-    strokeClass: "stroke-slate-700 dark:stroke-slate-300",
-    swatchClass: "bg-slate-700 dark:bg-slate-300",
-    badgeClass: "bg-slate-700 text-white",
-    pillOnClass: "border-slate-700 bg-slate-700 text-white",
-    pillOffClass: PILL_OFF,
-    pillInfoOnClass: PILL_INFO_ON,
-    pillInfoOffClass: PILL_INFO_OFF,
-  },
-  best_fixed: {
-    strokeClass: "stroke-blue-600 dark:stroke-blue-400",
-    swatchClass: "bg-blue-600 dark:bg-blue-400",
-    badgeClass: "bg-blue-600 text-white",
-    pillOnClass: "border-blue-600 bg-blue-600 text-white",
-    pillOffClass: PILL_OFF,
-    pillInfoOnClass: PILL_INFO_ON,
-    pillInfoOffClass: PILL_INFO_OFF,
-  },
-  best_variable: {
-    strokeClass: "stroke-teal-700 dark:stroke-teal-400",
-    swatchClass: "bg-teal-700 dark:bg-teal-400",
-    badgeClass: "bg-teal-700 text-white",
-    pillOnClass: "border-teal-700 bg-teal-700 text-white",
-    pillOffClass: PILL_OFF,
-    pillInfoOnClass: PILL_INFO_ON,
-    pillInfoOffClass: PILL_INFO_OFF,
-  },
-  best: {
-    strokeClass: "stroke-indigo-600 dark:stroke-indigo-400",
-    swatchClass: "bg-indigo-600 dark:bg-indigo-400",
-    badgeClass: "bg-indigo-600 text-white",
-    pillOnClass: "border-indigo-600 bg-indigo-600 text-white",
-    pillOffClass: PILL_OFF,
-    pillInfoOnClass: PILL_INFO_ON,
-    pillInfoOffClass: PILL_INFO_OFF,
-  },
+const CURRENT_TONE: OfferTone = {
+  stroke: "#314158",
+  swatch: "#314158",
+  badgeClass: "bg-[#314158] text-white dark:bg-slate-300 dark:text-slate-900",
+  dot: "#314158",
 };
 
 export function offerKey(offer: AnnoLuceOfferForecast) {
-  return `${offer.role}:${offer.offerCode ?? offer.name}`;
+  return offer.role === "current" ? "current" : (offer.offerCode ?? offer.name);
 }
 
 export function offerLabel(offer: AnnoLuceOfferForecast) {
@@ -66,23 +36,34 @@ export function offerLabel(offer: AnnoLuceOfferForecast) {
   return offer.name;
 }
 
-export function offerTone(offer: AnnoLuceOfferForecast): OfferTone {
-  return TONES[offer.role] ?? TONES.best;
+export function offerShortLabel(offer: AnnoLuceOfferForecast) {
+  if (offer.role === "current") return "Attuale";
+  const first = offer.name.trim().split(/\s+/)[0] ?? offer.name;
+  return first.length > 10 ? `${first.slice(0, 9)}…` : first;
+}
+
+export function offerTone(offer: AnnoLuceOfferForecast, index = 0): OfferTone {
+  if (offer.role === "current") return CURRENT_TONE;
+  return PALETTE[index % PALETTE.length]!;
 }
 
 export function OfferBadge({
   offer,
+  index = 0,
+  short = false,
   className = "",
 }: {
   offer: AnnoLuceOfferForecast;
+  index?: number;
+  short?: boolean;
   className?: string;
 }) {
-  const tone = offerTone(offer);
+  const tone = offerTone(offer, index);
   return (
     <span
       className={`inline-flex max-w-full min-w-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${tone.badgeClass} ${className}`}
     >
-      <span className="truncate">{offerLabel(offer)}</span>
+      <span className="truncate">{short ? offerShortLabel(offer) : offerLabel(offer)}</span>
     </span>
   );
 }
