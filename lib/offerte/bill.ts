@@ -223,7 +223,7 @@ export function estimateOfferBill(
     calendarMonthShares?: readonly number[];
     /** Also count discounts that hold only with a gas supply from the same seller (the "con gas" price). */
     conGas?: boolean;
-    /** Anno Luce only: bill this many months (1-24) instead of the offer-search 12/24 rule. */
+    /** Anno Luce only: bill this many months (12-24) instead of the offer-search 12/24 rule. */
     horizonMonths?: number | null;
     /** Explicit monthly kWh. Each month's energy share is that month's kWh divided by consumoKwh. */
     kwhByMonth?: readonly number[];

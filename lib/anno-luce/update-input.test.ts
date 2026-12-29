@@ -7,6 +7,7 @@ import {
   essentialForecastInput,
   previousRomeCalendarMonth,
 } from "@/lib/anno-luce/update-input";
+import { needsShownComparedCodes, withShownComparedCodes } from "@/lib/anno-luce/selection";
 import { resolveActivation } from "@/lib/anno-luce/window";
 
 const JAN_WINDOW = [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210];
@@ -156,5 +157,64 @@ describe("applyForecastParameterUpdate", () => {
     assert.equal(next.start_month, undefined);
     // March 2027–February 2028: March stays 120, February moves to the last slot.
     assert.deepEqual(next.monthly_kwh, [120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 100, 110]);
+  });
+});
+
+describe("offer selection through the update path", () => {
+  const now = new Date("2027-01-10T10:00:00+01:00");
+  const shown = ["AAA11111", "BBB22222", "CCC33333"];
+  const storedDefault = {
+    start_month: "2027-01",
+    monthly_kwh: JAN_WINDOW,
+    customer_type: "household" as const,
+    current_offer: { offer_code: "CURRENT01" },
+    offer_selection: "default" as const,
+  };
+
+  function updateDefault(patch: Parameters<typeof applyForecastParameterUpdate>[1]) {
+    const stored = needsShownComparedCodes(storedDefault, patch)
+      ? withShownComparedCodes(storedDefault, shown)
+      : storedDefault;
+    return applyForecastParameterUpdate(stored, patch, { now, snapshotStartMonth: "2027-01" });
+  }
+
+  it("keeps the default offers when the chosen contract is already shown", () => {
+    const next = updateDefault({ chosen_offer_code: "BBB22222" });
+    assert.equal(next.chosen_offer_code, "BBB22222");
+    assert.equal(next.offer_selection, "default");
+    assert.equal(next.compared_offer_codes, undefined);
+  });
+
+  it("adds a new chosen contract alongside the offers currently shown", () => {
+    const next = updateDefault({ chosen_offer_code: "DDD44444" });
+    assert.equal(next.chosen_offer_code, "DDD44444");
+    assert.equal(next.offer_selection, "listed");
+    assert.deepEqual(next.compared_offer_codes, ["AAA11111", "BBB22222", "CCC33333", "DDD44444"]);
+  });
+
+  it("persists added and removed offers as a listed selection", () => {
+    const added = updateDefault({ add_offer_codes: ["DDD44444"] });
+    assert.equal(added.offer_selection, "listed");
+    assert.deepEqual(added.compared_offer_codes, ["AAA11111", "BBB22222", "CCC33333", "DDD44444"]);
+
+    const removed = applyForecastParameterUpdate(
+      added,
+      { remove_offer_codes: ["AAA11111"] },
+      { now, snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(removed.offer_selection, "listed");
+    assert.deepEqual(removed.compared_offer_codes, ["BBB22222", "CCC33333", "DDD44444"]);
+  });
+
+  it("clears the chosen contract when that offer is removed", () => {
+    const listed = updateDefault({ chosen_offer_code: "DDD44444" });
+    const next = applyForecastParameterUpdate(
+      listed,
+      { remove_offer_codes: ["DDD44444"] },
+      { now, snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(next.chosen_offer_code, undefined);
+    assert.equal(next.offer_selection, "listed");
+    assert.deepEqual(next.compared_offer_codes, ["AAA11111", "BBB22222", "CCC33333"]);
   });
 });

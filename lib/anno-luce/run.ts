@@ -1,4 +1,4 @@
-import { currentOfferReady } from "@/lib/anno-luce/current-offer";
+import { currentOfferHasManualPrices } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import {
@@ -255,7 +255,14 @@ async function comparedBundlesFor(
   }
 
   const chosen = normalizeOfferCode(input.chosen_offer_code);
-  if (chosen && chosen !== currentCode && input.chosen_offer_code?.trim().toLowerCase() !== "current" && !codes.includes(chosen)) {
+  const removedChosen = new Set(normalizeOfferCodes(input.remove_offer_codes));
+  if (
+    chosen &&
+    chosen !== currentCode &&
+    input.chosen_offer_code?.trim().toLowerCase() !== "current" &&
+    !codes.includes(chosen) &&
+    !removedChosen.has(chosen)
+  ) {
     codes.push(chosen);
   }
   if (codes.length > limit) {
@@ -336,19 +343,20 @@ export async function runAnnoLuceForecast(
 
   let currentBundle: AnnoLuceOfferBundle | null = null;
   const currentCode = input.current_offer?.offer_code?.trim();
+  const manualCurrent = currentOfferHasManualPrices(input.current_offer);
   if (currentCode) {
     try {
       currentBundle = await bundleFromCode(currentCode, "current");
     } catch {
-      if (!currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
-        throw new Error(`Codice offerta attuale ${currentCode} non trovato tra le offerte attive.`);
-      }
       currentBundle = null;
     }
-    if (currentBundle?.priced === false && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
+    if ((!currentBundle || currentBundle.priced === false) && manualCurrent) {
+      currentBundle = null;
+    } else if (!currentBundle || currentBundle.priced === false) {
       throw new Error(`Codice offerta attuale ${currentCode} non trovato tra le offerte attive.`);
+    } else {
+      currentBundle = { ...currentBundle, unavailable: false, unavailableReason: null };
     }
-    if (currentBundle) currentBundle = { ...currentBundle, unavailable: false, unavailableReason: null };
   }
 
   const forecast = buildAnnoLuceForecast({

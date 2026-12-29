@@ -352,6 +352,28 @@ describe("buildAnnoLuceForecast", () => {
     assert.ok(kwhSum > 2700);
   });
 
+  it("falls back to manual current-offer prices when the offer code has no kernel", () => {
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        annual_consumption_kwh: 2700,
+        current_offer: {
+          offer_code: "MISSING1",
+          price_type: "fixed",
+          energy_eur_kwh: 0.18,
+          pcv_eur_year: 144,
+        },
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: forwardFrom("2027-02"),
+      shape: null,
+      currentBundle: null,
+    });
+    assert.equal(forecast.current?.offerCode, "MISSING1");
+    assert.ok((forecast.current?.annualEur ?? 0) > 0);
+  });
+
   it("keeps 12-month energy and scales 18- and 24-month energy by each month's kWh", () => {
     const build = (horizon: number, monthly?: number[]) =>
       buildAnnoLuceForecast({

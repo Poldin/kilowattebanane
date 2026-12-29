@@ -98,16 +98,6 @@ const consumptionAndPreferenceFields = {
     .max(10)
     .optional()
     .describe("Compare only these Portale Offerte codes. Maximum 10 offers in total, including the current contract."),
-  add_offer_codes: z
-    .array(z.string().min(4).max(40))
-    .max(10)
-    .optional()
-    .describe("Add these Portale Offerte codes to the comparison."),
-  remove_offer_codes: z
-    .array(z.string().min(4).max(40))
-    .max(10)
-    .optional()
-    .describe("Remove these Portale Offerte codes from the comparison."),
   chosen_offer_code: z
     .string()
     .max(40)
@@ -148,8 +138,24 @@ export const forecastParameterFields = {
   ...consumptionAndPreferenceFields,
 };
 
+const offerEditFields = {
+  add_offer_codes: z
+    .array(z.string().min(4).max(40))
+    .max(10)
+    .optional()
+    .describe("Add these Portale Offerte codes to the comparison."),
+  remove_offer_codes: z
+    .array(z.string().min(4).max(40))
+    .max(10)
+    .optional()
+    .describe("Remove these Portale Offerte codes from the comparison."),
+};
+
 /** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
-export const updateForecastParameterFields = consumptionAndPreferenceFields;
+export const updateForecastParameterFields = {
+  ...consumptionAndPreferenceFields,
+  ...offerEditFields,
+};
 
 export function parseForecastParameters(args: Record<string, unknown>): AnnoLuceInput {
   const capRaw = typeof args.cap === "string" ? args.cap.replace(/\D/g, "") : "";

@@ -81,6 +81,25 @@ export function maxOffersForInput(input: Pick<AnnoLuceInput, "current_offer">) {
   return input.current_offer ? ANNO_LUCE_MAX_OFFERS - 1 : ANNO_LUCE_MAX_OFFERS;
 }
 
+export function needsShownComparedCodes(
+  stored: Pick<AnnoLuceInput, "offer_selection">,
+  patch: {
+    add_offer_codes?: string[];
+    remove_offer_codes?: string[];
+    chosen_offer_code?: string | null;
+  },
+) {
+  if (stored.offer_selection === "listed") return false;
+  if (patch.add_offer_codes?.length || patch.remove_offer_codes?.length) return true;
+  if (patch.chosen_offer_code == null || patch.chosen_offer_code === "") return false;
+  return patch.chosen_offer_code.trim().toLowerCase() !== ANNO_LUCE_CURRENT_KEY;
+}
+
+export function withShownComparedCodes(stored: AnnoLuceInput, shownCodes: string[]): AnnoLuceInput {
+  if (stored.offer_selection === "listed") return stored;
+  return { ...stored, compared_offer_codes: normalizeOfferCodes(shownCodes) };
+}
+
 export function applyOfferSelectionPatch(
   stored: AnnoLuceInput,
   patch: {
@@ -102,25 +121,27 @@ export function applyOfferSelectionPatch(
     delete next.compared_offer_codes;
   }
 
+  const shownCodes = normalizeOfferCodes(
+    patch.offer_selection === "default" ? [] : (next.compared_offer_codes ?? stored.compared_offer_codes),
+  );
   let codes =
-    patch.compared_offer_codes != null
-      ? normalizeOfferCodes(patch.compared_offer_codes)
-      : normalizeOfferCodes(next.compared_offer_codes ?? stored.compared_offer_codes);
+    patch.compared_offer_codes != null ? normalizeOfferCodes(patch.compared_offer_codes) : [...shownCodes];
   if (patch.compared_offer_codes != null) next.offer_selection = "listed";
 
-  const customizing = Boolean(patch.add_offer_codes?.length || patch.remove_offer_codes?.length);
-  if (customizing && patch.compared_offer_codes == null && next.offer_selection !== "listed") {
-    codes = normalizeOfferCodes(stored.compared_offer_codes);
+  const added = normalizeOfferCodes(patch.add_offer_codes);
+  const removed = new Set(normalizeOfferCodes(patch.remove_offer_codes));
+  const customizing = added.length > 0 || removed.size > 0;
+  if (customizing && patch.compared_offer_codes == null) {
+    codes = [...shownCodes];
   }
-  if (patch.add_offer_codes?.length) {
+  if (added.length) {
     next.offer_selection = "listed";
-    for (const code of normalizeOfferCodes(patch.add_offer_codes)) {
+    for (const code of added) {
       if (!codes.includes(code)) codes.push(code);
     }
   }
-  if (patch.remove_offer_codes?.length) {
-    const remove = new Set(normalizeOfferCodes(patch.remove_offer_codes));
-    codes = codes.filter((code) => !remove.has(code));
+  if (removed.size) {
+    codes = codes.filter((code) => !removed.has(code));
     next.offer_selection = "listed";
   }
   if (currentCode) codes = codes.filter((code) => code !== currentCode);
@@ -131,12 +152,32 @@ export function applyOfferSelectionPatch(
     } else if (patch.chosen_offer_code.trim().toLowerCase() === ANNO_LUCE_CURRENT_KEY) {
       next.chosen_offer_code = ANNO_LUCE_CURRENT_KEY;
     } else {
-      const chosen = normalizeOfferCode(patch.chosen_offer_code);
-      next.chosen_offer_code = chosen ?? undefined;
-      if (chosen && chosen !== currentCode && !codes.includes(chosen)) {
-        codes.push(chosen);
-        next.offer_selection = "listed";
-      }
+      next.chosen_offer_code = normalizeOfferCode(patch.chosen_offer_code) ?? undefined;
+    }
+  }
+
+  const chosen =
+    next.chosen_offer_code?.trim().toLowerCase() === ANNO_LUCE_CURRENT_KEY
+      ? null
+      : normalizeOfferCode(next.chosen_offer_code);
+  const patchChosen = normalizeOfferCode(typeof patch.chosen_offer_code === "string" ? patch.chosen_offer_code : null);
+  if (chosen && removed.has(chosen) && patchChosen !== chosen) {
+    delete next.chosen_offer_code;
+  }
+
+  const keptChosen =
+    next.chosen_offer_code?.trim().toLowerCase() === ANNO_LUCE_CURRENT_KEY
+      ? null
+      : normalizeOfferCode(next.chosen_offer_code);
+  if (keptChosen && keptChosen !== currentCode && !codes.includes(keptChosen)) {
+    const stayingDefault =
+      next.offer_selection !== "listed" &&
+      patch.compared_offer_codes == null &&
+      !customizing &&
+      (shownCodes.includes(keptChosen) || shownCodes.length === 0);
+    if (!stayingDefault) {
+      codes.push(keptChosen);
+      next.offer_selection = "listed";
     }
   }
 
@@ -144,14 +185,17 @@ export function applyOfferSelectionPatch(
   if (codes.length > limit) {
     throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte in totale.`);
   }
-  if (
-    next.offer_selection === "listed" &&
-    (patch.compared_offer_codes != null ||
+  if (next.offer_selection === "listed") {
+    if (
+      patch.compared_offer_codes != null ||
       patch.add_offer_codes != null ||
       patch.remove_offer_codes != null ||
-      patch.chosen_offer_code)
-  ) {
-    next.compared_offer_codes = codes;
+      patch.chosen_offer_code
+    ) {
+      next.compared_offer_codes = codes;
+    }
+  } else {
+    delete next.compared_offer_codes;
   }
 
   if (patch.offer_notes) next.offer_notes = mergeOfferNotes(stored.offer_notes, patch.offer_notes);

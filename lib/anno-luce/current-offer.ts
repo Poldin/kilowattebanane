@@ -75,6 +75,10 @@ export function currentOfferSconti(
   ];
 }
 
+export function currentOfferHasManualPrices(input: AnnoLuceCurrentOfferInput | undefined) {
+  return currentOfferReady(input ? { ...input, offer_code: undefined } : undefined);
+}
+
 export function currentOfferReady(input: AnnoLuceCurrentOfferInput | undefined) {
   if (!input) return false;
   if (input.offer_code?.trim()) return true;

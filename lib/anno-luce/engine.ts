@@ -2,7 +2,7 @@ import { estimateOfferBill, kernelBandPrices, type BillMonthBreakdown } from "@/
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
-import { currentOfferReady, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
+import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
@@ -353,7 +353,7 @@ export function buildAnnoLuceForecast(options: {
   };
 
   let currentBundle = options.currentBundle ?? null;
-  if (!currentBundle && currentOfferReady(options.input.current_offer) && !options.input.current_offer?.offer_code) {
+  if (!currentBundle && currentOfferHasManualPrices(options.input.current_offer)) {
     const current = options.input.current_offer!;
     currentBundle = {
       kernel: kernelFromCurrentOffer(current),

@@ -85,7 +85,7 @@ function monthlyForWindow(
 
 function horizonOf(stored: AnnoLuceInput) {
   const months = stored.horizon_months;
-  if (typeof months === "number" && Number.isFinite(months)) return Math.min(24, Math.max(1, Math.round(months)));
+  if (typeof months === "number" && Number.isFinite(months)) return Math.min(24, Math.max(12, Math.round(months)));
   if (stored.monthly_kwh && stored.monthly_kwh.length > 12) return Math.min(24, stored.monthly_kwh.length);
   return 12;
 }
