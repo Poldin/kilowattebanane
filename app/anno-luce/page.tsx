@@ -7,6 +7,7 @@ import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
+import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
 
@@ -164,6 +165,8 @@ export default async function AnnoLuceLandingPage() {
               ))}
             </div>
           </section>
+
+          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>

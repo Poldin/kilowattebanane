@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
+import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -40,6 +41,7 @@ export default async function AnnoLucePage({ params }: Props) {
               kind={loaded.status === "expired" ? "expired" : loaded.status === "unavailable" ? "unavailable" : "missing"}
             />
           )}
+          <AnnoLuceShareClose />
         </main>
         <Footer />
       </div>
