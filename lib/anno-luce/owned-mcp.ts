@@ -8,6 +8,16 @@ import {
   type AnnoLuceForecastRow,
 } from "@/lib/anno-luce/account";
 import { loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import {
+  addReminder,
+  followOffer,
+  forecastNotificationState,
+  removeReminder,
+  setNotificationDelivery,
+  setVariationThreshold,
+  unfollowOffer,
+  updateReminder,
+} from "@/lib/anno-luce/notifications-store";
 import type { AnnoLuceInput } from "@/lib/anno-luce/types";
 
 export function chooseOwnedForecast(
@@ -54,6 +64,7 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
     return { ok: false as const, error: "The current forecast could not be read." };
   }
   const history = await listForecastVersions(owned.id, userId);
+  const notifications = await forecastNotificationState(owned);
   return {
     ok: true as const,
     forecast_id: owned.id,
@@ -62,6 +73,24 @@ export async function readAccountForecast(userId: string, forecastId?: string) {
     next_update_at: owned.next_update_at,
     private_link: `${publicSiteUrl()}${ownedForecastPath(owned.id)}`,
     forecast: snapshot.row.payload,
+    notifications: {
+      reminders: notifications.reminders.map((row) => ({
+        reminder_id: row.id,
+        date: row.due_at,
+        action: row.action_text,
+        recurrence: row.recurrence ?? "once",
+        is_default: row.is_default,
+      })),
+      offers: notifications.offers.map((row) => ({
+        offer_code: row.offer_code,
+        name: row.offer_name,
+      })),
+      variation_threshold_pct: notifications.variationThresholdPct,
+      delivery: {
+        email: notifications.notifyEmail,
+        webhook: notifications.hasWebhook,
+      },
+    },
     history: history.map((version) => ({
       version_id: version.id,
       reason: version.reason,
@@ -96,4 +125,104 @@ export async function updateAccountForecast(options: {
     private_link: `${publicSiteUrl()}${ownedForecastPath(updated.forecastId)}`,
     forecast: updated.forecast,
   };
+}
+
+export async function manageAccountNotifications(options: {
+  userId: string;
+  forecastId?: string;
+  action: string;
+  reminderId?: string;
+  date?: string;
+  actionText?: string;
+  recurrence?: string;
+  offerCode?: string;
+  variationThresholdPct?: number | null;
+  notifyEmail?: boolean;
+  webhookUrl?: string | null;
+}) {
+  const rows = await listOwnedForecasts(options.userId);
+  const chosen = chooseOwnedForecast(rows, options.forecastId);
+  if (!chosen.ok) return chosen;
+  const owned = await ownedForecastById(chosen.id, options.userId);
+  if (!owned) return { ok: false as const, error: "Forecast not found for this account. Nothing was changed." };
+
+  if (options.action === "add_reminder") {
+    if (!options.date || !options.actionText) {
+      return { ok: false as const, error: "add_reminder needs date and action_text. Nothing was changed." };
+    }
+    const added = await addReminder({
+      userId: options.userId,
+      forecastId: owned.id,
+      date: options.date,
+      actionText: options.actionText,
+      recurrence: options.recurrence,
+    });
+    if (!added.ok) return added;
+  } else if (options.action === "update_reminder") {
+    if (!options.reminderId) {
+      return { ok: false as const, error: "update_reminder needs reminder_id. Nothing was changed." };
+    }
+    const updated = await updateReminder({
+      userId: options.userId,
+      forecastId: owned.id,
+      reminderId: options.reminderId,
+      date: options.date,
+      actionText: options.actionText,
+      recurrence: options.recurrence,
+    });
+    if (!updated.ok) return updated;
+  } else if (options.action === "remove_reminder") {
+    if (!options.reminderId) {
+      return { ok: false as const, error: "remove_reminder needs reminder_id. Nothing was changed." };
+    }
+    const removed = await removeReminder(options.userId, owned.id, options.reminderId);
+    if (!removed.ok) return removed;
+  } else if (options.action === "follow_offer") {
+    if (!options.offerCode) {
+      return { ok: false as const, error: "follow_offer needs offer_code. Nothing was changed." };
+    }
+    const followed = await followOffer(options.userId, owned.id, options.offerCode);
+    if (!followed.ok) return followed;
+  } else if (options.action === "unfollow_offer") {
+    if (!options.offerCode) {
+      return { ok: false as const, error: "unfollow_offer needs offer_code. Nothing was changed." };
+    }
+    const unfollowed = await unfollowOffer(options.userId, owned.id, options.offerCode);
+    if (!unfollowed.ok) return unfollowed;
+  } else if (options.action === "set_variation_threshold") {
+    if (options.variationThresholdPct == null) {
+      return { ok: false as const, error: "set_variation_threshold needs variation_threshold_pct. Nothing was changed." };
+    }
+    const saved = await setVariationThreshold(options.userId, owned.id, options.variationThresholdPct);
+    if (!saved.ok) return saved;
+  } else if (options.action === "clear_variation_threshold") {
+    const saved = await setVariationThreshold(options.userId, owned.id, null);
+    if (!saved.ok) return saved;
+  } else if (options.action === "set_delivery") {
+    const saved = await setNotificationDelivery({
+      userId: options.userId,
+      forecastId: owned.id,
+      notifyEmail: options.notifyEmail,
+      webhookUrl: options.webhookUrl,
+    });
+    if (!saved.ok) return saved;
+    const refreshed = await ownedForecastById(owned.id, options.userId);
+    const notifications = refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned);
+    return {
+      ok: true as const,
+      forecast_id: owned.id,
+      webhook_secret: saved.webhookSecret,
+      notifications,
+    };
+  } else {
+    return {
+      ok: false as const,
+      error:
+        "Unknown action. Use add_reminder, update_reminder, remove_reminder, follow_offer, unfollow_offer, set_variation_threshold, clear_variation_threshold or set_delivery. Nothing was changed.",
+    };
+  }
+
+  const refreshed = await ownedForecastById(owned.id, options.userId);
+  const notifications = refreshed ? await forecastNotificationState(refreshed) : await forecastNotificationState(owned);
+  return { ok: true as const, forecast_id: owned.id, notifications };
 }

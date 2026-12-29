@@ -25,12 +25,14 @@ export async function deliverAnnoLuceWebhook(
   forecastId: string,
   rawUrl: string,
   payload: unknown,
+  event = "anno_luce.update",
+  deliveryId = `${forecastId}:${Date.now()}`,
 ) {
   return deliverWebhook(
     rawUrl,
     annoLuceWebhookSecret(forecastId),
-    "anno_luce.update",
-    `${forecastId}:${Date.now()}`,
+    event,
+    deliveryId,
     payload,
     { retries: false },
   );
