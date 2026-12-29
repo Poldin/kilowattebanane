@@ -104,7 +104,7 @@ export function Footer() {
             <button
               type="button"
               id="footer-risorse-toggle"
-              className="flex w-full items-center justify-between gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 md:hidden dark:focus-visible:ring-neutral-500"
+              className="inline-flex items-center gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 md:hidden dark:focus-visible:ring-neutral-500"
               aria-expanded={risorseOpen}
               aria-controls="footer-risorse-items"
               onClick={() => setRisorseOpen((open) => !open)}
