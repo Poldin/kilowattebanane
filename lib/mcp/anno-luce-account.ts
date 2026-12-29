@@ -53,6 +53,7 @@ function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
   if (parsed.green_only !== undefined) patch.green_only = parsed.green_only;
   if (parsed.current_offer) patch.current_offer = parsed.current_offer;
   if (parsed.horizon_months != null) patch.horizon_months = parsed.horizon_months;
+  if (parsed.offer_selection) patch.offer_selection = parsed.offer_selection;
   if (parsed.compared_offer_codes) patch.compared_offer_codes = parsed.compared_offer_codes;
   if (Array.isArray(args.compared_offer_codes)) patch.offer_selection = "listed";
   if (Array.isArray(args.add_offer_codes)) patch.add_offer_codes = args.add_offer_codes as string[];

@@ -11,7 +11,7 @@ export const ANNO_LUCE_CURRENT_KEY = "current";
 export function parseHorizonMonths(raw: unknown): number {
   const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : ANNO_LUCE_DEFAULT_HORIZON;
   if (!Number.isFinite(value)) return ANNO_LUCE_DEFAULT_HORIZON;
-  return Math.min(ANNO_LUCE_MAX_HORIZON, Math.max(1, Math.round(value)));
+  return Math.min(ANNO_LUCE_MAX_HORIZON, Math.max(ANNO_LUCE_DEFAULT_HORIZON, Math.round(value)));
 }
 
 export function normalizeOfferCode(raw: string | null | undefined) {
@@ -96,16 +96,24 @@ export function applyOfferSelectionPatch(
   const next: AnnoLuceInput = { ...stored };
   if (patch.horizon_months != null) next.horizon_months = parseHorizonMonths(patch.horizon_months);
 
-  const currentCode = normalizeOfferCode(stored.current_offer?.offer_code);
+  const currentCode = normalizeOfferCode((next.current_offer ?? stored.current_offer)?.offer_code);
+  if (patch.offer_selection === "default") {
+    next.offer_selection = "default";
+    delete next.compared_offer_codes;
+  }
+
   let codes =
     patch.compared_offer_codes != null
       ? normalizeOfferCodes(patch.compared_offer_codes)
-      : normalizeOfferCodes(stored.compared_offer_codes);
+      : normalizeOfferCodes(next.compared_offer_codes ?? stored.compared_offer_codes);
   if (patch.compared_offer_codes != null) next.offer_selection = "listed";
-  if (patch.offer_selection) next.offer_selection = patch.offer_selection;
 
+  const customizing = Boolean(patch.add_offer_codes?.length || patch.remove_offer_codes?.length);
+  if (customizing && patch.compared_offer_codes == null && next.offer_selection !== "listed") {
+    codes = normalizeOfferCodes(stored.compared_offer_codes);
+  }
   if (patch.add_offer_codes?.length) {
-    next.offer_selection = next.offer_selection ?? stored.offer_selection ?? "listed";
+    next.offer_selection = "listed";
     for (const code of normalizeOfferCodes(patch.add_offer_codes)) {
       if (!codes.includes(code)) codes.push(code);
     }
@@ -117,22 +125,33 @@ export function applyOfferSelectionPatch(
   }
   if (currentCode) codes = codes.filter((code) => code !== currentCode);
 
-  const limit = maxOffersForInput({ current_offer: next.current_offer ?? stored.current_offer });
-  if (codes.length > limit) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte in totale.`);
-  }
-  if (patch.compared_offer_codes != null || patch.add_offer_codes != null || patch.remove_offer_codes != null) {
-    next.compared_offer_codes = codes;
-  }
-
   if (patch.chosen_offer_code !== undefined) {
     if (patch.chosen_offer_code == null || patch.chosen_offer_code === "") {
       delete next.chosen_offer_code;
     } else if (patch.chosen_offer_code.trim().toLowerCase() === ANNO_LUCE_CURRENT_KEY) {
       next.chosen_offer_code = ANNO_LUCE_CURRENT_KEY;
     } else {
-      next.chosen_offer_code = normalizeOfferCode(patch.chosen_offer_code) ?? undefined;
+      const chosen = normalizeOfferCode(patch.chosen_offer_code);
+      next.chosen_offer_code = chosen ?? undefined;
+      if (chosen && chosen !== currentCode && !codes.includes(chosen)) {
+        codes.push(chosen);
+        next.offer_selection = "listed";
+      }
     }
+  }
+
+  const limit = maxOffersForInput({ current_offer: next.current_offer ?? stored.current_offer });
+  if (codes.length > limit) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte in totale.`);
+  }
+  if (
+    next.offer_selection === "listed" &&
+    (patch.compared_offer_codes != null ||
+      patch.add_offer_codes != null ||
+      patch.remove_offer_codes != null ||
+      patch.chosen_offer_code)
+  ) {
+    next.compared_offer_codes = codes;
   }
 
   if (patch.offer_notes) next.offer_notes = mergeOfferNotes(stored.offer_notes, patch.offer_notes);
@@ -184,6 +203,14 @@ export function stripOfferNotesFromForecast(forecast: AnnoLuceForecast): AnnoLuc
   };
 }
 
-export function consumptionLimitKwh(horizonMonths: number) {
-  return 20000 * Math.ceil(parseHorizonMonths(horizonMonths) / 12);
+export function yearlyConsumptionKwh(periodKwh: number, horizonMonths: number) {
+  const months = parseHorizonMonths(horizonMonths);
+  return (periodKwh * 12) / months;
+}
+
+export function shownComparedCodes(forecast: AnnoLuceForecast) {
+  return collectForecastOffers(forecast)
+    .filter((offer) => offer.role !== "current" && offer.offerCode)
+    .map((offer) => normalizeOfferCode(offer.offerCode)!)
+    .filter(Boolean);
 }

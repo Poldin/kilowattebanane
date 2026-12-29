@@ -29,7 +29,7 @@ type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 export const ANNO_LUCE_TOOL = "forecast_anno_luce";
 
-const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 1-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. By default the page compares the current contract with the 3 cheapest offers. The user can add or remove offers by Portale Offerte code, or pass compared_offer_codes to compare only those offers (maximum 10 in total). chosen_offer_code marks the chosen contract; if omitted, the cheapest available offer is used. offer_notes stores a few short "Tieni presente che" notes per offer: write them with the user and review them after every update.
+const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 1-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. By default the page compares the current contract with the 3 cheapest offers, and later recomputes keep refreshing those 3 until the selection is customized. After the result, an account forecast can add or remove offers, choose a contract and save notes with update_anno_luce_forecast. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
 
 **Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
 
@@ -142,24 +142,12 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         green_only: parsed.green_only === true,
         horizon_months: parsed.horizon_months ?? 12,
         compared_offer_codes: parsed.compared_offer_codes,
-        offer_selection: parsed.compared_offer_codes ? "listed" : "default",
+        offer_selection: parsed.compared_offer_codes || parsed.offer_selection === "listed" ? "listed" : "default",
         chosen_offer_code: parsed.chosen_offer_code,
         offer_notes: parsed.offer_notes,
+        add_offer_codes: parsed.add_offer_codes,
+        remove_offer_codes: parsed.remove_offer_codes,
       };
-      if (Array.isArray(args.add_offer_codes) || Array.isArray(args.remove_offer_codes)) {
-        const { applyOfferSelectionPatch } = await import("@/lib/anno-luce/selection");
-        Object.assign(
-          input,
-          applyOfferSelectionPatch(input, {
-            compared_offer_codes: parsed.compared_offer_codes,
-            add_offer_codes: Array.isArray(args.add_offer_codes) ? (args.add_offer_codes as string[]) : undefined,
-            remove_offer_codes: Array.isArray(args.remove_offer_codes) ? (args.remove_offer_codes as string[]) : undefined,
-            chosen_offer_code: parsed.chosen_offer_code,
-            offer_notes: parsed.offer_notes,
-            horizon_months: parsed.horizon_months,
-          }),
-        );
-      }
       const forecastName = typeof args.forecast_name === "string" ? args.forecast_name.trim() : "";
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";

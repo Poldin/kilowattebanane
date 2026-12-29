@@ -91,6 +91,7 @@ export function AnnoLuceStudio({
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
+  const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const horizon = forecast.horizonMonths ?? forecast.window.months.length;
@@ -108,12 +109,12 @@ export function AnnoLuceStudio({
       if (b.role === "current") return -1;
       return a.annualEur - b.annualEur;
     });
-  const displayOffers = [...(chosen ? [chosen] : []), ...others];
-  const colorIndex = (offer: AnnoLuceOfferForecast) =>
+  const marketColorIndex = (offer: AnnoLuceOfferForecast) =>
     Math.max(
       0,
-      displayOffers.findIndex((item) => offerKey(item) === offerKey(offer)),
+      pricedOffers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
     );
+  const colorIndex = (offer: AnnoLuceOfferForecast) => (offer.role === "current" ? 0 : marketColorIndex(offer));
   const ranked = offers.toSorted((a, b) => {
     if (a.unavailable !== b.unavailable) return a.unavailable ? 1 : -1;
     return a.annualEur - b.annualEur;
@@ -378,7 +379,7 @@ export function AnnoLuceStudio({
                       </span>
                     </span>
                     <span className="text-[17px] font-semibold tabular-nums">
-                      {offer.unavailable && offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
+                        {offer.priced === false || offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
                     </span>
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>
@@ -416,7 +417,7 @@ export function AnnoLuceStudio({
         <h2 className="text-2xl font-semibold tracking-tight">Mese per mese</h2>
         <div className="mt-3 flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
           {forecast.window.months.map((month, index) => {
-            const bestMonthOffer = monthCheapest(offers, index);
+            const bestMonthOffer = monthCheapest(pricedOffers, index);
             return (
               <MonthCashCard
                 key={month.start}
@@ -428,8 +429,8 @@ export function AnnoLuceStudio({
                 best={bestMonthOffer}
                 bestIndex={bestMonthOffer ? colorIndex(bestMonthOffer) : 0}
                 bestMonth={bestMonthOffer?.months[index] ?? null}
-                otherOffers={displayOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
-                offers={displayOffers}
+                otherOffers={pricedOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
+                offers={pricedOffers}
               />
             );
           })}
@@ -441,7 +442,7 @@ export function AnnoLuceStudio({
         <AnnoLuceChart
           months={forecast.window.months}
           kwhByMonth={forecast.profile.kwhByMonth}
-          offers={displayOffers}
+          offers={pricedOffers}
         />
       </section>
 
@@ -462,42 +463,43 @@ export function AnnoLuceStudio({
           </div>
           <div className="overflow-x-auto">
             {tableOpen ? (
-              <table className="w-full min-w-[640px] text-left text-sm">
+              <table className={`w-full text-left text-[11px] ${pricedOffers.length > 4 ? "min-w-[520px]" : "pr-1"}`}>
                 <thead>
-                  <tr className="text-[13px] text-neutral-500">
-                    <th className="px-3.5 py-2 font-medium">Mese</th>
-                    <th className="px-3.5 py-2 font-medium">kWh</th>
-                    {displayOffers.map((offer, index) => (
-                      <th key={offerKey(offer)} className="px-3.5 py-2 font-medium">
-                        <OfferBadge offer={offer} index={index} />
+                  <tr className="text-neutral-500">
+                    <th className="px-1.5 py-1.5 font-medium">Mese</th>
+                    <th className="px-1.5 py-1.5 font-medium">kWh</th>
+                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
+                      <th key={offerKey(offer)} className="px-1.5 py-1.5 font-medium">
+                        <OfferBadge offer={offer} index={colorIndex(offer)} short />
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t border-neutral-100 dark:border-neutral-900">
-                    <td className="px-3.5 py-2 font-semibold">Totale</td>
-                    <td className="px-3.5 py-2 tabular-nums">{kwhHero(forecast.profile.annualKwh)}</td>
-                    {displayOffers.map((offer) => (
-                      <td key={offerKey(offer)} className="px-3.5 py-2 tabular-nums">
+                    <td className="px-1.5 py-1.5 font-semibold">Totale</td>
+                    <td className="px-1.5 py-1.5 tabular-nums">{kwhHero(forecast.profile.annualKwh)}</td>
+                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
+                      <td key={offerKey(offer)} className="px-1.5 py-1.5 tabular-nums">
                         {euroHero(offer.annualEur)}
                       </td>
                     ))}
                   </tr>
                   {forecast.window.months.map((month, index) => {
-                    const cheapest = monthCheapest(offers, index);
+                    const cheapest = monthCheapest(pricedOffers, index);
+                    const columns = pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur);
                     return (
                       <tr key={month.start} className="border-t border-neutral-100 dark:border-neutral-900">
-                        <td className="whitespace-nowrap px-3.5 py-2">{monthCardIt(month.start)}</td>
-                        <td className="px-3.5 py-2 tabular-nums">{kwh0.format(forecast.profile.kwhByMonth[index] ?? 0)}</td>
-                        {displayOffers.map((offer) => {
+                        <td className="whitespace-nowrap px-1.5 py-1.5">{monthCardIt(month.start)}</td>
+                        <td className="px-1.5 py-1.5 tabular-nums">{kwh0.format(forecast.profile.kwhByMonth[index] ?? 0)}</td>
+                        {columns.map((offer) => {
                           const win = cheapest && offerKey(offer) === offerKey(cheapest);
                           return (
                             <td
                               key={offerKey(offer)}
-                              className={`px-3.5 py-2 tabular-nums ${win ? "bg-emerald-50 font-semibold dark:bg-emerald-950/40" : ""}`}
+                              className={`px-1.5 py-1.5 tabular-nums ${win ? "bg-emerald-50 font-semibold dark:bg-emerald-950/40" : ""}`}
                             >
-                              {euroExact(offer.months[index]?.eur ?? 0)}
+                              {euro0.format(Math.round(offer.months[index]?.eur ?? 0))}
                             </td>
                           );
                         })}
@@ -505,16 +507,16 @@ export function AnnoLuceStudio({
                     );
                   })}
                   <tr className="border-t border-neutral-100 dark:border-neutral-900">
-                    <td className="px-3.5 py-2" colSpan={2}>
+                    <td className="px-1.5 py-1.5" colSpan={2}>
                       Più conveniente
                     </td>
-                    {displayOffers.map((offer) => {
+                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => {
                       const wins = forecast.window.months.filter((_, index) => {
-                        const cheapest = monthCheapest(offers, index);
+                        const cheapest = monthCheapest(pricedOffers, index);
                         return cheapest && offerKey(cheapest) === offerKey(offer);
                       }).length;
                       return (
-                        <td key={offerKey(offer)} className="px-3.5 py-2 tabular-nums">
+                        <td key={offerKey(offer)} className="whitespace-nowrap px-1.5 py-1.5 tabular-nums">
                           {wins} {wins === 1 ? "mese" : "mesi"}
                         </td>
                       );
@@ -547,7 +549,9 @@ export function AnnoLuceStudio({
                             {offer.unavailable ? <span className="text-xs text-amber-700">· non più sul mercato</span> : null}
                           </span>
                         </td>
-                        <td className="px-3.5 py-2 text-right font-semibold tabular-nums">{euroHero(offer.annualEur)}</td>
+                        <td className="px-3.5 py-2 text-right font-semibold tabular-nums">
+                          {offer.priced === false || offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
+                        </td>
                       </tr>
                     );
                   })}
@@ -679,7 +683,13 @@ function MonthCashCard({
         {otherOffers.map((offer, offerIndex) => {
           const eur = offer.months[cardIndex]?.eur ?? 0;
           const delta = bestEur == null ? null : eur - bestEur;
-          const index = offers.findIndex((item) => offerKey(item) === offerKey(offer));
+          const index =
+            offer.role === "current"
+              ? 0
+              : Math.max(
+                  0,
+                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                );
           return (
             <div
               key={offerKey(offer)}
@@ -777,7 +787,7 @@ function ParamsForm({
         Mesi della stima
         <input
           type="number"
-          min={1}
+          min={12}
           max={24}
           className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
           value={draft.horizon_months ?? horizon}

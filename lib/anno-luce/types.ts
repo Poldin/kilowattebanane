@@ -74,6 +74,9 @@ export type AnnoLuceInput = {
   chosen_offer_code?: string;
   /** Short "Tieni presente che" notes keyed by offer code or `current`. */
   offer_notes?: Record<string, string[]>;
+  /** Transient MCP patch. Not stored. */
+  add_offer_codes?: string[];
+  remove_offer_codes?: string[];
 };
 
 export type AnnoLuceWindowMonth = {
@@ -132,6 +135,8 @@ export type AnnoLuceOfferForecast = {
   /** True when a chosen or listed offer is no longer on the market. */
   unavailable?: boolean;
   unavailableReason?: string | null;
+  /** False when the offer cannot be priced, for example it left the market and has no kernel. */
+  priced?: boolean;
   notes?: string[];
   chosen?: boolean;
 };
@@ -196,6 +201,7 @@ export type AnnoLuceOfferBundle = {
   role: AnnoLuceOfferForecast["role"];
   unavailable?: boolean;
   unavailableReason?: string | null;
+  priced?: boolean;
 };
 
 export type AnnoLuceSnapshotRow = {

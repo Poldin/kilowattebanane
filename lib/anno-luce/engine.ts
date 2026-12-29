@@ -136,6 +136,30 @@ function priceOffer(
     window: AnnoLuceWindowMonth[];
   },
 ): AnnoLuceOfferForecast | null {
+  if (bundle.priced === false) {
+    return {
+      role: bundle.role,
+      source: bundle.role === "current" ? "current" : bundle.kernel.source,
+      offerCode: bundle.kernel.codOfferta,
+      name: bundle.name,
+      seller: bundle.seller,
+      priceType: bundle.kernel.variabile ? "variable" : "fixed",
+      plan: bundle.kernel.plan,
+      url: bundle.url,
+      annualEur: 0,
+      annualEurLow: null,
+      annualEurHigh: null,
+      months: [],
+      highlights: bundle.highlights ?? [],
+      discountNotes: [],
+      pcvEurYear: null,
+      energyEurKwh: null,
+      spreadEurKwh: null,
+      unavailable: true,
+      unavailableReason: bundle.unavailableReason ?? "Questa offerta non è più sul mercato.",
+      priced: false,
+    };
+  }
   const yearKwh =
     options.kwhByMonth.slice(0, Math.min(12, options.kwhByMonth.length)).reduce((sum, value) => sum + value, 0) ||
     options.annualKwh;
@@ -219,6 +243,7 @@ function priceOffer(
     annualEur: periodEur,
     unavailable: bundle.unavailable === true,
     unavailableReason: bundle.unavailableReason ?? null,
+    priced: true,
     annualEurLow,
     annualEurHigh,
     months,
@@ -361,25 +386,17 @@ export function buildAnnoLuceForecast(options: {
     .map((bundle) => attachNotes(priceOffer({ ...bundle, role: bundle.role === "current" ? "compared" : bundle.role }, priceOpts)))
     .filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
 
-  const availableCompared = compared.filter((offer) => !offer.unavailable);
-  const bestFixed =
-    attachNotes(
-      options.bestFixed
-        ? priceOffer({ ...options.bestFixed, role: "best_fixed" }, priceOpts)
-        : availableCompared.filter((offer) => offer.priceType === "fixed").sort((a, b) => a.annualEur - b.annualEur)[0] ??
-            null,
-    ) ?? null;
-  const bestVariable =
-    attachNotes(
-      options.bestVariable
-        ? priceOffer({ ...options.bestVariable, role: "best_variable" }, priceOpts)
-        : availableCompared
-            .filter((offer) => offer.priceType === "variable")
-            .sort((a, b) => a.annualEur - b.annualEur)[0] ?? null,
-    ) ?? null;
+  const availableCompared = compared.filter((offer) => offer.priced !== false && !offer.unavailable);
+  const bestFixedOffer =
+    availableCompared.filter((offer) => offer.priceType === "fixed").sort((a, b) => a.annualEur - b.annualEur)[0] ?? null;
+  const bestVariableOffer =
+    availableCompared.filter((offer) => offer.priceType === "variable").sort((a, b) => a.annualEur - b.annualEur)[0] ??
+    null;
+  const bestFixed = bestFixedOffer ? { ...bestFixedOffer, role: "best_fixed" as const } : null;
+  const bestVariable = bestVariableOffer ? { ...bestVariableOffer, role: "best_variable" as const } : null;
 
   const pool = [current, ...compared].filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
-  const availablePool = pool.filter((offer) => !offer.unavailable && offer.months.length > 0);
+  const availablePool = pool.filter((offer) => offer.priced !== false && !offer.unavailable && offer.months.length > 0);
   const cheapest =
     availablePool.length > 0
       ? availablePool.reduce((best, offer) => (offer.annualEur < best.annualEur ? offer : best))
@@ -455,10 +472,14 @@ export function buildAnnoLuceForecast(options: {
 
   const storedInput: AnnoLuceInput = {
     ...options.input,
+    add_offer_codes: undefined,
+    remove_offer_codes: undefined,
     horizon_months: horizonMonths,
+    offer_selection: options.input.offer_selection === "listed" ? "listed" : "default",
     compared_offer_codes:
-      options.input.compared_offer_codes ??
-      compared.map((offer) => offer.offerCode).filter((code): code is string => Boolean(code)),
+      options.input.offer_selection === "listed"
+        ? compared.map((offer) => offer.offerCode).filter((code): code is string => Boolean(code))
+        : undefined,
     offer_notes: Object.keys(notes).length > 0 ? notes : options.input.offer_notes,
   };
 

@@ -351,4 +351,45 @@ describe("buildAnnoLuceForecast", () => {
     const kwhSum = forecast.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
     assert.ok(kwhSum > 2700);
   });
+
+  it("keeps 12-month energy and scales 18- and 24-month energy by each month's kWh", () => {
+    const build = (horizon: number, monthly?: number[]) =>
+      buildAnnoLuceForecast({
+        input: {
+          start_month: "2027-01",
+          horizon_months: horizon,
+          annual_consumption_kwh: monthly ? undefined : 2400,
+          monthly_kwh: monthly,
+          current_offer: { price_type: "fixed", energy_eur_kwh: 0.2, pcv_eur_year: 120 },
+        },
+        regulated,
+        forward: {
+          asOf: "2026-12-20",
+          source: "test",
+          punEurMwh: 120,
+          punEurKwh: 0.12,
+          quarters: [],
+          months: Array.from({ length: horizon }, (_, i) => {
+            const date = new Date(Date.UTC(2027, i, 1));
+            return { start: date.toISOString().slice(0, 10), punEurMwh: 120, punEurKwh: 0.12, quoted: true };
+          }),
+        },
+        shape: null,
+      });
+
+    const year = build(12);
+    const eighteen = build(18);
+    const monthly24 = Array.from({ length: 24 }, (_, i) => (i < 12 ? 100 : 300));
+    const twentyFour = build(24, monthly24);
+    const energy = (forecast: typeof year) =>
+      forecast.current!.months.reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    const yearEnergy = energy(year);
+    const yearKwh = year.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    const eighteenKwh = eighteen.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    assert.ok(yearEnergy > 0);
+    assert.ok(Math.abs(energy(eighteen) / yearEnergy - eighteenKwh / yearKwh) < 0.02);
+    const firstYear = twentyFour.current!.months.slice(0, 12).reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    const secondYear = twentyFour.current!.months.slice(12).reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
+    assert.ok(secondYear > firstYear * 2.5);
+  });
 });

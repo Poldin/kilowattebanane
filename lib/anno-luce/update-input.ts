@@ -270,9 +270,27 @@ export function applyForecastParameterUpdate(
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;
   if (patch.current_offer) next.current_offer = patch.current_offer;
+  const previousHorizon = horizonOf(stored);
   const selected = applyOfferSelectionPatch(next, patch);
+  const nextHorizon = horizonOf(selected);
+  if (selected.monthly_kwh && nextHorizon !== previousHorizon) {
+    selected.monthly_kwh = resizeMonthlyKwh(
+      selected.monthly_kwh,
+      options.snapshotStartMonth ?? stored.start_month ?? currentWindowStart(selected, now),
+      nextHorizon,
+    );
+  }
   selected.start_month = undefined;
   return selected;
+}
+
+function resizeMonthlyKwh(
+  monthly: Array<number | AnnoLuceMonthKwh>,
+  startMonth: string,
+  horizonMonths: number,
+) {
+  const mapped = monthlyByCalendarMonth(monthly, startMonth, Math.max(monthly.length, 12));
+  return monthlyForWindow(mapped, startMonth, horizonMonths);
 }
 
 export function storedInputAfterForecast(input: AnnoLuceInput, windowStartMonth: string): AnnoLuceInput {

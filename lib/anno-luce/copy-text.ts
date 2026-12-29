@@ -77,7 +77,8 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
   const lines = [
     monthly?.length
       ? `- Consumo mensile (kWh): ${monthly.map((item) => (typeof item === "number" ? item : item.kwh)).join(", ")}`
-      : `- Consumo annuo: ${input.annual_consumption_kwh ?? forecast.profile.annualKwh} kWh`,
+      : `- Consumo annuo: ${input.annual_consumption_kwh ?? yearlyFromPeriod(forecast.profile.annualKwh, forecast.window.months.length)} kWh`,
+    `- Consumo del periodo: ${forecast.profile.annualKwh} kWh`,
     `- Periodo: ${forecast.window.months.length} mesi`,
     `- Profilo: ${ANNO_LUCE_PROFILE_LABEL[input.household_profile ?? forecast.profile.householdProfile]}`,
     `- Potenza: ${input.contracted_power_kw ?? forecast.profile.powerKw} kW`,
@@ -103,6 +104,11 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
     lines.push(`- Offerta attuale: ${bits.join(", ") || "indicata"}`);
   }
   return lines;
+}
+
+function yearlyFromPeriod(periodKwh: number, months: number) {
+  if (!(months > 0)) return periodKwh;
+  return Math.round(((periodKwh * 12) / months) * 100) / 100;
 }
 
 function offerTitle(offer: AnnoLuceOfferForecast) {

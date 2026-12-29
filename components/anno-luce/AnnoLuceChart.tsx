@@ -57,16 +57,23 @@ export function AnnoLuceChart({
             />
           );
         })}
-        {offers.map((offer, offerIndex) => {
+        {offers.map((offer) => {
           const d = offer.months
             .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
             .join(" ");
+          const colorIndex =
+            offer.role === "current"
+              ? 0
+              : Math.max(
+                  0,
+                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                );
           return (
             <path
               key={offerKey(offer)}
               d={d}
               fill="none"
-              stroke={offerTone(offer, offerIndex).stroke}
+              stroke={offerTone(offer, colorIndex).stroke}
               strokeWidth={2.2}
             />
           );
@@ -98,13 +105,22 @@ export function AnnoLuceChart({
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Flusso energetico (kWh)
         </span>
-        {offers.map((offer, index) => (
+        {offers.map((offer) => {
+          const colorIndex =
+            offer.role === "current"
+              ? 0
+              : Math.max(
+                  0,
+                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                );
+          return (
           <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-3" style={{ background: offerTone(offer, index).swatch }} />
-            <OfferBadge offer={offer} index={index} />
+            <span className="inline-block h-0.5 w-3" style={{ background: offerTone(offer, colorIndex).swatch }} />
+            <OfferBadge offer={offer} index={colorIndex} />
             <span>(€)</span>
           </span>
-        ))}
+          );
+        })}
       </figcaption>
     </figure>
   );

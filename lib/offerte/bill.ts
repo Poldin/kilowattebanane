@@ -225,7 +225,7 @@ export function estimateOfferBill(
     conGas?: boolean;
     /** Anno Luce only: bill this many months (1-24) instead of the offer-search 12/24 rule. */
     horizonMonths?: number | null;
-    /** Explicit monthly kWh for the billed horizon. Shares are computed inside each 12-month block. */
+    /** Explicit monthly kWh. Each month's energy share is that month's kWh divided by consumoKwh. */
     kwhByMonth?: readonly number[];
   },
 ): BillEstimate | null {
@@ -245,12 +245,7 @@ export function estimateOfferBill(
   const explicitKwh =
     options.kwhByMonth && options.kwhByMonth.length >= n ? options.kwhByMonth.slice(0, n).map((value) => Math.max(0, value)) : null;
   const monthShares = explicitKwh
-    ? explicitKwh.map((kwh, index) => {
-        const chunkStart = Math.floor(index / 12) * 12;
-        const chunk = explicitKwh.slice(chunkStart, chunkStart + 12);
-        const sum = chunk.reduce((total, value) => total + value, 0);
-        return sum > 0 ? kwh / sum : 1 / Math.max(chunk.length, 1);
-      })
+    ? explicitKwh.map((kwh) => (options.consumoKwh > 0 ? kwh / options.consumoKwh : 0))
     : monthKwhShares({ profilo, starts, punEurKwh: puns, calendarShares: options.calendarMonthShares });
   const kwhByMonth = explicitKwh ?? monthShares.map((share) => options.consumoKwh * share);
   const vendorFixed = kernel.eurYearFixed;

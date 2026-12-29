@@ -75,20 +75,24 @@ export const currentOfferSchema = z.looseObject({
 });
 
 const consumptionAndPreferenceFields = {
-  annual_consumption_kwh: z.number().min(500).max(40000).optional(),
+  annual_consumption_kwh: z.number().min(500).max(20000).optional(),
   monthly_kwh: z
     .array(monthlyItem)
-    .min(1)
+    .min(12)
     .max(24)
     .optional()
     .describe("Monthly kWh in window order (first = activation month), or 12 calendar-month values that repeat on longer horizons. Each item can be a number or {kwh, f1, f2, f3}."),
   horizon_months: z
     .number()
     .int()
-    .min(1)
+    .min(12)
     .max(24)
     .optional()
-    .describe("Estimate length in months. Recommend 12. Hard maximum 24."),
+    .describe("Estimate length in months, from 12 to 24. Recommend 12."),
+  offer_selection: z
+    .enum(["default", "listed"])
+    .optional()
+    .describe("default keeps refreshing the 3 cheapest offers. listed uses compared_offer_codes. Pass default to go back to the cheapest offers."),
   compared_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
@@ -166,6 +170,9 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     green_only: typeof args.green_only === "boolean" ? args.green_only : undefined,
     current_offer: args.current_offer as AnnoLuceInput["current_offer"],
     horizon_months: typeof args.horizon_months === "number" ? args.horizon_months : undefined,
+    offer_selection: args.offer_selection === "listed" || args.offer_selection === "default" ? args.offer_selection : undefined,
+    add_offer_codes: Array.isArray(args.add_offer_codes) ? (args.add_offer_codes as string[]) : undefined,
+    remove_offer_codes: Array.isArray(args.remove_offer_codes) ? (args.remove_offer_codes as string[]) : undefined,
     compared_offer_codes: Array.isArray(args.compared_offer_codes)
       ? (args.compared_offer_codes as string[])
       : undefined,
@@ -192,6 +199,7 @@ export function compactOffer(offer: AnnoLuceForecast["recommended"]) {
     highlights: offer.highlights,
     notes: offer.notes ?? [],
     unavailable: offer.unavailable === true,
+    priced: offer.priced !== false,
     unavailable_reason: offer.unavailableReason ?? null,
     chosen: offer.chosen === true,
     months: offer.months.map((month) => ({
@@ -231,8 +239,12 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     chosen_offer_code: forecast.chosenOfferCode ?? null,
     horizon_months: forecast.horizonMonths ?? forecast.window.months.length,
     offer_notes: forecast.input?.offer_notes ?? {},
-    review_offer_notes:
-      "Review the Tieni presente che notes with the user after this estimate. Update offer_notes if a note is stale.",
+    ...(Object.values(forecast.input?.offer_notes ?? {}).some((notes) => notes.length > 0)
+      ? {
+          review_offer_notes:
+            "Review the Tieni presente che notes with the user after this estimate. Update offer_notes if a note is stale.",
+        }
+      : {}),
     assumptions: forecast.assumptions,
     caveats: forecast.caveats,
     disclaimer: forecast.disclaimer,
@@ -259,7 +271,7 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     chosen_offer_code: string | null;
     horizon_months: number;
     offer_notes: Record<string, string[]>;
-    review_offer_notes: string;
+    review_offer_notes?: string;
     assumptions: string[];
     caveats: string[];
     disclaimer: string;

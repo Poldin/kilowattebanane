@@ -739,7 +739,18 @@ export async function applyOwnedForecastUpdate(options: {
   }
   const now = options.now ?? new Date();
   const snapshotStart = await snapshotStartMonthForOwned(owned);
-  const input = applyForecastParameterUpdate(owned.forecast_input, parameters, {
+  let stored = owned.forecast_input;
+  if (
+    stored.offer_selection !== "listed" &&
+    (parameters.add_offer_codes?.length || parameters.remove_offer_codes?.length)
+  ) {
+    const snapshot = await loadAnnoLuceSnapshot(owned.latest_snapshot_id);
+    if (snapshot.status === "ok") {
+      const { shownComparedCodes } = await import("@/lib/anno-luce/selection");
+      stored = { ...stored, compared_offer_codes: shownComparedCodes(snapshot.row.payload) };
+    }
+  }
+  const input = applyForecastParameterUpdate(stored, parameters, {
     lastMonthKwh: options.lastMonthKwh,
     snapshotStartMonth: snapshotStart,
     now,

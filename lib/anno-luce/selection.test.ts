@@ -14,6 +14,7 @@ import { alignStoredForecastInput } from "@/lib/anno-luce/update-input";
 describe("horizon and notes", () => {
   it("caps the estimate at 24 months and defaults to 12", () => {
     assert.equal(parseHorizonMonths(undefined), 12);
+    assert.equal(parseHorizonMonths(6), 12);
     assert.equal(parseHorizonMonths(18), 18);
     assert.equal(parseHorizonMonths(40), 24);
   });
@@ -39,7 +40,7 @@ describe("horizon and notes", () => {
 describe("offer selection", () => {
   it("adds and removes compared offers and refuses more than 10 in total", () => {
     const next = applyOfferSelectionPatch(
-      { current_offer: { offer_code: "CURRENT01" }, compared_offer_codes: ["AAA11111"] },
+      { current_offer: { offer_code: "CURRENT01" }, compared_offer_codes: ["AAA11111"], offer_selection: "listed" },
       { add_offer_codes: ["BBB22222"], chosen_offer_code: "BBB22222" },
     );
     assert.deepEqual(next.compared_offer_codes, ["AAA11111", "BBB22222"]);

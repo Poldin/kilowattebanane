@@ -3,11 +3,11 @@ import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import {
   ANNO_LUCE_DEFAULT_COMPARED,
-  consumptionLimitKwh,
   maxOffersForInput,
   normalizeOfferCode,
   normalizeOfferCodes,
   parseHorizonMonths,
+  yearlyConsumptionKwh,
 } from "@/lib/anno-luce/selection";
 import type {
   AnnoLuceForecast,
@@ -169,14 +169,17 @@ async function bundleFromCode(
   const kernel = await loadKernelByCode(code);
   const listing = await loadOfferListing(code);
   if (!kernel) {
+    if (!listing) {
+      throw new Error(`Codice offerta ${code} non trovato.`);
+    }
     return {
       kernel: {
         source: "ml",
         offerId: 0,
         codOfferta: code,
-        cliente: "domestico",
+        cliente: null,
         variabile: false,
-        plan: "monoraria",
+        plan: null,
         idxPrezzo: null,
         coefficiente: null,
         needsForward: false,
@@ -187,30 +190,31 @@ async function bundleFromCode(
         spreadF2: null,
         spreadF3: null,
         spreadF23: null,
-        energyFissoF0: 0,
+        energyFissoF0: null,
         energyFissoF1: null,
         energyFissoF2: null,
         energyFissoF3: null,
         energyFissoF23: null,
         punCoeff: 1,
-        applyLambdaOnForward: true,
+        applyLambdaOnForward: false,
         scontoEurYear: 0,
         scontoEurKwh: 0,
         scontoEurKw: 0,
-        scontoIva: true,
+        scontoIva: null,
         dispacciamentoEurKwh: 0,
       },
-      name: listing?.name ?? code,
-      seller: listing?.seller ?? null,
-      url: listing?.url ?? null,
+      name: listing.name,
+      seller: listing.seller,
+      url: listing.url,
       highlights: [],
       role,
       unavailable: true,
-      unavailableReason: "Offerta non più disponibile sul Portale Offerte.",
+      unavailableReason: "Questa offerta non è più sul mercato e non può essere ricalcolata.",
+      priced: false,
     };
   }
   const [sconti, highlights] = await Promise.all([loadSconti(kernel), loadHighlights(kernel.codOfferta)]);
-  const unavailable = listing ? !listing.active : false;
+  const unavailable = role !== "current" && listing != null && !listing.active;
   return {
     kernel,
     sconti,
@@ -221,6 +225,7 @@ async function bundleFromCode(
     role,
     unavailable,
     unavailableReason: unavailable ? "Questa offerta non è più sul mercato." : null,
+    priced: true,
   };
 }
 
@@ -229,19 +234,44 @@ async function comparedBundlesFor(
   searchHits: OfferteSearchHit[],
 ): Promise<AnnoLuceOfferBundle[]> {
   const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
-  const listed = normalizeOfferCodes(input.compared_offer_codes).filter((code) => code !== currentCode);
   const limit = maxOffersForInput(input);
-  const useListed = input.offer_selection === "listed" || listed.length > 0;
+  const priced = searchHits.filter((hit) => hit.annualEur != null && normalizeOfferCode(hit.codOfferta) !== currentCode);
+  const defaultCodes = priced
+    .slice(0, Math.min(ANNO_LUCE_DEFAULT_COMPARED, limit))
+    .map((hit) => normalizeOfferCode(hit.codOfferta)!)
+    .filter(Boolean);
 
-  if (useListed) {
-    const codes = listed.slice(0, limit);
-    const bundles = await Promise.all(codes.map((code) => bundleFromCode(code, "compared")));
-    return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
+  let codes =
+    input.offer_selection === "listed"
+      ? normalizeOfferCodes(input.compared_offer_codes).filter((code) => code !== currentCode)
+      : defaultCodes;
+  if (input.add_offer_codes?.length || input.remove_offer_codes?.length) {
+    if (input.offer_selection !== "listed") codes = [...defaultCodes];
+    for (const code of normalizeOfferCodes(input.add_offer_codes)) {
+      if (code !== currentCode && !codes.includes(code)) codes.push(code);
+    }
+    const remove = new Set(normalizeOfferCodes(input.remove_offer_codes));
+    codes = codes.filter((code) => !remove.has(code));
   }
 
-  const priced = searchHits.filter((hit) => hit.annualEur != null && normalizeOfferCode(hit.codOfferta) !== currentCode);
-  const cheapest = priced.slice(0, Math.min(ANNO_LUCE_DEFAULT_COMPARED, limit));
-  const bundles = await Promise.all(cheapest.map((hit) => bundleFromHit(hit, "compared")));
+  const chosen = normalizeOfferCode(input.chosen_offer_code);
+  if (chosen && chosen !== currentCode && input.chosen_offer_code?.trim().toLowerCase() !== "current" && !codes.includes(chosen)) {
+    codes.push(chosen);
+  }
+  if (codes.length > limit) {
+    throw new Error("Si possono confrontare al massimo 10 offerte in totale.");
+  }
+
+  const byCode = new Map(searchHits.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
+  const bundles = await Promise.all(
+    codes.map(async (code) => {
+      const hit = byCode.get(code);
+      if (hit && input.offer_selection !== "listed" && !input.add_offer_codes?.length) {
+        return bundleFromHit(hit, "compared");
+      }
+      return bundleFromCode(code, "compared");
+    }),
+  );
   return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
 }
 
@@ -265,9 +295,10 @@ export async function runAnnoLuceForecast(
     householdProfile,
     consumptionByBand: input.consumption_by_band,
   });
-  const maxKwh = consumptionLimitKwh(horizonMonths);
-  if (consumption.annualKwh < 500 || consumption.annualKwh > maxKwh) {
-    throw new Error(`Il consumo del periodo deve essere tra 500 e ${maxKwh.toLocaleString("it-IT")} kWh.`);
+  const yearlyKwhCheck =
+    input.annual_consumption_kwh ?? yearlyConsumptionKwh(consumption.annualKwh, horizonMonths);
+  if (yearlyKwhCheck < 500 || yearlyKwhCheck > 20000) {
+    throw new Error("Il consumo annuo deve essere tra 500 e 20.000 kWh.");
   }
   const powerKw = clampPotenzaKw(
     input.contracted_power_kw ?? (customerType === "business" ? 6 : 3),
@@ -306,13 +337,18 @@ export async function runAnnoLuceForecast(
   let currentBundle: AnnoLuceOfferBundle | null = null;
   const currentCode = input.current_offer?.offer_code?.trim();
   if (currentCode) {
-    currentBundle = await bundleFromCode(currentCode, "current");
-    if (currentBundle?.unavailable && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
-      currentBundle = { ...currentBundle, unavailable: true };
+    try {
+      currentBundle = await bundleFromCode(currentCode, "current");
+    } catch {
+      if (!currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
+        throw new Error(`Codice offerta attuale ${currentCode} non trovato tra le offerte attive.`);
+      }
+      currentBundle = null;
     }
-    if (!currentBundle && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
+    if (currentBundle?.priced === false && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
       throw new Error(`Codice offerta attuale ${currentCode} non trovato tra le offerte attive.`);
     }
+    if (currentBundle) currentBundle = { ...currentBundle, unavailable: false, unavailableReason: null };
   }
 
   const forecast = buildAnnoLuceForecast({
@@ -327,15 +363,5 @@ export async function runAnnoLuceForecast(
     comparedBundles,
   });
 
-  if (!input.compared_offer_codes?.length && forecast.offers) {
-    const codes = forecast.offers
-      .filter((offer) => offer.role !== "current" && offer.offerCode)
-      .map((offer) => offer.offerCode!) ;
-    forecast.input = {
-      ...(forecast.input ?? input),
-      compared_offer_codes: codes,
-      offer_selection: input.offer_selection ?? "default",
-    };
-  }
   return forecast;
 }
