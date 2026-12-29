@@ -7,6 +7,8 @@ import {
 } from "@/lib/anno-luce/schedule";
 import { applyMonthlyUpdate } from "@/lib/anno-luce/update-input";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
+import { confirmSendDecision } from "@/lib/anno-luce/confirm-limit";
+import { sanitizeArgs } from "@/lib/mcp/metrics";
 import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 
 describe("nextUpdateAt", () => {
@@ -75,6 +77,39 @@ describe("applyMonthlyUpdate", () => {
     );
     assert.equal(switched.current_offer?.offer_code, "NEW");
     assert.equal(switched.monthly_kwh?.[11], 90);
+  });
+});
+
+describe("confirmSendDecision", () => {
+  it("allows a send under both caps", () => {
+    assert.deepEqual(confirmSendDecision({ addressSends: 2, globalSends: 29 }), { ok: true });
+  });
+
+  it("blocks the fourth confirmation to the same address in 24 hours", () => {
+    const result = confirmSendDecision({ addressSends: 3, globalSends: 3 });
+    assert.equal(result.ok, false);
+  });
+
+  it("blocks the 31st confirmation across all addresses in 24 hours", () => {
+    const result = confirmSendDecision({ addressSends: 0, globalSends: 30 });
+    assert.equal(result.ok, false);
+  });
+});
+
+describe("MCP usage log redaction", () => {
+  it("does not persist raw Anno Luce email or update_token arguments", () => {
+    const args = sanitizeArgs({
+      email: "casa@example.com",
+      update_token: "kwblu_thisIsAPrivateUpdateTokenValue0001",
+      last_month_kwh: 210,
+      cap: "20121",
+    });
+    assert.equal(args?.email, "[redacted]");
+    assert.equal(args?.update_token, "[redacted]");
+    assert.equal(args?.last_month_kwh, 210);
+    assert.equal(args?.cap, "20121");
+    assert.doesNotMatch(JSON.stringify(args), /casa@example.com/);
+    assert.doesNotMatch(JSON.stringify(args), /kwblu_/);
   });
 });
 

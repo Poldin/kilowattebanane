@@ -21,14 +21,12 @@ import {
 import { applyMonthlyUpdate, essentialForecastInput } from "@/lib/anno-luce/update-input";
 import { sendAnnoLuceConfirmEmail, sendAnnoLuceReminderEmail } from "@/lib/anno-luce/mail";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
+import { CONFIRM_WINDOW_MS, confirmSendDecision } from "@/lib/anno-luce/confirm-limit";
 import { isPermanentlySuppressed, isSuppressedEmailError } from "@/lib/mail/suppression";
 
 export const ANNO_LUCE_SUBSCRIPTIONS = "kwb_anno_luce_subscriptions";
 export const ANNO_LUCE_CONFIRM_SENDS = "kwb_anno_luce_confirm_sends";
 
-const CONFIRM_WINDOW_MS = 60 * 60 * 1000;
-const CONFIRM_MAX_PER_WINDOW = 5;
-const CONFIRM_MIN_GAP_MS = 60 * 1000;
 const UNVERIFIED_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type AnnoLuceSubscriptionRow = {
@@ -119,22 +117,23 @@ async function releaseSnapshot(snapshotId: string) {
 async function confirmSendAllowed(email: string) {
   const client = createSecretClient();
   const since = new Date(Date.now() - CONFIRM_WINDOW_MS).toISOString();
-  const { data, error } = await client
-    .from(ANNO_LUCE_CONFIRM_SENDS)
-    .select("sent_at")
-    .eq("email", email)
-    .gte("sent_at", since)
-    .order("sent_at", { ascending: false });
+  const [{ data, error }, global] = await Promise.all([
+    client
+      .from(ANNO_LUCE_CONFIRM_SENDS)
+      .select("sent_at")
+      .eq("email", email)
+      .gte("sent_at", since)
+      .order("sent_at", { ascending: false }),
+    client.from(ANNO_LUCE_CONFIRM_SENDS).select("id", { count: "exact", head: true }).gte("sent_at", since),
+  ]);
   if (error) throw new Error(error.message);
+  if (global.error) throw new Error(global.error.message);
   const rows = data ?? [];
-  if (rows.length >= CONFIRM_MAX_PER_WINDOW) {
-    return { ok: false as const, error: "Too many confirmation emails for this address. Try again in an hour." };
-  }
-  const latest = rows[0]?.sent_at;
-  if (latest && Date.now() - new Date(String(latest)).getTime() < CONFIRM_MIN_GAP_MS) {
-    return { ok: false as const, error: "Wait a minute before sending another confirmation email." };
-  }
-  return { ok: true as const };
+  return confirmSendDecision({
+    addressSends: rows.length,
+    globalSends: global.count ?? 0,
+    lastAddressSendAt: rows[0]?.sent_at ? String(rows[0].sent_at) : null,
+  });
 }
 
 async function recordConfirmSend(email: string) {
