@@ -50,7 +50,8 @@ export async function loadAnnoLuceSnapshot(id: string): Promise<
     const expiresAt = String(data.expires_at);
     if (new Date(expiresAt).getTime() <= Date.now()) {
       const { snapshotHeldByActiveSubscription } = await import("@/lib/anno-luce/subscription");
-      if (await snapshotHeldByActiveSubscription(id)) {
+      const { snapshotHeldByOwnedForecast } = await import("@/lib/anno-luce/account");
+      if ((await snapshotHeldByActiveSubscription(id)) || (await snapshotHeldByOwnedForecast(id))) {
         return {
           status: "ok",
           row: {

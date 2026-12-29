@@ -59,7 +59,15 @@ function AssistantMarks() {
   );
 }
 
-export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
+export function AnnoLuceCopyPrompt({
+  className = "",
+  prompt,
+  loadPrompt,
+}: {
+  className?: string;
+  prompt?: string;
+  loadPrompt?: () => Promise<string>;
+}) {
   const [copied, setCopied] = useState(false);
   const [showPasteHint, setShowPasteHint] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -71,14 +79,15 @@ export function AnnoLuceCopyPrompt({ className = "" }: { className?: string }) {
   }, []);
 
   const onCopy = useCallback(async () => {
-    const ok = await copyText(ANNO_LUCE_CONNECT_PROMPT);
+    const text = loadPrompt ? await loadPrompt() : (prompt ?? ANNO_LUCE_CONNECT_PROMPT);
+    const ok = await copyText(text);
     if (!ok) return;
     navigator.vibrate?.(30);
     setCopied(true);
     setShowPasteHint(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2000);
-  }, []);
+  }, [loadPrompt, prompt]);
 
   return (
     <div className={className}>

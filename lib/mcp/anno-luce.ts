@@ -4,6 +4,7 @@ import { publicSiteUrl } from "@/lib/app-url";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
 import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
+import { attachForecastToAccount, consumeLinkCode } from "@/lib/anno-luce/account";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { parseStartMonth } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
@@ -58,6 +59,8 @@ const DESCRIPTION = `**Purpose:** Anno Luce: a 12-month energy flow (kWh) + cash
 5. start_month YYYY-MM only if the user already knows the activation month.
 
 **NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass name, POD or street address.
+
+**Account link (optional):** if the user copied the prompt from a signed-in Anno Luce page, pass link_code exactly as given. The code is single-use and short-lived. A valid code attaches the forecast to that account. An invalid, used or expired code stops the call. Do not invent a code. Never echo the code back.
 
 **Monthly updates (optional):** after the first forecast, offer a monthly reminder. Ask for an email only if the user wants that reminder. Pass email to start the subscription. We send a confirmation link; reminders go out only after the address is confirmed. The response includes next_update_at and a private update_token: keep the token, never put it or the email on the public page. To refresh later, call this same tool with update_token, last_month_kwh (previous month consumption) and current_offer if the contract changed. Without email and without update_token the tool behaves as a one-shot forecast.
 
@@ -155,6 +158,11 @@ const inputSchema = z.looseObject({
     .max(20000)
     .optional()
     .describe("Required with update_token: kWh consumed last month."),
+  link_code: z
+    .string()
+    .max(80)
+    .optional()
+    .describe("Optional single-use code from a signed-in Anno Luce page. Attaches the new forecast to that account. Never invent it."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -284,8 +292,13 @@ export function registerAnnoLuceTool(server: McpServerLike) {
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
       const email = typeof args.email === "string" ? args.email.trim() : "";
+      const linkCode = typeof args.link_code === "string" ? args.link_code.trim() : "";
       if (updateToken && email) {
         const output = { ok: false, error: "Pass either email (new monthly reminder) or update_token (refresh), not both. Nothing was estimated." };
+        return toolResult(output.error, output, true);
+      }
+      if (updateToken && linkCode) {
+        const output = { ok: false, error: "Pass link_code only when creating a forecast, not with update_token. Nothing was estimated." };
         return toolResult(output.error, output, true);
       }
       if (updateToken && typeof args.last_month_kwh !== "number") {
@@ -315,10 +328,30 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           );
         }
 
+        let linkedUserId: string | null = null;
+        if (linkCode) {
+          const consumed = await consumeLinkCode(linkCode);
+          if (!consumed.ok) {
+            const output = { ok: false, error: consumed.error };
+            return toolResult(output.error, output, true);
+          }
+          linkedUserId = consumed.userId;
+        }
+
         const forecast = await runAnnoLuceForecast(input);
         const saved = await saveAnnoLuceSnapshot(forecast);
         const pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
         const extra: Record<string, unknown> = {};
+        if (linkedUserId) {
+          const attached = await attachForecastToAccount({
+            userId: linkedUserId,
+            snapshotId: saved.id,
+            input,
+            forecast,
+          });
+          extra.linked = true;
+          extra.next_update_at = attached.nextUpdateAt;
+        }
         if (email) {
           const started = await startAnnoLuceSubscription({
             email,
@@ -344,7 +377,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         return toolResult(`${summaryText(forecast, pageUrl)}${nextNote}`, output, false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "Anno Luce is temporarily unavailable.";
-        console.error("mcp forecast_anno_luce", error);
+        console.error("mcp forecast_anno_luce", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: `${message} Nothing was estimated.` };
         return toolResult(output.error, output, true);
       }

@@ -1,6 +1,9 @@
 import { parseAnnoLuceInput } from "@/lib/anno-luce/input";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { isAnnoLuceId, loadAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { ownedForecastBySnapshot, persistOwnedRecalculation } from "@/lib/anno-luce/account";
+import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
+import { canWriteOwnedForecast } from "@/lib/anno-luce/access";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,6 +20,15 @@ export async function POST(request: Request) {
   if (!isAnnoLuceId(id)) {
     return Response.json({ ok: false, error: "Snapshot non valido." }, { status: 400 });
   }
+
+  const owned = await ownedForecastBySnapshot(id);
+  if (owned) {
+    const user = await getAnnoLuceUser();
+    if (!canWriteOwnedForecast({ ownerUserId: owned.user_id, viewerUserId: user?.id ?? null })) {
+      return Response.json({ ok: false, error: "Previsione non trovata." }, { status: 404 });
+    }
+  }
+
   const snapshot = await loadAnnoLuceSnapshot(id);
   if (snapshot.status === "missing") {
     return Response.json({ ok: false, error: "Previsione non trovata." }, { status: 404 });
@@ -34,6 +46,17 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (owned) {
+      const user = await getAnnoLuceUser();
+      if (!user) return Response.json({ ok: false, error: "Previsione non trovata." }, { status: 404 });
+      const saved = await persistOwnedRecalculation({
+        userId: user.id,
+        snapshotId: id,
+        input: parsed,
+      });
+      if (!saved.ok) return Response.json({ ok: false, error: saved.error }, { status: 404 });
+      return Response.json({ ok: true, forecast: saved.forecast, id: saved.snapshotId });
+    }
     const forecast = await runAnnoLuceForecast(parsed);
     return Response.json({ ok: true, forecast });
   } catch (error) {

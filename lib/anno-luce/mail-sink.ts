@@ -11,7 +11,7 @@ export function annoLuceMailLive() {
 }
 
 export function rememberAnnoLuceMail(entry: {
-  kind: "confirm" | "reminder";
+  kind: "confirm" | "reminder" | "welcome" | "update";
   to: string;
   subject: string;
   text: string;

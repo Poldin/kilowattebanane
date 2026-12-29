@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
+import { annoLuceLinkedConnectPrompt } from "@/lib/mcp/connect-prompt";
+import { createClient } from "@/lib/supabase/client";
+
+type ForecastItem = {
+  id: string;
+  label: string | null;
+  snapshotId: string;
+};
+
+export function AnnoLuceAccountHome({
+  forecasts,
+}: {
+  forecasts: ForecastItem[];
+}) {
+  const router = useRouter();
+  const [labels, setLabels] = useState<Record<string, string>>(
+    Object.fromEntries(forecasts.map((item) => [item.id, item.label ?? ""])),
+  );
+
+  async function signOut() {
+    const supabase = createClient();
+    await supabase.auth.signOut({ scope: "local" });
+    router.replace("/anno-luce");
+    router.refresh();
+  }
+
+  async function saveLabel(forecastId: string) {
+    await fetch("/api/anno-luce/account", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "settings", forecastId, label: labels[forecastId] ?? "" }),
+    });
+    router.refresh();
+  }
+
+  async function loadPrompt() {
+    const response = await fetch("/api/anno-luce/account", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "link_code" }),
+    });
+    const data = (await response.json()) as { ok?: boolean; code?: string };
+    if (!data.ok || !data.code) throw new Error("link");
+    return annoLuceLinkedConnectPrompt(data.code);
+  }
+
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight">Anno Luce</h1>
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="text-sm text-neutral-700 underline dark:text-neutral-300"
+        >
+          Esci
+        </button>
+      </div>
+
+      {forecasts.length === 0 ? (
+        <div className="mt-8">
+          <p className="text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+            Non hai ancora una stima. Parla con l&apos;assistente AI che preferisci, tramite MCP, e
+            copia le istruzioni qui sotto.
+          </p>
+          <div className="mt-6">
+            <AnnoLuceCopyPrompt loadPrompt={loadPrompt} />
+          </div>
+        </div>
+      ) : (
+        <ul className="mt-8 divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+          {forecasts.map((item) => (
+            <li key={item.id} className="py-4">
+              <Link href={`/anno-luce/${item.snapshotId}`} className="text-base font-medium underline">
+                {item.label?.trim() || "Stima senza etichetta"}
+              </Link>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={labels[item.id] ?? ""}
+                  maxLength={40}
+                  onChange={(event) =>
+                    setLabels((current) => ({ ...current, [item.id]: event.target.value }))
+                  }
+                  placeholder="Etichetta"
+                  className="w-full rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveLabel(item.id)}
+                  className="rounded-md border border-neutral-300 px-3 py-2 text-sm dark:border-neutral-700"
+                >
+                  Salva
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {forecasts.length > 0 ? (
+        <div className="mt-8">
+          <p className="text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+            Per aggiungere un&apos;altra stima, copia le istruzioni e incollale nel tuo assistente AI.
+          </p>
+          <div className="mt-4">
+            <AnnoLuceCopyPrompt loadPrompt={loadPrompt} />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

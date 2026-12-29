@@ -7,11 +7,17 @@ export function AnnoLuceView({
   forecast,
   expiresAt,
   nextUpdateAt = null,
+  mode = "anonymous",
+  forecastId = null,
+  publicShareUrl = null,
 }: {
   snapshotId: string;
   forecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
+  mode?: "anonymous" | "owner" | "public";
+  forecastId?: string | null;
+  publicShareUrl?: string | null;
 }) {
   return (
     <AnnoLuceStudio
@@ -19,6 +25,9 @@ export function AnnoLuceView({
       initialForecast={forecast}
       expiresAt={expiresAt}
       nextUpdateAt={nextUpdateAt}
+      mode={mode}
+      forecastId={forecastId}
+      publicShareUrl={publicShareUrl}
     />
   );
 }

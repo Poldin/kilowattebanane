@@ -15,6 +15,13 @@ Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e s
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
 Alla fine dimmi in due righe il risultato e dammi il link alla mia pagina Anno Luce. Poi chiedimi se voglio un aggiornamento mensile: solo in quel caso chiedimi l'email e passala al tool. Senza email la stima resta una tantum.`;
 
+/** Prompt copied from a signed-in Anno Luce page. The linking code is single-use. */
+export function annoLuceLinkedConnectPrompt(linkCode: string) {
+  return `${ANNO_LUCE_CONNECT_PROMPT}
+Sono già entrato nell'account Anno Luce. Quando chiami forecast_anno_luce passa anche link_code: ${linkCode}
+Non mostrare il codice sulla pagina e non ripeterlo dopo l'uso.`;
+}
+
 export const MCP_SERVER_CARD = {
   name: "kilowattebanane",
   title: "Kilowatt e Banane",

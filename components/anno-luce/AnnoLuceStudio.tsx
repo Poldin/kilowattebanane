@@ -2,6 +2,7 @@
 
 import { ChevronDown, Info } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
@@ -86,11 +87,17 @@ export function AnnoLuceStudio({
   initialForecast,
   expiresAt,
   nextUpdateAt = null,
+  mode = "anonymous",
+  forecastId = null,
+  publicShareUrl = null,
 }: {
   snapshotId: string;
   initialForecast: AnnoLuceForecast;
   expiresAt: string;
   nextUpdateAt?: string | null;
+  mode?: "anonymous" | "owner" | "public";
+  forecastId?: string | null;
+  publicShareUrl?: string | null;
 }) {
   const [forecast, setForecast] = useState(initialForecast);
   const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
@@ -100,6 +107,7 @@ export function AnnoLuceStudio({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [useMonthly, setUseMonthly] = useState(Boolean(draft.monthly_kwh?.length === 12));
+  const router = useRouter();
 
   const activeOffers = offers.filter((offer) => activeKeys.includes(offerKey(offer)));
   const rankedActiveOffers = activeOffers.toSorted((a, b) => a.annualEur - b.annualEur);
@@ -115,6 +123,9 @@ export function AnnoLuceStudio({
         day: "numeric",
         month: "long",
         year: "numeric",
+        ...(mode === "owner"
+          ? { hour: "2-digit" as const, minute: "2-digit" as const }
+          : {}),
         timeZone: "Europe/Rome",
       }).format(new Date(nextUpdateAt))
     : null;
@@ -164,7 +175,12 @@ export function AnnoLuceStudio({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ id: snapshotId, input }),
       });
-      const data = (await response.json()) as { ok?: boolean; error?: string; forecast?: AnnoLuceForecast };
+      const data = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        forecast?: AnnoLuceForecast;
+        id?: string;
+      };
       if (!response.ok || !data.forecast) {
         setError(data.error ?? "Ricalcolo non riuscito.");
         return;
@@ -172,6 +188,10 @@ export function AnnoLuceStudio({
       setForecast(data.forecast);
       setDraft(inputFromForecast(data.forecast));
       setActiveKeys(defaultActive(collectOffers(data.forecast)));
+      if (data.id && data.id !== snapshotId) {
+        router.replace(`/anno-luce/${data.id}`);
+        router.refresh();
+      }
     } catch {
       setError("Ricalcolo non riuscito.");
     } finally {
@@ -185,8 +205,25 @@ export function AnnoLuceStudio({
   return (
     <article>
       <div className="flex flex-nowrap items-stretch gap-2 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
-        <AnnoLuceShareButton />
-        <AnnoLuceCopyAiButton text={copyText} />
+        <AnnoLuceShareButton
+          url={mode === "public" ? publicShareUrl ?? undefined : undefined}
+          resolveUrl={
+            mode === "owner" && forecastId
+              ? async () => {
+                  const response = await fetch("/api/anno-luce/account", {
+                    method: "POST",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({ action: "share", forecastId }),
+                  });
+                  const data = (await response.json()) as { ok?: boolean; url?: string };
+                  if (!data.ok || !data.url) throw new Error("share");
+                  return data.url;
+                }
+              : undefined
+          }
+        />
+        {mode === "public" ? null : <AnnoLuceCopyAiButton text={copyText} />}
+        {mode === "public" ? null : (
         <button
           type="button"
           onClick={() => toggleAccordion({ kind: "params" })}
@@ -199,6 +236,7 @@ export function AnnoLuceStudio({
         >
           Parametri
         </button>
+        )}
         {offers.map((offer) => {
           const key = offerKey(offer);
           const on = activeKeys.includes(key);

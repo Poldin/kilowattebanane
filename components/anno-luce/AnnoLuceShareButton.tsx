@@ -13,6 +13,7 @@ type AnnoLuceShareButtonProps = {
   title?: string;
   text?: string;
   className?: string;
+  resolveUrl?: () => Promise<string>;
 };
 
 function isAbortError(error: unknown) {
@@ -24,6 +25,7 @@ export function AnnoLuceShareButton({
   title = SHARE_TITLE,
   text,
   className = DEFAULT_CLASSNAME,
+  resolveUrl,
 }: AnnoLuceShareButtonProps) {
   const [copied, setCopied] = useState(false);
   const timeoutRef = useRef<number | null>(null);
@@ -42,7 +44,7 @@ export function AnnoLuceShareButton({
   }
 
   async function share() {
-    const url = urlProp ?? window.location.href;
+    const url = resolveUrl ? await resolveUrl() : (urlProp ?? window.location.href);
     const data = text ? { title, text, url } : { title, url };
     if (typeof navigator.share === "function") {
       try {
