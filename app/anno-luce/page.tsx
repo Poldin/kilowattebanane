@@ -8,6 +8,7 @@ import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceConnect } from "@/components/anno-luce/AnnoLuceConnect";
 import { AnnoLuceCopyPrompt } from "@/components/anno-luce/AnnoLuceCopyPrompt";
 import { AnnoLuceLandingVideo } from "@/components/anno-luce/AnnoLuceLandingVideo";
+import { AnnoLuceMarketBand } from "@/components/anno-luce/AnnoLuceMarketBand";
 import { AnnoLucePreview } from "@/components/anno-luce/AnnoLucePreview";
 import { AnnoLuceShareClose } from "@/components/anno-luce/AnnoLuceShareClose";
 import { AnnoLuceSupplierBand } from "@/components/anno-luce/AnnoLuceSupplierBand";
@@ -24,6 +25,7 @@ import {
   ANNO_LUCE_LANDING_START,
   annoLuceLandingMarkdown,
 } from "@/lib/anno-luce/landing-copy";
+import { loadLandingMarketItems } from "@/lib/anno-luce/landing-market-load";
 import { loadLandingSupplierNames } from "@/lib/anno-luce/landing-suppliers";
 import { landingPreviewWindow } from "@/lib/anno-luce/window";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -51,7 +53,11 @@ export const metadata: Metadata = {
 export default async function AnnoLuceLandingPage() {
   await connection();
   const preview = landingPreviewWindow();
-  const [user, supplierNames] = await Promise.all([getAnnoLuceUser(), loadLandingSupplierNames()]);
+  const [user, supplierNames, marketItems] = await Promise.all([
+    getAnnoLuceUser(),
+    loadLandingSupplierNames(),
+    loadLandingMarketItems(),
+  ]);
   const bannerHref = user ? "/anno-luce/account" : "/anno-luce/accedi?tab=registrati";
   const pageUrl = `${publicSiteUrl()}/anno-luce`;
   const copyText = annoLuceLandingMarkdown({ pageUrl, preview });
@@ -167,7 +173,13 @@ export default async function AnnoLuceLandingPage() {
             </p>
           </section>
 
-          <section className="mt-12" aria-labelledby="anno-luce-faq">
+          {marketItems.length > 0 ? (
+            <div className="mt-12">
+              <AnnoLuceMarketBand items={marketItems} />
+            </div>
+          ) : null}
+
+          <section className={marketItems.length > 0 ? "mt-10" : "mt-12"} aria-labelledby="anno-luce-faq">
             <h2 id="anno-luce-faq" className="text-xl font-semibold tracking-tight">
               {ANNO_LUCE_LANDING_FAQ_TITLE}
             </h2>
