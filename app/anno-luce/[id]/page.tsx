@@ -62,7 +62,6 @@ export default async function AnnoLucePage({ params }: Props) {
               <AnnoLuceView
                 snapshotId={id}
                 forecast={loaded.row.payload}
-                expiresAt={loaded.row.expires_at}
                 nextUpdateAt={monthly?.nextUpdateAt ?? null}
               />
               <AnnoLuceDisclaimer />

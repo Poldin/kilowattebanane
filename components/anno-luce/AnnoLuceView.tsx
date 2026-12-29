@@ -5,7 +5,6 @@ import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
 export function AnnoLuceView({
   snapshotId = "",
   forecast,
-  expiresAt,
   nextUpdateAt = null,
   mode = "anonymous",
   forecastId = null,
@@ -13,7 +12,6 @@ export function AnnoLuceView({
 }: {
   snapshotId?: string;
   forecast: AnnoLuceForecast;
-  expiresAt: string;
   nextUpdateAt?: string | null;
   mode?: "anonymous" | "owner" | "public" | "history";
   forecastId?: string | null;
@@ -23,7 +21,6 @@ export function AnnoLuceView({
     <AnnoLuceStudio
       snapshotId={snapshotId}
       initialForecast={forecast}
-      expiresAt={expiresAt}
       nextUpdateAt={nextUpdateAt}
       mode={mode}
       forecastId={forecastId}

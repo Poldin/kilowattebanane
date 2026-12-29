@@ -115,7 +115,6 @@ function ownedShell(options: {
       <AnnoLuceView
         snapshotId=""
         forecast={options.forecast}
-        expiresAt={options.nextUpdateAt}
         nextUpdateAt={options.nextUpdateAt}
         mode="owner"
         forecastId={options.forecastId}

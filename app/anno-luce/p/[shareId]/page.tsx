@@ -32,7 +32,6 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
       <>
         <AnnoLuceView
           forecast={fixtureForecast()}
-          expiresAt="2027-01-29T00:00:00.000Z"
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
         />
@@ -64,7 +63,6 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
       <>
         <AnnoLuceView
           forecast={loaded.row.payload}
-          expiresAt={loaded.row.expires_at}
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
         />
