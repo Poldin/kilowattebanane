@@ -1,6 +1,14 @@
 import { currentOfferReady } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
+import {
+  ANNO_LUCE_DEFAULT_COMPARED,
+  consumptionLimitKwh,
+  maxOffersForInput,
+  normalizeOfferCode,
+  normalizeOfferCodes,
+  parseHorizonMonths,
+} from "@/lib/anno-luce/selection";
 import type {
   AnnoLuceForecast,
   AnnoLuceInput,
@@ -56,10 +64,6 @@ function queryFor(
   };
 }
 
-function isVariable(hit: OfferteSearchHit) {
-  return hit.tipoOfferta.toLowerCase().includes("variabile");
-}
-
 async function loadKernelByCode(codOfferta: string): Promise<OfferKernel | null> {
   const { data, error } = await offerteReadClient()
     .from("po_offer_kernel")
@@ -99,6 +103,41 @@ async function loadHighlights(codOfferta: string): Promise<string[]> {
   }
 }
 
+async function loadOfferListing(codOfferta: string): Promise<{
+  name: string;
+  seller: string | null;
+  url: string | null;
+  active: boolean;
+} | null> {
+  const client = offerteReadClient();
+  const code = codOfferta.trim();
+  const pick = async (table: string) => {
+    const { data, error } = await client
+      .from(table)
+      .select("nome_offerta, denominazione, url_offerta, is_current, is_listed, valid_from, valid_to")
+      .eq("cod_offerta", code)
+      .order("is_current", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data as Record<string, unknown> | null;
+  };
+  const row = (await pick("po_ml_offerte_e")) ?? (await pick("po_placet_offerte_e"));
+  if (!row) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const active =
+    row.is_current === true &&
+    row.is_listed === true &&
+    String(row.valid_from ?? "") <= today &&
+    String(row.valid_to ?? "9999-12-31") >= today;
+  return {
+    name: String(row.nome_offerta ?? "").trim() || code,
+    seller: String(row.denominazione ?? "").trim() || null,
+    url: String(row.url_offerta ?? "").trim() || null,
+    active,
+  };
+}
+
 async function bundleFromHit(
   hit: OfferteSearchHit,
   role: AnnoLuceOfferBundle["role"],
@@ -122,19 +161,88 @@ async function bundleFromHit(
   };
 }
 
-async function bundleFromCode(codOfferta: string): Promise<AnnoLuceOfferBundle | null> {
-  const kernel = await loadKernelByCode(codOfferta.trim());
-  if (!kernel) return null;
+async function bundleFromCode(
+  codOfferta: string,
+  role: AnnoLuceOfferBundle["role"],
+): Promise<AnnoLuceOfferBundle | null> {
+  const code = codOfferta.trim();
+  const kernel = await loadKernelByCode(code);
+  const listing = await loadOfferListing(code);
+  if (!kernel) {
+    return {
+      kernel: {
+        source: "ml",
+        offerId: 0,
+        codOfferta: code,
+        cliente: "domestico",
+        variabile: false,
+        plan: "monoraria",
+        idxPrezzo: null,
+        coefficiente: null,
+        needsForward: false,
+        eurYearFixed: 0,
+        eurKwYear: 0,
+        spreadF0: null,
+        spreadF1: null,
+        spreadF2: null,
+        spreadF3: null,
+        spreadF23: null,
+        energyFissoF0: 0,
+        energyFissoF1: null,
+        energyFissoF2: null,
+        energyFissoF3: null,
+        energyFissoF23: null,
+        punCoeff: 1,
+        applyLambdaOnForward: true,
+        scontoEurYear: 0,
+        scontoEurKwh: 0,
+        scontoEurKw: 0,
+        scontoIva: true,
+        dispacciamentoEurKwh: 0,
+      },
+      name: listing?.name ?? code,
+      seller: listing?.seller ?? null,
+      url: listing?.url ?? null,
+      highlights: [],
+      role,
+      unavailable: true,
+      unavailableReason: "Offerta non più disponibile sul Portale Offerte.",
+    };
+  }
   const [sconti, highlights] = await Promise.all([loadSconti(kernel), loadHighlights(kernel.codOfferta)]);
+  const unavailable = listing ? !listing.active : false;
   return {
     kernel,
     sconti,
-    name: kernel.codOfferta,
-    seller: null,
-    url: null,
+    name: listing?.name ?? kernel.codOfferta,
+    seller: listing?.seller ?? null,
+    url: listing?.url ?? null,
     highlights,
-    role: "current",
+    role,
+    unavailable,
+    unavailableReason: unavailable ? "Questa offerta non è più sul mercato." : null,
   };
+}
+
+async function comparedBundlesFor(
+  input: AnnoLuceInput,
+  searchHits: OfferteSearchHit[],
+): Promise<AnnoLuceOfferBundle[]> {
+  const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
+  const listed = normalizeOfferCodes(input.compared_offer_codes).filter((code) => code !== currentCode);
+  const limit = maxOffersForInput(input);
+  const useListed = input.offer_selection === "listed" || listed.length > 0;
+
+  if (useListed) {
+    const codes = listed.slice(0, limit);
+    const bundles = await Promise.all(codes.map((code) => bundleFromCode(code, "compared")));
+    return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
+  }
+
+  const priced = searchHits.filter((hit) => hit.annualEur != null && normalizeOfferCode(hit.codOfferta) !== currentCode);
+  const cheapest = priced.slice(0, Math.min(ANNO_LUCE_DEFAULT_COMPARED, limit));
+  const bundles = await Promise.all(cheapest.map((hit) => bundleFromHit(hit, "compared")));
+  return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
 }
 
 export async function runAnnoLuceForecast(
@@ -142,12 +250,13 @@ export async function runAnnoLuceForecast(
   now = new Date(),
 ): Promise<AnnoLuceForecast> {
   const customerType = input.customer_type === "business" ? "business" : "household";
+  const horizonMonths = parseHorizonMonths(input.horizon_months);
   const activation = resolveActivation({
     now,
     startMonth: input.start_month,
     customerType,
   });
-  const window = buildWindowMonths(activation.startMonth);
+  const window = buildWindowMonths(activation.startMonth, horizonMonths);
   const householdProfile = parseHouseholdProfile(input.household_profile);
   const consumption = distributeConsumption({
     window,
@@ -156,14 +265,18 @@ export async function runAnnoLuceForecast(
     householdProfile,
     consumptionByBand: input.consumption_by_band,
   });
-  if (consumption.annualKwh < 500 || consumption.annualKwh > 20000) {
-    throw new Error("Il consumo annuo deve essere tra 500 e 20.000 kWh.");
+  const maxKwh = consumptionLimitKwh(horizonMonths);
+  if (consumption.annualKwh < 500 || consumption.annualKwh > maxKwh) {
+    throw new Error(`Il consumo del periodo deve essere tra 500 e ${maxKwh.toLocaleString("it-IT")} kWh.`);
   }
   const powerKw = clampPotenzaKw(
     input.contracted_power_kw ?? (customerType === "business" ? 6 : 3),
     customerType === "business" ? "non domestico" : "domestico",
   );
   const resident = customerType === "household" && input.resident !== false;
+  const yearKwh =
+    consumption.kwhByMonth.slice(0, Math.min(12, consumption.kwhByMonth.length)).reduce((sum, value) => sum + value, 0) ||
+    consumption.annualKwh;
 
   const [params, forward, shape] = await Promise.all([
     loadParametriMap(),
@@ -177,56 +290,52 @@ export async function runAnnoLuceForecast(
   });
 
   const search = await searchOfferte(
-    queryFor(input, consumption.annualKwh, powerKw, consumption.calendarShares, consumption.fasciaShares),
+    queryFor(input, yearKwh, powerKw, consumption.calendarShares, consumption.fasciaShares),
   );
-  const priced = search.hits.filter((hit) => hit.annualEur != null);
-  const bestFixedHit = priced.find((hit) => !isVariable(hit)) ?? null;
-  const bestVariableHit = priced.find((hit) => isVariable(hit)) ?? null;
-
-  // If the user asked for any price type, also search the other family so we can show both.
-  let fixedHit = bestFixedHit;
-  let variableHit = bestVariableHit;
-  if (!fixedHit && input.price_type !== "fixed") {
-    const fixedSearch = await searchOfferte(
-      queryFor(input, consumption.annualKwh, powerKw, consumption.calendarShares, consumption.fasciaShares, {
-        prezzo: "prezzo fisso",
-        limit: 5,
-      }),
-    );
-    fixedHit = fixedSearch.hits.find((hit) => hit.annualEur != null) ?? null;
-  }
-  if (!variableHit && input.price_type !== "variable") {
-    const variableSearch = await searchOfferte(
-      queryFor(input, consumption.annualKwh, powerKw, consumption.calendarShares, consumption.fasciaShares, {
-        prezzo: "prezzo variabile",
-        limit: 5,
-      }),
-    );
-    variableHit = variableSearch.hits.find((hit) => hit.annualEur != null) ?? null;
-  }
-
-  const [bestFixed, bestVariable] = await Promise.all([
-    fixedHit ? bundleFromHit(fixedHit, "best_fixed") : Promise.resolve(null),
-    variableHit ? bundleFromHit(variableHit, "best_variable") : Promise.resolve(null),
-  ]);
+  const comparedBundles = await comparedBundlesFor(input, search.hits);
+  const comparedPriced = comparedBundles;
+  const bestFixed =
+    comparedPriced.find((bundle) => !bundle.kernel.variabile && !bundle.unavailable) ??
+    comparedPriced.find((bundle) => !bundle.kernel.variabile) ??
+    null;
+  const bestVariable =
+    comparedPriced.find((bundle) => bundle.kernel.variabile && !bundle.unavailable) ??
+    comparedPriced.find((bundle) => bundle.kernel.variabile) ??
+    null;
 
   let currentBundle: AnnoLuceOfferBundle | null = null;
   const currentCode = input.current_offer?.offer_code?.trim();
   if (currentCode) {
-    currentBundle = await bundleFromCode(currentCode);
+    currentBundle = await bundleFromCode(currentCode, "current");
+    if (currentBundle?.unavailable && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
+      currentBundle = { ...currentBundle, unavailable: true };
+    }
     if (!currentBundle && !currentOfferReady({ ...input.current_offer, offer_code: undefined })) {
       throw new Error(`Codice offerta attuale ${currentCode} non trovato tra le offerte attive.`);
     }
   }
 
-  return buildAnnoLuceForecast({
-    input,
+  const forecast = buildAnnoLuceForecast({
+    input: { ...input, horizon_months: horizonMonths },
     now,
     regulated,
     forward,
     shape,
     currentBundle,
-    bestFixed,
-    bestVariable,
+    bestFixed: bestFixed ? { ...bestFixed, role: "best_fixed" } : null,
+    bestVariable: bestVariable ? { ...bestVariable, role: "best_variable" } : null,
+    comparedBundles,
   });
+
+  if (!input.compared_offer_codes?.length && forecast.offers) {
+    const codes = forecast.offers
+      .filter((offer) => offer.role !== "current" && offer.offerCode)
+      .map((offer) => offer.offerCode!) ;
+    forecast.input = {
+      ...(forecast.input ?? input),
+      compared_offer_codes: codes,
+      offer_selection: input.offer_selection ?? "default",
+    };
+  }
+  return forecast;
 }

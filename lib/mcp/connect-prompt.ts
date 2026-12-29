@@ -11,16 +11,16 @@ KWB trova le offerte luce più convenienti, mostra i prezzi dell'energia all'ing
 Per cercare le offerte chiedimi: se sono un'utenza domestica o business, i kWh annui (per fascia se li conosco), la potenza impegnata, se sono residente e, se voglio, il CAP.`;
 
 export const ANNO_LUCE_CONNECT_PROMPT = `Collegati al server MCP di Kilowatt e Banane (KWB): ${MCP_ENDPOINT_URL} (HTTP, nessuna chiave). Se non puoi aggiungere connettori da solo, spiegami come farlo nella tua app.
-Voglio la mia stima Anno Luce: quanto spenderò di luce nei prossimi 12 mesi e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce.
-Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
+Voglio la mia stima Anno Luce: quanto spenderò di luce nel periodo che scegliamo e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce. Consiglia 12 mesi; il massimo è 24.
+Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, periodo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Di default confronta il contratto attuale con le 3 offerte più economiche. Se voglio, aggiungi o togli offerte con il codice del Portale Offerte, oppure confronta solo quelle che indico, fino a 10 in totale. Posso scegliere un contratto; se non lo faccio usa il più economico. Scrivi con me poche note brevi «Tieni presente che» per ogni offerta e rivedile quando la stima si aggiorna. Non usare nome, POD o indirizzo.
 Prima di chiamare forecast_anno_luce, chiedimi se voglio salvarla su un account Anno Luce per tenerla aggiornata: se sì usa save_to_account: true, altrimenti lasciala come stima anonima una tantum. Chiama il tool una sola volta.
 Alla fine dimmi in due righe il risultato e dammi il link. Se la stima è sull'account, proponimi in breve di impostare promemoria o avvisi con manage_anno_luce_notifications.`;
 
 /** Prompt copied from a signed-in Anno Luce page. The forecast must be saved on the account. */
 export function annoLuceLinkedConnectPrompt() {
   return `Collegati al server MCP di Kilowatt e Banane (KWB): ${MCP_ENDPOINT_URL} (HTTP, nessuna chiave). Se non puoi aggiungere connettori da solo, spiegami come farlo nella tua app.
-Voglio la mia stima Anno Luce salvata sull'account: quanto spenderò di luce nei prossimi 12 mesi e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce e passa sempre save_to_account: true.
-Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
+Voglio la mia stima Anno Luce salvata sull'account: quanto spenderò di luce nel periodo che scegliamo e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce e passa sempre save_to_account: true. Consiglia 12 mesi; il massimo è 24.
+Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, periodo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Di default confronta il contratto attuale con le 3 offerte più economiche. Posso aggiungere o togliere offerte per codice, scegliere un contratto e scrivere note «Tieni presente che». Non usare nome, POD o indirizzo.
 Sono già entrato nell'account Anno Luce. Se il server chiede l'accesso, accedi e poi richiama il tool con save_to_account: true. Non chiedere un codice e non chiedere l'email: la stima sull'account ha già il promemoria periodico.
 Alla fine dimmi in due righe il risultato e dammi il link privato della stima. Poi proponimi in breve di impostare altri promemoria o avvisi con manage_anno_luce_notifications.`;
 }
@@ -59,7 +59,8 @@ export function annoLuceOwnedUpdatePrompt(forecastId: string) {
     "Accedi all'account Anno Luce quando l'assistente lo chiede.",
     "Aggiorna la mia stima Anno Luce esistente con il tool update_anno_luce_forecast.",
     `Passa forecast_id: ${forecastId}`,
-    "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiato qualche parametro: consumi, profilo, potenza, CAP, residenza, preferenze o offerta attuale.",
+    "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiato qualche parametro: consumi, profilo, potenza, CAP, residenza, preferenze, offerta attuale, periodo, offerte confrontate o contratto scelto.",
+    "Rivedi con me le note «Tieni presente che» e aggiornale se non sono più vere.",
     "Non creare una nuova stima. Non chiedere nome, POD o indirizzo.",
     "Alla fine dammi il link privato della stessa stima.",
   ].join("\n");
@@ -72,7 +73,8 @@ export function annoLuceOwnedCopyInstructions(forecastId: string) {
     `Endpoint MCP: ${MCP_ENDPOINT_URL}`,
     `forecast_id: ${forecastId}`,
     "Per aggiornare la stima usa update_anno_luce_forecast.",
-    "Per promemoria e avvisi usa manage_anno_luce_notifications.",
+    "Puoi aggiungere o togliere offerte per codice, scegliere il contratto e aggiornare le note «Tieni presente che».",
+    "Per promemoria e avvisi usa manage_anno_luce_notifications. Puoi seguire qualsiasi offerta presente nella stima.",
     "Accedi all'account Anno Luce quando il server lo chiede.",
   ].join("\n");
 }

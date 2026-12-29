@@ -17,6 +17,7 @@ export function annoLuceCopyMarkdown(options: {
   editedInput?: AnnoLuceInput;
   nextUpdateAt?: string | null;
   mcpInstructions?: string | null;
+  includeNotes?: boolean;
 }) {
   const input = options.editedInput ?? inputFromForecast(options.forecast);
   const lines: string[] = ["# Anno Luce", options.pageUrl];
@@ -41,13 +42,18 @@ export function annoLuceCopyMarkdown(options: {
   }
   for (const offer of options.selectedOffers) {
     lines.push(`### ${offerTitle(offer)}`);
-    lines.push(`- Totale 12 mesi: ${euro2.format(offer.annualEur)} €`);
+    lines.push(`- Totale ${options.forecast.window.months.length} mesi: ${euro2.format(offer.annualEur)} €`);
+    if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
+    if (offer.unavailable) lines.push(`- Non più sul mercato: ${offer.unavailableReason ?? "sì"}`);
+    if (options.includeNotes && offer.notes?.length) {
+      lines.push("- Tieni presente che:");
+      for (const note of offer.notes) lines.push(`  - ${note}`);
+    }
     if (offer.annualEurLow != null && offer.annualEurHigh != null) {
       lines.push(`- Intervallo: ${euro2.format(offer.annualEurLow)}–${euro2.format(offer.annualEurHigh)} €`);
     }
     if (offer.seller) lines.push(`- Venditore: ${offer.seller}`);
     lines.push(`- Tipo: ${offer.priceType === "variable" ? "prezzo variabile" : "prezzo fisso"}`);
-    if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
   }
 
   lines.push("", "## Mese per mese");
@@ -69,9 +75,10 @@ export function annoLuceCopyMarkdown(options: {
 function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
   const monthly = input.monthly_kwh;
   const lines = [
-    monthly?.length === 12
+    monthly?.length
       ? `- Consumo mensile (kWh): ${monthly.map((item) => (typeof item === "number" ? item : item.kwh)).join(", ")}`
       : `- Consumo annuo: ${input.annual_consumption_kwh ?? forecast.profile.annualKwh} kWh`,
+    `- Periodo: ${forecast.window.months.length} mesi`,
     `- Profilo: ${ANNO_LUCE_PROFILE_LABEL[input.household_profile ?? forecast.profile.householdProfile]}`,
     `- Potenza: ${input.contracted_power_kw ?? forecast.profile.powerKw} kW`,
     `- Residente: ${(input.resident ?? forecast.profile.resident) ? "sì" : "no"}`,

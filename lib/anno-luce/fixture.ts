@@ -87,76 +87,156 @@ export function fixtureVersions() {
   ];
 }
 
-export function fixtureForecast(bestAnnual = 1200, bestName = "Fisso"): AnnoLuceForecast {
-  const month = {
-    index: 1,
-    start: "2027-02-01",
-    label: "feb 2027",
-    kwh: 200,
-    eur: 40,
-    punEurKwh: null,
-    breakdown: { energyEur: 20, pcvEur: 8, regulatedEur: 7, taxesEur: 5, discountsEur: 0 },
-  };
-  const offer = (role: "current" | "best_fixed", name: string, annual: number) => ({
+const FIXTURE_KWH = [643, 460, 329, 225, 202, 87, 155, 143, 228, 285, 557, 578];
+const FIXTURE_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+const FIXTURE_MONTHS_LONG = [
+  "Gennaio",
+  "Febbraio",
+  "Marzo",
+  "Aprile",
+  "Maggio",
+  "Giugno",
+  "Luglio",
+  "Agosto",
+  "Settembre",
+  "Ottobre",
+  "Novembre",
+  "Dicembre",
+];
+
+function fixtureMonths(scale: number) {
+  return FIXTURE_KWH.map((kwh, index) => {
+    const eur = Math.round((28 + kwh * 0.22) * scale * 100) / 100;
+    return {
+      index: index + 1,
+      start: `2027-${String(index + 1).padStart(2, "0")}-01`,
+      label: `${FIXTURE_MONTHS[index]} 2027`,
+      kwh,
+      eur,
+      punEurKwh: null,
+      breakdown: {
+        energyEur: Math.round(eur * 0.45 * 100) / 100,
+        pcvEur: 8,
+        regulatedEur: Math.round(eur * 0.22 * 100) / 100,
+        taxesEur: Math.round(eur * 0.18 * 100) / 100,
+        discountsEur: 0,
+      },
+    };
+  });
+}
+
+export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Luce 120"): AnnoLuceForecast {
+  const makeOffer = (
+    role: "current" | "best_fixed" | "compared",
+    name: string,
+    seller: string,
+    code: string,
+    annual: number,
+    scale: number,
+    notes: string[],
+    highlights: string[],
+  ) => ({
     role,
-    source: "current" as const,
-    offerCode: role === "current" ? "CUR" : "FIX",
+    source: role === "current" ? ("current" as const) : ("ml" as const),
+    offerCode: code,
     name,
-    seller: "Venditore",
+    seller,
     priceType: "fixed" as const,
-    plan: null,
+    plan: "monoraria" as const,
     url: null,
     annualEur: annual,
     annualEurLow: null,
     annualEurHigh: null,
-    months: Array.from({ length: 12 }, (_, i) => ({ ...month, index: i + 1 })),
-    highlights: [],
+    months: fixtureMonths(scale),
+    highlights,
     discountNotes: [],
-    pcvEurYear: 96,
-    energyEurKwh: 0.12,
+    pcvEurYear: role === "current" ? 144 : 120,
+    energyEurKwh: role === "current" ? 0.135 : 0.11,
     spreadEurKwh: null,
+    notes,
+    chosen: role !== "current" && name === bestName,
   });
+  const chosen = makeOffer(
+    "best_fixed",
+    bestName,
+    "Dolomiti Energia",
+    "DOLOMITI120",
+    bestAnnual,
+    bestAnnual / 1225,
+    [
+      "Il prezzo è fisso e bloccato per dieci anni.",
+      "L'offerta è riservata ai nuovi clienti Dolomiti Energia.",
+      "Se recedi prima della scadenza sono previsti degli oneri.",
+    ],
+    ["Prezzo fisso per 10 anni.", "Riservata ai nuovi clienti."],
+  );
+  const martelius = makeOffer(
+    "compared",
+    "Martelius Galattica 2.0",
+    "Martelius",
+    "MARTELIUS20",
+    1245,
+    1245 / 1225,
+    [
+      "Prezzo fisso per 12 mesi.",
+      "Quota fissa di 336 € l'anno, con uno sconto di 200 €.",
+      "Recesso con preavviso di un mese tramite richiesta scritta.",
+    ],
+    ["Prezzo fisso 12 mesi."],
+  );
+  const nen = makeOffer("compared", "NeN Dieci Luce", "NeN", "NENDIECI01", 1271, 1271 / 1225, [], ["Prezzo fisso."]);
+  const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
     version: 1,
     computedAt: "2026-12-29T10:00:00.000Z",
-    input: { annual_consumption_kwh: 2700, household_profile: "standard", cap: "20121" },
+    input: {
+      annual_consumption_kwh: 3892,
+      household_profile: "standard",
+      cap: "30030",
+      contracted_power_kw: 5,
+      horizon_months: 12,
+      compared_offer_codes: ["DOLOMITI120", "MARTELIUS20", "NENDIECI01"],
+      chosen_offer_code: "DOLOMITI120",
+      offer_notes: {
+        DOLOMITI120: chosen.notes,
+        MARTELIUS20: martelius.notes,
+      },
+      current_offer: { price_type: "fixed", energy_eur_kwh: 0.135, pcv_eur_year: 144 },
+    },
     window: {
-      startMonth: "2027-02",
-      endMonth: "2028-01",
-      label: "Febbraio 2027 – Gennaio 2028",
-      activationDate: "2027-02-01",
+      startMonth: "2027-01",
+      endMonth: "2027-12",
+      label: "Gennaio 2027 – Dicembre 2027",
+      activationDate: "2027-01-01",
       activationRule: "explicit",
       activationNote: "Mese indicato.",
-      months: Array.from({ length: 12 }, (_, i) => {
-        const monthIndex = (1 + i) % 12;
-        const year = i < 11 ? 2027 : 2028;
-        const label = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"][monthIndex];
-        const labelLong = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"][monthIndex];
-        return {
-          index: i + 1,
-          start: `${year}-${String(monthIndex + 1).padStart(2, "0")}-01`,
-          yearMonth: `${year}-${String(monthIndex + 1).padStart(2, "0")}`,
-          label,
-          labelLong: `${labelLong} ${year}`,
-        };
-      }),
+      months: FIXTURE_KWH.map((_, index) => ({
+        index: index + 1,
+        start: `2027-${String(index + 1).padStart(2, "0")}-01`,
+        yearMonth: `2027-${String(index + 1).padStart(2, "0")}`,
+        label: FIXTURE_MONTHS[index]!,
+        labelLong: `${FIXTURE_MONTHS_LONG[index]} 2027`,
+      })),
     },
     profile: {
-      annualKwh: 2700,
-      kwhByMonth: Array.from({ length: 12 }, () => 225),
+      annualKwh: 3892,
+      kwhByMonth: FIXTURE_KWH,
       householdProfile: "standard",
       fasciaShares: { f1: 0.3, f2: 0.3, f3: 0.4 },
-      powerKw: 3,
+      powerKw: 5,
       resident: true,
       customerType: "household",
-      cap: "20121",
-      consumptionSource: "annual",
+      cap: "30030",
+      consumptionSource: "monthly",
     },
-    current: offer("current", "Attuale", 1400),
-    recommended: offer("best_fixed", bestName, bestAnnual),
-    bestFixed: offer("best_fixed", bestName, bestAnnual),
+    current,
+    recommended: chosen,
+    bestFixed: chosen,
     bestVariable: null,
-    verdict: { kind: "switch", title: "Cambia", summary: "Conviene.", savingsEur: 200, savingsPct: 14 },
+    offers: [current, chosen, martelius, nen],
+    chosenOfferCode: "DOLOMITI120",
+    horizonMonths: 12,
+    verdict: { kind: "switch", title: "Cambia", summary: "Conviene.", savingsEur: 100, savingsPct: 7.5 },
     assumptions: ["Fixture locale."],
     caveats: [],
     disclaimer: "Stima.",

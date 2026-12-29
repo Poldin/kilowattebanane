@@ -201,6 +201,7 @@ describe("buildAnnoLuceForecast", () => {
     });
 
     assert.equal(forecast.window.months.length, 12);
+    assert.ok((forecast.offers?.length ?? 0) >= 2);
     assert.equal(forecast.window.label, "Febbraio 2027 – Gennaio 2028");
     assert.equal(forecast.current?.months.length, 12);
     assert.ok((forecast.current?.annualEur ?? 0) > (forecast.recommended?.annualEur ?? 0));
@@ -296,5 +297,58 @@ describe("buildAnnoLuceForecast", () => {
     });
     assert.equal(forecast.verdict.kind, "stay");
     assert.match(forecast.verdict.title, /già messo bene/);
+  });
+
+  it("prices an 18-month window and flags a missing compared offer", () => {
+    const months = Array.from({ length: 18 }, (_, i) => {
+      const date = new Date(Date.UTC(2027, 1 + i, 1));
+      const start = date.toISOString().slice(0, 10);
+      return { start, punEurMwh: 120, punEurKwh: 0.12, quoted: i < 14 };
+    });
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        horizon_months: 18,
+        annual_consumption_kwh: 2700,
+        chosen_offer_code: "GONE1",
+        compared_offer_codes: ["FIX1", "GONE1"],
+        offer_selection: "listed",
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: {
+        asOf: "2026-12-20",
+        source: "test",
+        punEurMwh: 120,
+        punEurKwh: 0.12,
+        quarters: [],
+        months,
+      },
+      shape: null,
+      comparedBundles: [
+        {
+          kernel: kernel({ variabile: false, codOfferta: "FIX1", energyFissoF0: 0.11, eurYearFixed: 72 }),
+          name: "Fisso economico",
+          seller: "Venditore A",
+          url: null,
+          role: "compared",
+        },
+        {
+          kernel: kernel({ variabile: false, codOfferta: "GONE1", energyFissoF0: 0.2, eurYearFixed: 72 }),
+          name: "Offerta uscita",
+          seller: "Venditore C",
+          url: null,
+          role: "compared",
+          unavailable: true,
+          unavailableReason: "Questa offerta non è più sul mercato.",
+        },
+      ],
+    });
+    assert.equal(forecast.window.months.length, 18);
+    assert.equal(forecast.offers?.some((offer) => offer.offerCode === "GONE1" && offer.unavailable), true);
+    assert.equal(forecast.recommended?.offerCode, "FIX1");
+    assert.match(forecast.assumptions.join(" "), /ultimo PUN mensile disponibile/);
+    const kwhSum = forecast.profile.kwhByMonth.reduce((sum, value) => sum + value, 0);
+    assert.ok(kwhSum > 2700);
   });
 });

@@ -96,8 +96,9 @@ export function windowLabel(startIso: string, endIso: string) {
   return `${monthLongIt(startIso)} – ${monthLongIt(endIso)}`;
 }
 
-export function buildWindowMonths(startMonth: string): AnnoLuceWindowMonth[] {
-  const starts = calendarMonthStarts(`${startMonth}-01`, 12);
+export function buildWindowMonths(startMonth: string, count = 12): AnnoLuceWindowMonth[] {
+  const months = Math.min(24, Math.max(1, Math.round(count)));
+  const starts = calendarMonthStarts(`${startMonth}-01`, months);
   return starts.map((start, index) => ({
     index: index + 1,
     start,

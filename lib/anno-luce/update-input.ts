@@ -1,6 +1,7 @@
 import { romeDay } from "@/lib/anno-luce/day";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceInput, AnnoLuceMonthKwh } from "@/lib/anno-luce/types";
+import { applyOfferSelectionPatch } from "@/lib/anno-luce/selection";
 import { buildWindowMonths, parseStartMonth, resolveActivation } from "@/lib/anno-luce/window";
 
 export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
@@ -19,6 +20,11 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     market: input.market,
     green_only: input.green_only,
     current_offer: input.current_offer,
+    horizon_months: input.horizon_months,
+    compared_offer_codes: input.compared_offer_codes,
+    offer_selection: input.offer_selection,
+    chosen_offer_code: input.chosen_offer_code,
+    offer_notes: input.offer_notes,
   };
 }
 
@@ -46,27 +52,42 @@ export function originalMonthlyWindowStart(
 function monthlyByCalendarMonth(
   monthly: Array<number | AnnoLuceMonthKwh>,
   startMonth: string,
+  horizonMonths = 12,
 ) {
-  const window = buildWindowMonths(startMonth);
+  const window = buildWindowMonths(startMonth, Math.max(horizonMonths, monthly.length, 12));
   const byMonth = new Map<number, number | AnnoLuceMonthKwh>();
-  for (let index = 0; index < 12; index++) {
+  const byYearMonth = new Map<string, number | AnnoLuceMonthKwh>();
+  const limit = Math.min(monthly.length, window.length);
+  for (let index = 0; index < limit; index++) {
     const month = calendarMonthNumber(window[index]!.yearMonth);
     byMonth.set(month, monthly[index]!);
+    byYearMonth.set(window[index]!.yearMonth, monthly[index]!);
   }
-  return byMonth;
+  return { byMonth, byYearMonth };
 }
 
 function monthlyForWindow(
-  byMonth: Map<number, number | AnnoLuceMonthKwh>,
+  mapped: {
+    byMonth: Map<number, number | AnnoLuceMonthKwh>;
+    byYearMonth: Map<string, number | AnnoLuceMonthKwh>;
+  },
   startMonth: string,
+  horizonMonths = 12,
 ) {
-  return buildWindowMonths(startMonth).map((month) => {
-    const value = byMonth.get(calendarMonthNumber(month.yearMonth));
+  return buildWindowMonths(startMonth, horizonMonths).map((month) => {
+    const value = mapped.byYearMonth.get(month.yearMonth) ?? mapped.byMonth.get(calendarMonthNumber(month.yearMonth));
     if (value == null) {
       throw new Error("monthly_kwh is missing a calendar month.");
     }
     return value;
   });
+}
+
+function horizonOf(stored: AnnoLuceInput) {
+  const months = stored.horizon_months;
+  if (typeof months === "number" && Number.isFinite(months)) return Math.min(24, Math.max(1, Math.round(months)));
+  if (stored.monthly_kwh && stored.monthly_kwh.length > 12) return Math.min(24, stored.monthly_kwh.length);
+  return 12;
 }
 
 function replaceCalendarMonth(
@@ -97,8 +118,11 @@ function alignedMonthlyKwh(
   originalStart: string,
   targetStart: string,
 ) {
-  if (!stored.monthly_kwh || stored.monthly_kwh.length !== 12) return stored.monthly_kwh;
-  return monthlyForWindow(monthlyByCalendarMonth(stored.monthly_kwh, originalStart), targetStart);
+  const horizon = horizonOf(stored);
+  if (!stored.monthly_kwh || (stored.monthly_kwh.length !== 12 && stored.monthly_kwh.length !== horizon)) {
+    return stored.monthly_kwh;
+  }
+  return monthlyForWindow(monthlyByCalendarMonth(stored.monthly_kwh, originalStart, horizon), targetStart, horizon);
 }
 
 /**
@@ -112,7 +136,8 @@ export function alignStoredForecastInput(
   const now = options.now ?? new Date();
   const next = essentialForecastInput(stored);
   next.start_month = undefined;
-  if (!stored.monthly_kwh || stored.monthly_kwh.length !== 12) return next;
+  const horizon = horizonOf(stored);
+  if (!stored.monthly_kwh || (stored.monthly_kwh.length !== 12 && stored.monthly_kwh.length !== horizon)) return next;
 
   const originalStart = originalMonthlyWindowStart(stored, options.snapshotStartMonth);
   if (!originalStart) return next;
@@ -139,7 +164,8 @@ export function applyMonthlyUpdate(
   const targetStart = currentWindowStart(stored, now);
   const originalStart = originalMonthlyWindowStart(stored, snapshotStartMonth) ?? targetStart;
   const householdProfile = parseHouseholdProfile(stored.household_profile);
-  const originalWindow = buildWindowMonths(originalStart);
+  const horizon = horizonOf(stored);
+  const originalWindow = buildWindowMonths(originalStart, horizon);
   const previous = distributeConsumption({
     window: originalWindow,
     annualKwh: stored.annual_consumption_kwh,
@@ -147,19 +173,26 @@ export function applyMonthlyUpdate(
     householdProfile,
     consumptionByBand: stored.consumption_by_band,
   });
-  const sourceMonthly = stored.monthly_kwh?.length === 12 ? stored.monthly_kwh : previous.kwhByMonth;
-  const byMonth = monthlyByCalendarMonth(sourceMonthly, originalStart);
+  const sourceMonthly =
+    stored.monthly_kwh?.length === 12 || stored.monthly_kwh?.length === horizon
+      ? stored.monthly_kwh
+      : previous.kwhByMonth;
+  const mapped = monthlyByCalendarMonth(sourceMonthly, originalStart, horizon);
   const previousMonth = previousRomeCalendarMonth(now);
-  const currentValue = byMonth.get(previousMonth);
+  const currentValue = mapped.byMonth.get(previousMonth);
   if (currentValue == null) {
     throw new Error("monthly_kwh is missing the previous calendar month.");
   }
-  byMonth.set(previousMonth, replaceCalendarMonth(currentValue, update.last_month_kwh));
+  const replaced = replaceCalendarMonth(currentValue, update.last_month_kwh);
+  mapped.byMonth.set(previousMonth, replaced);
+  for (const yearMonth of mapped.byYearMonth.keys()) {
+    if (calendarMonthNumber(yearMonth) === previousMonth) mapped.byYearMonth.set(yearMonth, replaced);
+  }
 
   const next: AnnoLuceInput = {
     ...essentialForecastInput(stored),
     start_month: undefined,
-    monthly_kwh: monthlyForWindow(byMonth, targetStart),
+    monthly_kwh: monthlyForWindow(mapped, targetStart, horizon),
     annual_consumption_kwh: undefined,
   };
   if (update.current_offer) next.current_offer = update.current_offer;
@@ -180,6 +213,13 @@ export type ForecastParameterPatch = {
   market?: AnnoLuceInput["market"];
   green_only?: boolean;
   current_offer?: AnnoLuceCurrentOfferInput;
+  horizon_months?: number;
+  compared_offer_codes?: string[];
+  add_offer_codes?: string[];
+  remove_offer_codes?: string[];
+  chosen_offer_code?: string | null;
+  offer_notes?: Record<string, string[]>;
+  offer_selection?: "default" | "listed";
 };
 
 export function hasForecastParameterPatch(patch: ForecastParameterPatch) {
@@ -230,8 +270,9 @@ export function applyForecastParameterUpdate(
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;
   if (patch.current_offer) next.current_offer = patch.current_offer;
-  next.start_month = undefined;
-  return next;
+  const selected = applyOfferSelectionPatch(next, patch);
+  selected.start_month = undefined;
+  return selected;
 }
 
 export function storedInputAfterForecast(input: AnnoLuceInput, windowStartMonth: string): AnnoLuceInput {
