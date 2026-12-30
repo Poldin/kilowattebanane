@@ -211,6 +211,13 @@ export default function McpPage() {
               che sembrano errati, output confusi, strumenti mancanti o bug. Niente dati personali.
             </li>
           </ul>
+          <p className="mt-10 text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
+            Come trattiamo i dati del server MCP e degli assistenti collegati è descritto nella{" "}
+            <Link className="text-foreground underline" href="/privacy">
+              privacy
+            </Link>
+            .
+          </p>
         </main>
         <Footer />
       </div>

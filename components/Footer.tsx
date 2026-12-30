@@ -192,14 +192,14 @@ export function Footer() {
             }`}
           >
             <li>
-              <span className="text-sm text-neutral-500 dark:text-neutral-400">
+              <Link href="/privacy" className={itemClass}>
                 Privacy
-              </span>
+              </Link>
             </li>
             <li>
-              <span className="text-sm text-neutral-500 dark:text-neutral-400">
+              <Link href="/termini" className={itemClass}>
                 Termini e condizioni
-              </span>
+              </Link>
             </li>
           </ul>
         </nav>

@@ -877,8 +877,24 @@ export function CerSignupFlow({
                 {isLastStep ? (
                   <p className="mt-3 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
                     Inviando accetti i{" "}
-                    <LegalPlaceholderLink href="#termini">termini</LegalPlaceholderLink> e la{" "}
-                    <LegalPlaceholderLink href="#privacy">privacy</LegalPlaceholderLink>.
+                    <a
+                      href="/termini"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-foreground underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500 dark:decoration-neutral-600 dark:hover:decoration-neutral-400"
+                    >
+                      termini
+                    </a>{" "}
+                    e la{" "}
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-foreground underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500 dark:decoration-neutral-600 dark:hover:decoration-neutral-400"
+                    >
+                      privacy
+                    </a>
+                    .
                   </p>
                 ) : null}
               </div>
@@ -1524,24 +1540,6 @@ function SummaryRow({
         {value}
       </dd>
     </div>
-  );
-}
-
-function LegalPlaceholderLink({
-  href,
-  children,
-}: {
-  href: string;
-  children: ReactNode;
-}) {
-  return (
-    <a
-      href={href}
-      className="font-medium text-foreground underline decoration-neutral-300 underline-offset-2 hover:decoration-neutral-500 dark:decoration-neutral-600 dark:hover:decoration-neutral-400"
-      onClick={(event) => event.preventDefault()}
-    >
-      {children}
-    </a>
   );
 }
 
