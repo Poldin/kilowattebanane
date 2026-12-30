@@ -189,7 +189,7 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     ["Prezzo fisso 12 mesi."],
   );
   const variabile = {
-    ...makeOffer("compared", "Flex Casa", "Venditore V", "FLEXCASA01", 1180, 1180 / 1225, [], ["Prezzo variabile."]),
+    ...makeOffer("compared", "Flex Casa", "Octopus Energy", "FLEXCASA01", 1180, 1180 / 1225, [], ["Prezzo variabile."]),
     priceType: "variable" as const,
     energyEurKwh: null,
     spreadEurKwh: 0.012,
@@ -198,11 +198,14 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     conditionsDurationMonths: 12,
   };
   const custom = {
-    ...makeOffer("compared", "Offerta del consulente", "Consulente", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, [], []),
+    ...makeOffer("compared", "Luce Casa Fissa", "", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, [], []),
     source: "custom" as const,
     custom: true,
     addedBy: "agent" as const,
     conditionsDurationMonths: null,
+    energyEurKwh: 0.12,
+    pcvEurYear: 96,
+    seller: null,
   };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
@@ -227,8 +230,7 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
       custom_offers: [
         {
           id: "CUSTOM_FIXTURE01",
-          name: "Offerta del consulente",
-          seller: "Consulente",
+          name: "Luce Casa Fissa",
           price_type: "fixed",
           energy_eur_kwh: 0.12,
           pcv_eur_year: 96,

@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import {
   applyComparedOfferPatch,
   comparedOfferState,
+  prepareComparedOfferInput,
   sanitizeCustomOffer,
+  storedComparedOfferFields,
 } from "@/lib/anno-luce/compared-offers";
 import { applyOfferSelectionPatch } from "@/lib/anno-luce/selection";
 
@@ -32,7 +34,11 @@ describe("compared offer ownership", () => {
 
   it("does not suggest a removed platform offer again", () => {
     const next = applyComparedOfferPatch(
-      { platform_offer_count: 3, compared_offer_codes: ["AAA11111", "BBB22222", "CCC33333"] },
+      {
+        platform_offer_count: 3,
+        platform_offer_codes: ["AAA11111", "BBB22222", "CCC33333"],
+        agent_offer_codes: [],
+      },
       { remove_offer_codes: ["BBB22222"] },
     );
     assert.equal(next.platform_offer_count, 2);
@@ -65,6 +71,79 @@ describe("compared offer ownership", () => {
     assert.equal("error" in ok, false);
     if ("error" in ok) return;
     assert.match(ok.id ?? "", /^CUSTOM_/);
+  });
+
+  it("recomputes stored ownership twice without turning suggestions into agent offers", () => {
+    const created = applyComparedOfferPatch({}, {});
+    const stored = {
+      ...created,
+      ...storedComparedOfferFields(comparedOfferState(created), ["AAA11111", "BBB22222", "CCC33333"]),
+    };
+    const first = prepareComparedOfferInput(stored);
+    const second = prepareComparedOfferInput({
+      ...first,
+      ...storedComparedOfferFields(comparedOfferState(first), ["AAA11111", "BBB22222", "CCC33333"]),
+    });
+    assert.equal(first.platform_offer_count, 3);
+    assert.deepEqual(first.agent_offer_codes, []);
+    assert.equal(second.platform_offer_count, 3);
+    assert.deepEqual(second.agent_offer_codes, []);
+    assert.deepEqual(second.platform_offer_codes, ["AAA11111", "BBB22222", "CCC33333"]);
+  });
+
+  it("moves a claimed platform suggestion to the agent without growing the list", () => {
+    const next = applyComparedOfferPatch(
+      {
+        platform_offer_count: 3,
+        platform_offer_codes: ["AAA11111", "BBB22222", "CCC33333"],
+        agent_offer_codes: [],
+      },
+      { add_offer_codes: ["BBB22222"] },
+    );
+    assert.equal(next.platform_offer_count, 2);
+    assert.deepEqual(next.agent_offer_codes, ["BBB22222"]);
+  });
+
+  it("does not consume a platform slot when removing a code that is not in the list", () => {
+    const next = applyComparedOfferPatch(
+      {
+        platform_offer_count: 3,
+        platform_offer_codes: ["AAA11111", "BBB22222", "CCC33333"],
+        agent_offer_codes: [],
+      },
+      { remove_offer_codes: ["ZZZ99999"] },
+    );
+    assert.equal(next.platform_offer_count, 3);
+    assert.deepEqual(next.excluded_offer_codes, []);
+  });
+
+  it("rejects add_platform_offers when there are not enough free slots", () => {
+    assert.throws(() =>
+      applyComparedOfferPatch(
+        { platform_offer_count: 8, agent_offer_codes: ["AAA11111", "BBB22222"] },
+        { add_platform_offers: 2 },
+      ),
+    );
+  });
+
+  it("merges a partial custom-offer update and rejects offer_code", () => {
+    const created = applyComparedOfferPatch(
+      {},
+      { add_custom_offers: [{ name: "Luce Casa Fissa", price_type: "fixed", energy_eur_kwh: 0.12, pcv_eur_year: 96 }] },
+    );
+    const id = created.custom_offers?.[0]?.id;
+    const updated = applyComparedOfferPatch(created, {
+      update_custom_offers: [{ id, pcv_eur_year: 80 }],
+    });
+    assert.equal(updated.custom_offers?.[0]?.energy_eur_kwh, 0.12);
+    assert.equal(updated.custom_offers?.[0]?.pcv_eur_year, 80);
+    const rejected = sanitizeCustomOffer({
+      name: "Luce Casa Fissa",
+      offer_code: "ABC12345",
+      price_type: "fixed",
+      energy_eur_kwh: 0.12,
+    });
+    assert.equal("error" in rejected, true);
   });
 
   it("ignores chosen_offer_code when applying a selection patch", () => {

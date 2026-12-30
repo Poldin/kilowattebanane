@@ -107,7 +107,7 @@ const consumptionAndPreferenceFields = {
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Set the agent-owned Portale Offerte codes. The current contract does not count toward the 10 compared offers."),
+    .describe("Replace the agent-owned Portale Offerte codes. Platform suggestions stay unless platform_offer_count is also set. Pass platform_offer_count 0 to compare only these codes. The current contract does not count toward the 10 compared offers."),
   platform_offer_count: z
     .number()
     .int()
@@ -130,7 +130,7 @@ const consumptionAndPreferenceFields = {
     }))
     .max(10)
     .optional()
-    .describe("Add custom offers priced like a manual current contract. name is required. Each gets a stable id for notes, edits and removal."),
+    .describe("Add custom offers priced like a manual current contract. name is required. Do not pass offer_code. Prices must be in a plausible range. Each gets a stable id for notes, edits and removal."),
   update_custom_offers: z
     .array(currentOfferSchema.extend({
       id: z.string().min(1).max(40),
@@ -139,7 +139,7 @@ const consumptionAndPreferenceFields = {
     }))
     .max(10)
     .optional()
-    .describe("Replace custom offers by id."),
+    .describe("Update custom offers by id. Omitted fields stay as stored. Do not pass offer_code."),
   remove_custom_offer_ids: z
     .array(z.string().min(1).max(40))
     .max(10)

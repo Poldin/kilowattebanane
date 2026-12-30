@@ -1,4 +1,4 @@
-import { applyComparedOfferPatch, comparedOfferState, storedComparedOfferFields } from "@/lib/anno-luce/compared-offers";
+import { comparedOfferState, prepareComparedOfferInput, storedComparedOfferFields } from "@/lib/anno-luce/compared-offers";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import {
@@ -323,7 +323,7 @@ async function comparedBundlesFor(
   dataset: SearchDataset | null,
   profile: { consumoKwh: number; potenzaKw: number },
   window: ReturnType<typeof buildWindowMonths>,
-): Promise<{ bundles: AnnoLuceOfferBundle[]; platformCodes: string[] }> {
+): Promise<{ bundles: AnnoLuceOfferBundle[]; platformCodes: string[]; requestedPlatformCount: number }> {
   const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
   const state = comparedOfferState(input);
   const excluded = new Set([
@@ -388,7 +388,11 @@ async function comparedBundlesFor(
     priced: true,
   }));
 
-  return { bundles: [...platformBundles, ...agentBundles, ...customBundles], platformCodes };
+  return {
+    bundles: [...platformBundles, ...agentBundles, ...customBundles],
+    platformCodes,
+    requestedPlatformCount: state.platformOfferCount,
+  };
 }
 
 export async function runAnnoLuceForecast(
@@ -441,7 +445,7 @@ export async function runAnnoLuceForecast(
   );
   const rankedHits = rankScannedHits(scan.hits);
   const feeIds = feeIdsFromDataset(scan.dataset);
-  const resolvedInput = applyComparedOfferPatch(input, input);
+  const resolvedInput = prepareComparedOfferInput(input);
   const compared = await comparedBundlesFor(resolvedInput, rankedHits, feeIds, scan.dataset, {
     consumoKwh: yearKwh,
     potenzaKw: powerKw,
@@ -490,6 +494,21 @@ export async function runAnnoLuceForecast(
     bestVariable: bestVariable ? { ...bestVariable, role: "best_variable" } : null,
     comparedBundles,
   });
+
+  if (compared.platformCodes.length < compared.requestedPlatformCount) {
+    forecast.caveats = [
+      ...forecast.caveats,
+      `La piattaforma ha trovato solo ${compared.platformCodes.length} suggerimenti, non ${compared.requestedPlatformCount}.`,
+    ];
+  }
+  if (
+    input.add_platform_offers != null &&
+    compared.platformCodes.length < compared.requestedPlatformCount
+  ) {
+    throw new Error(
+      `La piattaforma ha trovato solo ${compared.platformCodes.length} suggerimenti, non ${compared.requestedPlatformCount}.`,
+    );
+  }
 
   return forecast;
 }

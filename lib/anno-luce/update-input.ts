@@ -36,6 +36,7 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     agent_offer_codes: input.agent_offer_codes,
     custom_offers: input.custom_offers,
     excluded_offer_codes: input.excluded_offer_codes,
+    platform_offer_codes: input.platform_offer_codes,
     offer_notes: input.offer_notes,
     method_note: input.method_note,
     estimate_notes: input.estimate_notes,

@@ -206,6 +206,9 @@ export function AnnoLuceStudio({
           {forecast.input?.avoid_early_termination_fee === true ? (
             <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
           ) : null}
+          {chosen.custom ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">Inserita dall'agente</p>
+          ) : null}
           <OfferConstraintFlags offer={chosen} />
           {savings != null && forecast.current ? (
             <p className="mt-2 inline-block rounded-lg bg-[#f4f7f5] px-2.5 py-1.5 text-sm leading-snug text-[#165b44]">
@@ -242,8 +245,9 @@ export function AnnoLuceStudio({
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
-                        {offer.role === "current" ? currentSubtitle(offer) : (offer.seller ?? "Venditore")}
-                        {offer.custom ? " · inserita dall'agente" : ""}
+                        {offer.role === "current"
+                          ? currentSubtitle(offer)
+                          : [offer.seller, offer.custom ? "inserita dall'agente" : null].filter(Boolean).join(" · ")}
                         {offer.unavailable ? " · non più sul mercato" : ""}
                       </span>
                     </span>
@@ -263,7 +267,7 @@ export function AnnoLuceStudio({
                       <OfferNotes offer={offer} showNotes={showNotes} onOpenSheet={() => setSheetOffer(offer)} />
                       {(!showNotes || !(offer.notes ?? []).length) && !canOpenOfferSheet(offer) ? (
                         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                          {offer.role === "current"
+                          {offer.role === "current" || offer.custom
                             ? currentSubtitle(offer)
                             : `${offer.priceType === "variable" ? "Prezzo variabile" : "Prezzo fisso"}${offer.seller ? ` · ${offer.seller}` : ""}`}
                         </p>

@@ -103,6 +103,8 @@ export type AnnoLuceInput = {
   custom_offers?: AnnoLuceCustomOfferInput[];
   /** Codes the agent removed. The platform does not suggest them again. */
   excluded_offer_codes?: string[];
+  /** Platform suggestion codes from the last compute. Not an agent list. */
+  platform_offer_codes?: string[];
   /** Short "Tieni presente che" notes keyed by offer code or `current`. */
   offer_notes?: Record<string, string[]>;
   /** Short agent explanation of the consumption source or method. Private, like offer notes. */

@@ -128,6 +128,18 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (Array.isArray(value.agent_offer_codes)) input.agent_offer_codes = normalizeOfferCodes(value.agent_offer_codes);
   if (Array.isArray(value.custom_offers)) input.custom_offers = sanitizeCustomOffers(value.custom_offers);
   if (Array.isArray(value.excluded_offer_codes)) input.excluded_offer_codes = normalizeOfferCodes(value.excluded_offer_codes);
+  if (Array.isArray(value.platform_offer_codes)) input.platform_offer_codes = normalizeOfferCodes(value.platform_offer_codes);
+  if (Array.isArray(value.add_offer_codes)) input.add_offer_codes = normalizeOfferCodes(value.add_offer_codes);
+  if (Array.isArray(value.remove_offer_codes)) input.remove_offer_codes = normalizeOfferCodes(value.remove_offer_codes);
+  if (Array.isArray(value.add_custom_offers)) input.add_custom_offers = value.add_custom_offers as AnnoLuceInput["add_custom_offers"];
+  if (Array.isArray(value.update_custom_offers)) input.update_custom_offers = value.update_custom_offers as AnnoLuceInput["update_custom_offers"];
+  if (Array.isArray(value.remove_custom_offer_ids)) {
+    input.remove_custom_offer_ids = value.remove_custom_offer_ids.filter((item): item is string => typeof item === "string");
+  }
+  if (typeof value.add_platform_offers === "number") input.add_platform_offers = value.add_platform_offers;
+  if (typeof value.platform_offer_count === "number" && platformCount == null) {
+    input.platform_offer_count = parsePlatformOfferCount(value.platform_offer_count);
+  }
   if (value.offer_notes) input.offer_notes = sanitizeOfferNotes(value.offer_notes);
   const methodNote = sanitizeEstimateText(value.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
   const estimateNotes = sanitizeEstimateText(value.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
