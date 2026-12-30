@@ -142,7 +142,7 @@ export default function McpPage() {
             <li>
               <span className="font-mono text-sm text-foreground">forecast_anno_luce</span>
               {" — "}Anno Luce: previsione di flusso energetico (kWh) e flusso di cassa (€)
-              dal mese di attivazione reale. Consiglia 12 mesi, massimo 24. Di default confronta il contratto attuale con le 3 offerte più economiche; si possono aggiungere o togliere offerte per codice, sceglierne una e salvare note «Tieni presente che».
+              dal mese di attivazione reale. Consiglia 12 mesi, massimo 24. Di default confronta il contratto attuale con le 3 offerte più economiche; si possono aggiungere o togliere offerte per codice, sceglierne una e salvare note «Tieni presente che». method_note, estimate_notes e preference_notes sono testi brevi facoltativi, visibili solo sulle pagine private.
               Le variabili sono una previsione sulla curva futures, con intervallo.
               Il percorso principale è l&apos;account Anno Luce: da collegati la stima si salva in privato, con link <span className="font-mono text-sm">/anno-luce/f/&lt;forecast_id&gt;</span>.
               Senza accesso resta anonima, con pagina condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>; il vecchio promemoria via email resta disponibile.

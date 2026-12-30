@@ -17,8 +17,11 @@ import { buildWindowMonths, italianDate, resolveActivation, windowLabel } from "
 import {
   ANNO_LUCE_CURRENT_KEY,
   notesForOffer,
+  ANNO_LUCE_ESTIMATE_NOTE_MAX,
+  ANNO_LUCE_METHOD_NOTE_MAX,
   normalizeOfferCode,
   parseHorizonMonths,
+  sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
@@ -481,6 +484,9 @@ export function buildAnnoLuceForecast(options: {
         ? compared.map((offer) => offer.offerCode).filter((code): code is string => Boolean(code))
         : undefined,
     offer_notes: Object.keys(notes).length > 0 ? notes : options.input.offer_notes,
+    method_note: sanitizeEstimateText(options.input.method_note, ANNO_LUCE_METHOD_NOTE_MAX),
+    estimate_notes: sanitizeEstimateText(options.input.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
+    preference_notes: sanitizeEstimateText(options.input.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
   };
 
   return {

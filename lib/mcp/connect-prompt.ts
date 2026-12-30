@@ -14,7 +14,7 @@ export const ANNO_LUCE_CONNECT_PROMPT = `Collegati al server MCP di Kilowatt e B
 Voglio la mia stima Anno Luce: quanto spenderò di luce nel periodo che scegliamo e se mi conviene cambiare offerta. Usa il tool forecast_anno_luce. Consiglia 12 mesi; il massimo è 24.
 Fammi le domande una alla volta, in modo semplice. Se ho una bolletta o i consumi scaricati dal Portale Consumi, parti da lì. Chiedimi consumo, periodo, cosa ho in casa (pompa di calore, climatizzatore, fotovoltaico, auto elettrica), CAP, potenza del contatore e la mia offerta attuale, se la conosco. Non usare nome, POD o indirizzo.
 Prima di chiamare forecast_anno_luce, chiedimi se voglio salvarla su un account Anno Luce per tenerla aggiornata: se sì usa save_to_account: true, altrimenti lasciala come stima anonima una tantum. Chiama il tool una sola volta.
-Alla fine dimmi in due righe il risultato e dammi il link. Se la stima è sull'account, dopo il risultato proponimi di aggiungere o togliere offerte, scegliere il contratto e scrivere note «Tieni presente che» con update_anno_luce_forecast, e di impostare promemoria o avvisi con manage_anno_luce_notifications. Se la stima è anonima, non chiedere note: sulla pagina pubblica non si vedono.`;
+Alla fine dimmi in due righe il risultato e dammi il link. Se la stima è sull'account, dopo il risultato proponimi di aggiungere o togliere offerte, scegliere il contratto e scrivere note «Tieni presente che» con update_anno_luce_forecast, e di impostare promemoria o avvisi con manage_anno_luce_notifications. Puoi anche salvare method_note, estimate_notes e preference_notes: testi brevi visibili solo sulla pagina privata. Se la stima è anonima, non chiedere note: sulla pagina pubblica non si vedono.`;
 
 /** Prompt copied from a signed-in Anno Luce page. The forecast must be saved on the account. */
 export function annoLuceLinkedConnectPrompt() {
@@ -61,6 +61,7 @@ export function annoLuceOwnedUpdatePrompt(forecastId: string) {
     `Passa forecast_id: ${forecastId}`,
     "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiato qualche parametro: consumi, profilo, potenza, CAP, residenza, preferenze, offerta attuale, periodo, offerte confrontate o contratto scelto.",
     "Rivedi con me le note «Tieni presente che» e aggiornale se non sono più vere.",
+    "Se serve, aggiorna anche method_note, estimate_notes e preference_notes.",
     "Non creare una nuova stima. Non chiedere nome, POD o indirizzo.",
     "Alla fine dammi il link privato della stessa stima.",
   ].join("\n");
@@ -74,6 +75,7 @@ export function annoLuceOwnedCopyInstructions(forecastId: string) {
     `forecast_id: ${forecastId}`,
     "Per aggiornare la stima usa update_anno_luce_forecast.",
     "Puoi aggiungere o togliere offerte per codice, scegliere il contratto e aggiornare le note «Tieni presente che».",
+    "Puoi aggiornare method_note, estimate_notes e preference_notes: testi brevi sulla pagina privata.",
     "Per promemoria e avvisi usa manage_anno_luce_notifications. Puoi seguire qualsiasi offerta presente nella stima.",
     "Accedi all'account Anno Luce quando il server lo chiede.",
   ].join("\n");

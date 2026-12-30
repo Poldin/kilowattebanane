@@ -1,7 +1,12 @@
 import { romeDay } from "@/lib/anno-luce/day";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceInput, AnnoLuceMonthKwh } from "@/lib/anno-luce/types";
-import { applyOfferSelectionPatch } from "@/lib/anno-luce/selection";
+import {
+  ANNO_LUCE_ESTIMATE_NOTE_MAX,
+  ANNO_LUCE_METHOD_NOTE_MAX,
+  applyOfferSelectionPatch,
+  sanitizeEstimateText,
+} from "@/lib/anno-luce/selection";
 import { buildWindowMonths, parseStartMonth, resolveActivation } from "@/lib/anno-luce/window";
 
 export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
@@ -25,6 +30,9 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     offer_selection: input.offer_selection,
     chosen_offer_code: input.chosen_offer_code,
     offer_notes: input.offer_notes,
+    method_note: input.method_note,
+    estimate_notes: input.estimate_notes,
+    preference_notes: input.preference_notes,
   };
 }
 
@@ -220,6 +228,9 @@ export type ForecastParameterPatch = {
   chosen_offer_code?: string | null;
   offer_notes?: Record<string, string[]>;
   offer_selection?: "default" | "listed";
+  method_note?: string;
+  estimate_notes?: string;
+  preference_notes?: string;
 };
 
 export function hasForecastParameterPatch(patch: ForecastParameterPatch) {
@@ -270,6 +281,13 @@ export function applyForecastParameterUpdate(
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;
   if (patch.current_offer) next.current_offer = patch.current_offer;
+  if (patch.method_note !== undefined) next.method_note = sanitizeEstimateText(patch.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
+  if (patch.estimate_notes !== undefined) {
+    next.estimate_notes = sanitizeEstimateText(patch.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
+  }
+  if (patch.preference_notes !== undefined) {
+    next.preference_notes = sanitizeEstimateText(patch.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
+  }
   const previousHorizon = horizonOf(stored);
   const selected = applyOfferSelectionPatch(next, patch);
   const nextHorizon = horizonOf(selected);
