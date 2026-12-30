@@ -4,6 +4,8 @@ import type { AnnoLuceForecast, AnnoLuceInput, AnnoLuceOfferForecast } from "@/l
 export const ANNO_LUCE_DEFAULT_HORIZON = 12;
 export const ANNO_LUCE_MAX_HORIZON = 24;
 export const ANNO_LUCE_MAX_OFFERS = 10;
+export const ANNO_LUCE_MAX_CUSTOM_OFFERS = 50;
+export const ANNO_LUCE_UI_PREVIEW = 10;
 export const ANNO_LUCE_DEFAULT_COMPARED = 3;
 export const ANNO_LUCE_NOTE_MAX_COUNT = 5;
 export const ANNO_LUCE_NOTE_MAX_LENGTH = 180;
@@ -66,7 +68,59 @@ export function sanitizeOfferNotes(raw: unknown): Record<string, string[]> {
       .slice(0, ANNO_LUCE_NOTE_MAX_COUNT);
     notes[noteKey] = cleaned;
   }
-  return notes;
+  const keys = Object.keys(notes);
+  const maxKeys = ANNO_LUCE_MAX_OFFERS + ANNO_LUCE_MAX_CUSTOM_OFFERS + 2;
+  if (keys.length <= maxKeys) return notes;
+  const kept = keys.includes(ANNO_LUCE_CURRENT_KEY)
+    ? [ANNO_LUCE_CURRENT_KEY, ...keys.filter((key) => key !== ANNO_LUCE_CURRENT_KEY)]
+    : keys;
+  return Object.fromEntries(kept.slice(0, maxKeys).map((key) => [key, notes[key]!]));
+}
+
+export function comparedOfferTotal(offers: Array<{ role?: string }>) {
+  return offers.filter((offer) => offer.role !== "current").length;
+}
+
+export function previewComparedOffers<T extends { role?: string }>(
+  offers: T[],
+  expanded: boolean,
+  cost: (offer: T) => number,
+  limit = ANNO_LUCE_UI_PREVIEW,
+) {
+  if (expanded || comparedOfferTotal(offers) <= limit) return offers;
+  const keep = new Set(
+    offers
+      .filter((offer) => offer.role !== "current")
+      .toSorted((a, b) => cost(a) - cost(b))
+      .slice(0, limit),
+  );
+  return offers.filter((offer) => offer.role === "current" || keep.has(offer));
+}
+
+export function chartSeriesOffers(offers: AnnoLuceOfferForecast[], limit = ANNO_LUCE_UI_PREVIEW) {
+  return previewComparedOffers(offers, false, (offer) => offer.annualEur, limit);
+}
+
+export function chartSeriesNote(offers: AnnoLuceOfferForecast[], shown: AnnoLuceOfferForecast[]) {
+  if (shown.length === offers.length) return null;
+  const compared = comparedOfferTotal(shown);
+  if (shown.some((offer) => offer.role === "current")) {
+    return compared === 1
+      ? "Il grafico mostra il contratto attuale e il contratto confrontato più conveniente."
+      : `Il grafico mostra il contratto attuale e i ${compared} contratti confrontati più convenienti.`;
+  }
+  return compared === 1
+    ? "Il grafico mostra il contratto più conveniente."
+    : `Il grafico mostra i ${compared} contratti più convenienti.`;
+}
+
+export function hiddenComparedCount(offers: Array<{ role?: string }>, visible: Array<{ role?: string }>) {
+  return Math.max(0, comparedOfferTotal(offers) - comparedOfferTotal(visible));
+}
+
+export function moreOffersLabel(hidden: number, short = false) {
+  if (hidden === 1) return short ? "Mostra l'altra" : "Mostra l'altra offerta";
+  return short ? `Mostra altre ${hidden}` : `Mostra altre ${hidden} offerte`;
 }
 
 export function mergeOfferNotes(
@@ -153,6 +207,7 @@ export function applyOfferSelectionPatch(
     remove_custom_offer_ids?: string[];
     add_platform_offers?: number;
     platform_offer_count?: number;
+    pending_current_offer_id?: string | null;
   },
 ): AnnoLuceInput {
   const next = applyComparedOfferPatch(stored, patch);

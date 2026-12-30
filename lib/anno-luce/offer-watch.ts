@@ -37,6 +37,7 @@ async function pickOffer(code: string) {
 
 export async function loadOfferWatchSnapshot(offerCode: string): Promise<OfferWatchSnapshot | null> {
   const code = offerCode.trim().toUpperCase();
+  if (code.startsWith("CUSTOM_")) return null;
   const found = await pickOffer(code);
   if (!found) return null;
 

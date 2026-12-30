@@ -7,11 +7,16 @@ export function AnnoLuceChart({
   months,
   kwhByMonth,
   offers,
+  colorOffers,
+  note,
 }: {
   months: AnnoLuceWindowMonth[];
   kwhByMonth: number[];
   offers: AnnoLuceOfferForecast[];
+  colorOffers?: AnnoLuceOfferForecast[];
+  note?: string | null;
 }) {
+  const paletteOffers = colorOffers ?? offers;
   const maxKwh = Math.max(...kwhByMonth, 1);
   const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), 1);
   const count = Math.max(months.length, 1);
@@ -66,7 +71,7 @@ export function AnnoLuceChart({
               ? 0
               : Math.max(
                   0,
-                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                  paletteOffers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
                 );
           return (
             <path
@@ -111,7 +116,7 @@ export function AnnoLuceChart({
               ? 0
               : Math.max(
                   0,
-                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                  paletteOffers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
                 );
           return (
           <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
@@ -122,6 +127,7 @@ export function AnnoLuceChart({
           );
         })}
       </figcaption>
+      {note ? <p className="mt-1 text-xs text-neutral-500">{note}</p> : null}
     </figure>
   );
 }

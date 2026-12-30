@@ -1,5 +1,5 @@
 import { DEFAULT_FASCIA_SHARES } from "@/lib/offerte/fasce";
-import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
+import { ANNO_LUCE_PROFILE_LABEL, fasciaSharesVary } from "@/lib/anno-luce/profiles";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceForecast } from "@/lib/anno-luce/types";
 import { monthCardIt } from "@/lib/anno-luce/window";
 
@@ -21,7 +21,7 @@ function pct(share: number) {
 function monthlyHasBands(input: AnnoLuceForecast["input"]) {
   const rows = input?.monthly_kwh;
   if (!rows?.length) return false;
-  return rows.every((row) => typeof row !== "number" && (row.f1 != null || row.f2 != null || row.f3 != null));
+  return rows.some((row) => typeof row !== "number" && row.f1 != null && row.f2 != null && row.f3 != null);
 }
 
 function sharesDifferFromDefault(shares: { f1: number; f2: number; f3: number }) {
@@ -35,8 +35,19 @@ function sharesDifferFromDefault(shares: { f1: number; f2: number; f3: number })
 export function fasciaProvided(forecast: AnnoLuceForecast) {
   if (forecast.input?.consumption_by_band) return true;
   if (monthlyHasBands(forecast.input)) return true;
+  if (forecast.profile.fasciaSharesByMonth?.some((shares) => sharesDifferFromDefault(shares))) return true;
   if (!forecast.input) return sharesDifferFromDefault(forecast.profile.fasciaShares);
   return false;
+}
+
+export function fasciaSharesByMonth(forecast: AnnoLuceForecast) {
+  return forecast.profile.fasciaSharesByMonth?.length
+    ? forecast.profile.fasciaSharesByMonth
+    : forecast.window.months.map(() => forecast.profile.fasciaShares);
+}
+
+export function fasciaVaries(forecast: AnnoLuceForecast) {
+  return fasciaSharesVary(fasciaSharesByMonth(forecast));
 }
 
 export function calculationSentence(forecast: AnnoLuceForecast) {
@@ -51,10 +62,53 @@ export function calculationSentence(forecast: AnnoLuceForecast) {
   return `Consumo annuo predefinito di 2.700 kWh, distribuito con il modello ${profile}.`;
 }
 
-export function fasciaSentence(forecast: AnnoLuceForecast) {
-  const shares = forecast.profile.fasciaShares;
+export function fasciaSplitLabel(shares: { f1: number; f2: number; f3: number }) {
+  return `${Math.round(shares.f1 * 100)}/${Math.round(shares.f2 * 100)}/${Math.round(shares.f3 * 100)}`;
+}
+
+/**
+ * Exceptions stay in the kWh table when one split covers more than half the months
+ * and the other months are at most one third of the horizon.
+ */
+export function fasciaDisplay(forecast: AnnoLuceForecast) {
+  const sharesByMonth = fasciaSharesByMonth(forecast);
+  const labels = sharesByMonth.map((shares) => fasciaSplitLabel(shares));
   const kind = fasciaProvided(forecast) ? "Ripartizione fornita" : "Ripartizione standard";
-  return `${kind}: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  let prevailing = labels[0] ?? fasciaSplitLabel(forecast.profile.fasciaShares);
+  let prevailingCount = 0;
+  for (const [label, count] of counts) {
+    if (count > prevailingCount) {
+      prevailing = label;
+      prevailingCount = count;
+    }
+  }
+  const exceptions = labels.length - prevailingCount;
+  const exceptionLimit = Math.max(1, Math.floor(labels.length / 3));
+  const mode =
+    exceptions === 0 ? "constant" : prevailingCount > labels.length / 2 && exceptions <= exceptionLimit ? "exceptions" : "varied";
+  const prevailingShares =
+    sharesByMonth[labels.findIndex((label) => label === prevailing)] ?? forecast.profile.fasciaShares;
+  const sentence =
+    mode === "constant"
+      ? `${kind}: F1 ${pct(prevailingShares.f1)}, F2 ${pct(prevailingShares.f2)}, F3 ${pct(prevailingShares.f3)}.`
+      : mode === "exceptions"
+        ? `${kind}: F1 ${pct(prevailingShares.f1)}, F2 ${pct(prevailingShares.f2)}, F3 ${pct(prevailingShares.f3)}. Le eccezioni sono nella tabella, in ordine F1/F2/F3 %.`
+        : `${kind}: ripartizione diversa in più mesi, in ordine F1/F2/F3 % sotto ogni mese.`;
+  return {
+    mode,
+    sentence,
+    monthSplits: labels.map((label) => (mode === "varied" || (mode === "exceptions" && label !== prevailing) ? label : null)),
+  };
+}
+
+export function fasciaSentence(forecast: AnnoLuceForecast) {
+  return fasciaDisplay(forecast).sentence;
+}
+
+export function fasciaMonthCells(forecast: AnnoLuceForecast) {
+  return fasciaDisplay(forecast).monthSplits;
 }
 
 export function monthGridLabel(start: string, months: AnnoLuceForecast["window"]["months"]) {
@@ -116,12 +170,17 @@ export type ParamsRow = { label: string; value: string };
 export function currentTariffRows(forecast: AnnoLuceForecast): ParamsRow[] {
   const current = forecast.current;
   if (!current) return [];
-  const input = forecast.input?.current_offer;
+  const custom = (forecast.input?.custom_offers ?? []).find(
+    (offer) => offer.id && offer.id === (forecast.input?.current_offer_id ?? current.offerCode),
+  );
+  const input = custom ?? forecast.input?.current_offer;
   const rows: ParamsRow[] = [];
   const code = current.offerCode?.trim();
-  if (code && current.name && current.name !== "Contratto attuale") {
+  if (custom?.name) rows.push({ label: "Offerta", value: custom.name });
+  else if (code && current.name && current.name !== "Contratto attuale") {
     rows.push({ label: "Offerta", value: current.name });
   }
+  if (custom?.seller) rows.push({ label: "Venditore", value: custom.seller });
   const priceType = input?.price_type ?? current.priceType;
   const bandValues = {
     f1: priceType === "variable" ? input?.spread_f1_eur_kwh : input?.energy_f1_eur_kwh,

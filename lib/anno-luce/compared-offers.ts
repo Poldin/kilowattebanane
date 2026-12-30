@@ -3,6 +3,8 @@ import type { AnnoLuceCustomOfferInput, AnnoLuceInput } from "@/lib/anno-luce/ty
 
 const ANNO_LUCE_DEFAULT_COMPARED = 3;
 const ANNO_LUCE_MAX_OFFERS = 10;
+const ANNO_LUCE_MAX_CUSTOM_OFFERS = 50;
+export { ANNO_LUCE_MAX_CUSTOM_OFFERS };
 export const ANNO_LUCE_MAX_EXCLUDED_OFFERS = 30;
 export const ANNO_LUCE_CUSTOM_OFFER_PREFIX = "CUSTOM_";
 export const ANNO_LUCE_CUSTOM_NAME_MAX = 80;
@@ -172,13 +174,27 @@ export function comparedOfferState(input: AnnoLuceInput): ComparedOfferState {
   };
 }
 
-export function comparedOfferCount(state: ComparedOfferState, platformCount = state.platformOfferCount) {
-  return platformCount + state.agentOfferCodes.length + state.customOffers.length;
+export function comparedOfferCount(
+  state: ComparedOfferState,
+  platformCount = state.platformOfferCount,
+  currentId?: string | null,
+) {
+  const current = currentId ?? null;
+  const agent = state.agentOfferCodes.filter((code) => code !== current).length;
+  return platformCount + agent;
 }
 
-function assertCapacity(state: ComparedOfferState) {
-  if (comparedOfferCount(state) > ANNO_LUCE_MAX_OFFERS) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+export function customOfferCount(state: ComparedOfferState, currentId?: string | null) {
+  const current = currentId ?? null;
+  return state.customOffers.filter((offer) => offer.id !== current && offer.id !== normalizeCustomOfferId(current)).length;
+}
+
+function assertCapacity(state: ComparedOfferState, currentId?: string | null) {
+  if (comparedOfferCount(state, state.platformOfferCount, currentId) > ANNO_LUCE_MAX_OFFERS) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte del Portale Offerte.`);
+  }
+  if (customOfferCount(state, currentId) > ANNO_LUCE_MAX_CUSTOM_OFFERS) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_CUSTOM_OFFERS} offerte personalizzate.`);
   }
 }
 
@@ -196,10 +212,25 @@ export function applyComparedOfferPatch(
   offer_selection?: "default" | "listed";
   offer_notes?: Record<string, string[]>;
   platform_offer_codes?: string[];
+  /** Capacity only: the contract that will be current after this patch. Does not change the stored designation. */
+  pending_current_offer_id?: string | null;
 },
 ): AnnoLuceInput {
   const next: AnnoLuceInput = { ...stored };
-  const currentCode = normalizeOfferCode(next.current_offer?.offer_code);
+  const pendingCurrent =
+    patch.pending_current_offer_id !== undefined
+      ? patch.pending_current_offer_id
+      : next.current_offer_id === null
+        ? null
+        : (next.current_offer_id ?? next.current_offer?.offer_code ?? null);
+  const currentCode = pendingCurrent
+    ? (normalizeCustomOfferId(pendingCurrent) &&
+      (next.custom_offers ?? []).some((offer) => offer.id === normalizeCustomOfferId(pendingCurrent))
+        ? normalizeCustomOfferId(pendingCurrent)
+        : isCustomOfferId(pendingCurrent)
+          ? normalizeCustomOfferId(pendingCurrent)
+          : normalizeOfferCode(pendingCurrent))
+    : null;
   let state = comparedOfferState(stored);
 
   if (patch.offer_selection === "default") {
@@ -231,13 +262,14 @@ export function applyComparedOfferPatch(
   if (removed.size) {
     for (const code of removed) {
       const wasAgent = state.agentOfferCodes.includes(code);
-      const wasCustom = state.customOffers.some((offer) => offer.id === code);
+      const customId = normalizeCustomOfferId(code);
+      const wasCustom = state.customOffers.some((offer) => offer.id === code || offer.id === customId);
       const wasPlatform = shownPlatform.has(code);
       if (!wasAgent && !wasCustom && !wasPlatform) {
         throw new Error(`L'offerta ${code} non è nella lista confrontata.`);
       }
       state.agentOfferCodes = state.agentOfferCodes.filter((item) => item !== code);
-      state.customOffers = state.customOffers.filter((offer) => offer.id !== code);
+      state.customOffers = state.customOffers.filter((offer) => offer.id !== code && offer.id !== customId);
       if (!state.excludedOfferCodes.includes(code)) state.excludedOfferCodes.push(code);
       if (wasPlatform) state.platformOfferCount = Math.max(0, state.platformOfferCount - 1);
     }
@@ -268,7 +300,7 @@ export function applyComparedOfferPatch(
     state.customOffers = state.customOffers.filter((offer) => !ids.has(offer.id ?? ""));
   }
 
-  const reserved = state.agentOfferCodes.length + state.customOffers.length;
+  const reserved = state.agentOfferCodes.filter((code) => code !== currentCode).length;
   const freeSlots = Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved - state.platformOfferCount);
   if (typeof patch.add_platform_offers === "number" && Number.isFinite(patch.add_platform_offers)) {
     const extra = Math.max(0, Math.round(patch.add_platform_offers));
@@ -278,9 +310,9 @@ export function applyComparedOfferPatch(
     state.platformOfferCount += extra;
   }
   if (state.platformOfferCount > Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved)) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte del Portale Offerte.`);
   }
-  assertCapacity(state);
+  assertCapacity(state, currentCode);
 
   next.platform_offer_count = state.platformOfferCount;
   next.agent_offer_codes = state.agentOfferCodes;

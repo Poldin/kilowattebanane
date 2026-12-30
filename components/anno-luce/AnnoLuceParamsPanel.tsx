@@ -1,6 +1,7 @@
 import {
   calculationSentence,
   currentTariffRows,
+  fasciaMonthCells,
   fasciaSentence,
   formatEstimateKwh,
   monthGridLabel,
@@ -22,6 +23,7 @@ export function AnnoLuceParamsPanel({
   const preferenceNotes = showNotes ? forecast.input?.preference_notes : undefined;
   const tariff = currentTariffRows(forecast);
   const preferences = preferenceRows(forecast);
+  const fasciaMonths = fasciaMonthCells(forecast);
 
   return (
     <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
@@ -38,6 +40,9 @@ export function AnnoLuceParamsPanel({
             <div key={month.start} className="rounded-md bg-neutral-50 px-1 py-1.5 text-center dark:bg-neutral-900">
               <p className="text-[11px] text-neutral-500">{monthGridLabel(month.start, months)}</p>
               <p className="text-sm font-medium tabular-nums">{formatEstimateKwh(kwh[index] ?? 0)}</p>
+              {fasciaMonths[index] ? (
+                <p className="text-[10px] leading-tight tabular-nums tracking-tight text-neutral-500">{fasciaMonths[index]}</p>
+              ) : null}
             </div>
           ))}
         </div>

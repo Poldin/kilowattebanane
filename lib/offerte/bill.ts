@@ -227,6 +227,11 @@ export function estimateOfferBill(
     horizonMonths?: number | null;
     /** Explicit monthly kWh. Each month's energy share is that month's kWh divided by consumoKwh. */
     kwhByMonth?: readonly number[];
+    /**
+     * Anno Luce only: F1/F2/F3 shares for each billed month.
+     * Omitted callers keep the single `shares` split on every month.
+     */
+    sharesByMonth?: ReadonlyArray<{ f1?: number; f2?: number; f3?: number }>;
   },
 ): BillEstimate | null {
   if (kernel.needsForward && options.forward.punEurKwh == null) return null;
@@ -288,6 +293,7 @@ export function estimateOfferBill(
       hours,
     );
   const fissoEnergyYear = energyAt(pun0);
+  const sharesByMonth = options.sharesByMonth;
 
   const months: BillMonth[] = [];
   let energia12 = 0;
@@ -307,10 +313,21 @@ export function estimateOfferBill(
     const shareM = monthShares[i] ?? 1 / 12;
     const kwhM = kwhByMonth[i] ?? options.consumoKwh / 12;
     const punMonth = kernel.variabile ? (point?.punEurKwh ?? pun0) : pun0;
+    const monthFascia = sharesByMonth?.[i];
     const energyYear = kernel.variabile ? energyAt(punMonth) : fissoEnergyYear;
     const quotaFissaM = vendorFixed / 12;
     const quotaPotenzaM = (kernel.eurKwYear * options.potenzaKw) / 12;
-    const materiaM = energyYear * shareM;
+    const materiaM = monthFascia
+      ? annualEnergyAtPun(
+          kernel,
+          kwhM,
+          monthFascia,
+          punMonth,
+          options.shape,
+          options.regulated.lambda,
+          hours,
+        )
+      : energyYear * shareM;
     const dispM = dispKwh * kwhM + dispFixed / 12;
     const energia = quotaFissaM + quotaPotenzaM + materiaM + dispM;
     const reteM = reteFixedM + reteKwM + options.regulated.retePerKwh * kwhM;

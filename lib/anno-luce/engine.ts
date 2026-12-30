@@ -3,7 +3,7 @@ import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
-import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
+import { distributeConsumption, fasciaSharesVary, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
   AnnoLuceInput,
@@ -139,6 +139,7 @@ function priceOffer(
     kwhByMonth: number[];
     calendarShares: number[];
     fasciaShares: { f1: number; f2: number; f3: number };
+    fasciaSharesByMonth: Array<{ f1: number; f2: number; f3: number }>;
     powerKw: number;
     regulated: RegulatedStack;
     forward: PunForwardBlend;
@@ -190,6 +191,7 @@ function priceOffer(
     calendarMonthShares: options.calendarShares,
     horizonMonths: options.window.length,
     kwhByMonth: options.kwhByMonth,
+    sharesByMonth: options.fasciaSharesByMonth,
   });
   if (!bill) return null;
 
@@ -224,6 +226,7 @@ function priceOffer(
       calendarMonthShares: options.calendarShares,
       horizonMonths: options.window.length,
       kwhByMonth: options.kwhByMonth,
+      sharesByMonth: options.fasciaSharesByMonth,
     });
     const high = estimateOfferBill(bundle.kernel, {
       consumoKwh: yearKwh,
@@ -238,6 +241,7 @@ function priceOffer(
       calendarMonthShares: options.calendarShares,
       horizonMonths: options.window.length,
       kwhByMonth: options.kwhByMonth,
+      sharesByMonth: options.fasciaSharesByMonth,
     });
     annualEurLow = low ? round2(low.months.reduce((sum, month) => sum + month.eur, 0)) : null;
     annualEurHigh = high ? round2(high.months.reduce((sum, month) => sum + month.eur, 0)) : null;
@@ -391,6 +395,7 @@ export function buildAnnoLuceForecast(options: {
     kwhByMonth: consumption.kwhByMonth,
     calendarShares: consumption.calendarShares,
     fasciaShares: consumption.fasciaShares,
+    fasciaSharesByMonth: consumption.fasciaSharesByMonth,
     powerKw,
     regulated: options.regulated,
     forward,
@@ -401,13 +406,21 @@ export function buildAnnoLuceForecast(options: {
   let currentBundle = options.currentBundle ?? null;
   if (!currentBundle && currentOfferHasManualPrices(options.input.current_offer)) {
     const current = options.input.current_offer!;
+    const custom = (options.input.custom_offers ?? []).find(
+      (offer) => offer.id && offer.id === (options.input.current_offer_id ?? current.offer_code),
+    );
     currentBundle = {
-      kernel: kernelFromCurrentOffer(current),
-      sconti: currentOfferSconti(current, window),
-      name: "Contratto attuale",
-      seller: null,
+      kernel: kernelFromCurrentOffer({
+        ...(custom ?? current),
+        offer_code: custom?.id ?? current.offer_code,
+      }),
+      sconti: currentOfferSconti(custom ?? current, window),
+      name: custom?.name ?? "Contratto attuale",
+      seller: custom?.seller ?? null,
       url: null,
       role: "current",
+      addedBy: custom ? "agent" : undefined,
+      custom: custom ? true : undefined,
       discountNotes:
         current.discount_eur && current.discount_expires_month
           ? [`Sconto fino a ${current.discount_expires_month}`]
@@ -465,6 +478,9 @@ export function buildAnnoLuceForecast(options: {
     consumption.consumptionSource === "monthly"
       ? `Consumi mensili espliciti sulla finestra di ${horizonMonths} mesi.`
       : `Consumi distribuiti con il profilo ${householdProfile.replaceAll("_", " ")}. Il consumo annuo è ripetuto sui mesi oltre i primi 12.`,
+    fasciaSharesVary(consumption.fasciaSharesByMonth)
+      ? "Ogni mese usa la propria ripartizione F1/F2/F3. La ricerca iniziale delle offerte usa la media pesata sui kWh."
+      : "La ripartizione F1/F2/F3 è la stessa in ogni mese.",
     "Componenti regolate ARERA (rete, oneri, accise, IVA) e perdite di rete come nel motore offerte del sito.",
     "PCV qui è la quota fissa commerciale del venditore, non il corrispettivo di maggior tutela.",
     options.forward.asOf
@@ -496,6 +512,9 @@ export function buildAnnoLuceForecast(options: {
   if (options.input.avoid_early_termination_fee === true) {
     caveats.push(ANNO_LUCE_FEE_DISCLAIMER);
   }
+  if (options.input.current_offer_notice) {
+    caveats.push(options.input.current_offer_notice);
+  }
   if (!options.input.cap) {
     caveats.push("Senza CAP confrontiamo solo le offerte valide in tutta Italia.");
   }
@@ -520,6 +539,10 @@ export function buildAnnoLuceForecast(options: {
     method_note: sanitizeEstimateText(options.input.method_note, ANNO_LUCE_METHOD_NOTE_MAX),
     estimate_notes: sanitizeEstimateText(options.input.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
     preference_notes: sanitizeEstimateText(options.input.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
+    current_offer_notice: undefined,
+    monthly_kwh: options.input.monthly_kwh
+      ? monthlyKwhWithBandTotals(options.input.monthly_kwh, options.input.annual_consumption_kwh)
+      : options.input.monthly_kwh,
   };
 
   return {
@@ -540,6 +563,7 @@ export function buildAnnoLuceForecast(options: {
       kwhByMonth: consumption.kwhByMonth.map(round2),
       householdProfile,
       fasciaShares: consumption.fasciaShares,
+      fasciaSharesByMonth: consumption.fasciaSharesByMonth,
       powerKw,
       resident,
       customerType,

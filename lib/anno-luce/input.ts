@@ -48,7 +48,7 @@ export function inputFromForecast(forecast: AnnoLuceForecast): AnnoLuceInput {
     resident: forecast.profile.resident,
     customer_type: forecast.profile.customerType,
     cap: forecast.profile.cap ?? undefined,
-    current_offer: forecast.current?.offerCode
+    current_offer: forecast.current?.offerCode && !forecast.current.offerCode.toUpperCase().startsWith("CUSTOM_")
       ? { offer_code: forecast.current.offerCode }
       : forecast.current
         ? {
@@ -115,6 +115,10 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (typeof value.green_only === "boolean") input.green_only = value.green_only;
   if (value.current_offer && typeof value.current_offer === "object") {
     input.current_offer = value.current_offer as AnnoLuceInput["current_offer"];
+  }
+  if (value.current_offer_id === null) input.current_offer_id = null;
+  else if (typeof value.current_offer_id === "string" && value.current_offer_id.trim()) {
+    input.current_offer_id = value.current_offer_id.trim();
   }
   if (value.horizon_months != null) input.horizon_months = parseHorizonMonths(value.horizon_months);
   if (Array.isArray(value.compared_offer_codes)) {

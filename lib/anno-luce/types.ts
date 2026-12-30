@@ -20,7 +20,8 @@ export type AnnoLucePricePref = "fixed" | "variable" | "any";
 export type AnnoLucePreferredPriceType = "fixed" | "variable";
 
 export type AnnoLuceMonthKwh = {
-  kwh: number;
+  /** Monthly kWh. Omit when the item only carries F1/F2/F3 shares and kWh come from the annual total. */
+  kwh?: number;
   f1?: number;
   f2?: number;
   f3?: number;
@@ -84,6 +85,13 @@ export type AnnoLuceInput = {
   market?: AnnoLuceMarket;
   green_only?: boolean;
   current_offer?: AnnoLuceCurrentOfferInput;
+  /**
+   * Portale Offerte code or custom offer id designated as the current contract.
+   * Null clears the designation. Absent on older estimates that only stored current_offer.
+   */
+  current_offer_id?: string | null;
+  /** Short note about what happened to the previous current contract. Private to the estimate. */
+  current_offer_notice?: string;
   /** Estimate length in months. Default 12, hard maximum 24. */
   horizon_months?: number;
   /**
@@ -230,6 +238,8 @@ export type AnnoLuceForecast = {
     kwhByMonth: number[];
     householdProfile: AnnoLuceProfile;
     fasciaShares: { f1: number; f2: number; f3: number };
+    /** Per-window-month F1/F2/F3 shares. Absent on snapshots stored before monthly splits. */
+    fasciaSharesByMonth?: Array<{ f1: number; f2: number; f3: number }>;
     powerKw: number;
     resident: boolean;
     customerType: AnnoLuceCustomerType;

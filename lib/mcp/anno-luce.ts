@@ -1,6 +1,8 @@
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
+import { prepareCreatedForecastInput } from "@/lib/anno-luce/current-designation";
+import { consumptionInputError } from "@/lib/anno-luce/profiles";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
 import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
@@ -29,13 +31,13 @@ type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 export const ANNO_LUCE_TOOL = "forecast_anno_luce";
 
-const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. The compared-offer list belongs to the agent. By default the platform fills 3 suggestion slots using the preferences. The agent can set platform_offer_count to 0 and compare only its own offers, add N more suggestions with add_platform_offers, add Portale Offerte codes, or add custom offers with prices entered by hand. At most 10 compared offers; the current contract does not count and is never replaced. Agent-added offers stay until the agent removes them. Preferences never block an offer the agent adds: those offers stay and are flagged. A removed offer is not suggested again. The highlighted contract is always the cheapest after the soft fixed/variable tolerance. chosen_offer_code is ignored if an old client still sends it. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
+const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. The compared-offer list belongs to the agent. By default the platform fills 3 suggestion slots using the preferences. The agent can set platform_offer_count to 0 and compare only its own offers, add N more suggestions with add_platform_offers, add Portale Offerte codes, or add custom offers with prices entered by hand. At most 10 Portale Offerte offers in the comparison, counting platform suggestions and agent-added codes together, because the platform keeps their data updated. Custom offers do not count toward those 10; they have a separate cap of 50, and the platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer. The current contract does not count toward either limit and is never replaced. Agent-added offers stay until the agent removes them. Preferences never block an offer the agent adds: those offers stay and are flagged. A removed offer is not suggested again. The highlighted contract is always the cheapest after the soft fixed/variable tolerance. chosen_offer_code is ignored if an old client still sends it. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
 
 **Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
 
 **How to collect inputs** (from conversation or a pasted bill), then call the tool:
-1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). Optional F1/F2/F3. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
-2. Current offer if known: offer_code, or price_type + energy_eur_kwh / spread_eur_kwh + PCV (pcv_eur_month or pcv_eur_year) + optional discount and expiry month.
+1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). F1/F2/F3 can be one split for the estimate (consumption_by_band), a split on each monthly_kwh item, or omitted (33/31/36). A month without its own split uses the constant split or the default. Band kWh must match that month's total; partial bands are rejected. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
+2. Current contract: add offers by Portale code or as custom offers, then set current_offer_id to one of them (or to a code/custom offer supplied in the same call). Null clears it. The previous current contract moves into the compared list when there is room. current_offer is still accepted. The highlighted contract stays automatic.
 3. contracted_power_kw, resident, CAP (optional: without CAP only national offers).
 4. Preferences only if the user has them: price_type is a hard filter (Solo fisso / Solo variabile). preferred_price_type is a soft preference and still compares the other type; it is ignored when price_type is a hard filter. Changing these preferences on a default selection re-selects the automatic offers. price_type_tolerance_eur means switch to the other type only if the saving over the estimate period is at least that many euro; ranking uses that adjusted cost, displayed totals stay the real bill. min_fixed_duration_months keeps fixed offers whose published conditions last at least that long. avoid_early_termination_fee drops offers that publish tipologia 05; absence of that condition is not proof there is no charge. Also band_structure, market, green_only.
 5. start_month YYYY-MM only if the user already knows the activation month.
@@ -153,6 +155,11 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         estimate_notes: parsed.estimate_notes || undefined,
         preference_notes: parsed.preference_notes || undefined,
       };
+      const consumptionError = consumptionInputError(parsed);
+      if (consumptionError) {
+        const output = { ok: false, error: `${consumptionError} Nothing was estimated.` };
+        return toolResult(output.error, output, true);
+      }
       const forecastName = typeof args.forecast_name === "string" ? args.forecast_name.trim() : "";
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
@@ -281,7 +288,12 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         const saveToAccount =
           Boolean(signedIn) && args.one_off !== true && !linkCode && !updateToken;
 
-        const forecast = await runAnnoLuceForecast(input);
+        const designated = prepareCreatedForecastInput(
+          input,
+          args.current_offer_id === null ? null : parsed.current_offer_id,
+          parsed.current_offer,
+        );
+        const forecast = await runAnnoLuceForecast(designated);
         const saved = await saveAnnoLuceSnapshot(forecast);
         let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
         const extra: Record<string, unknown> = {};

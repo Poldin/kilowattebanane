@@ -1,4 +1,5 @@
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { fasciaDisplay } from "@/lib/anno-luce/params-panel";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
@@ -79,7 +80,13 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
   const monthly = input.monthly_kwh;
   const lines = [
     monthly?.length
-      ? `- Consumo mensile (kWh): ${monthly.map((item) => (typeof item === "number" ? item : item.kwh)).join(", ")}`
+      ? `- Consumo mensile (kWh): ${monthly
+          .map((item) => {
+            if (typeof item === "number") return item;
+            if (item.kwh != null) return item.kwh;
+            return "—";
+          })
+          .join(", ")}`
       : `- Consumo annuo: ${input.annual_consumption_kwh ?? yearlyFromPeriod(forecast.profile.annualKwh, forecast.window.months.length)} kWh`,
     `- Consumo del periodo: ${forecast.profile.annualKwh} kWh`,
     `- Periodo: ${forecast.window.months.length} mesi`,
@@ -92,6 +99,16 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
   if (input.consumption_by_band) {
     const band = input.consumption_by_band;
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
+  }
+  const fascia = fasciaDisplay(forecast);
+  if (fascia.mode !== "constant") {
+    lines.push(`- ${fascia.sentence}`);
+    lines.push(
+      `- Fasce per mese: ${forecast.window.months
+        .map((month, index) => (fascia.monthSplits[index] ? `${month.label} ${fascia.monthSplits[index]}` : null))
+        .filter(Boolean)
+        .join(", ")}`,
+    );
   }
   if (input.price_type === "fixed" || input.price_type === "variable") {
     lines.push(`- Prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
@@ -116,15 +133,18 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     if (input.estimate_notes) lines.push(`- Note sui consumi: ${input.estimate_notes}`);
     if (input.preference_notes) lines.push(`- Note sulle preferenze: ${input.preference_notes}`);
   }
-  if (input.current_offer) {
-    const offer = input.current_offer;
+  if (input.current_offer_id || input.current_offer) {
+    const custom = (input.custom_offers ?? []).find((offer) => offer.id && offer.id === input.current_offer_id);
+    const offer = custom ?? input.current_offer;
     const bits = [
-      offer.offer_code ? `codice ${offer.offer_code}` : null,
-      offer.price_type ? offer.price_type : null,
-      offer.energy_eur_kwh != null ? `energia ${offer.energy_eur_kwh} €/kWh` : null,
-      offer.spread_eur_kwh != null ? `spread ${offer.spread_eur_kwh} €/kWh` : null,
-      offer.pcv_eur_year != null ? `PCV ${offer.pcv_eur_year} €/anno` : null,
-      offer.pcv_eur_month != null ? `PCV ${offer.pcv_eur_month} €/mese` : null,
+      custom?.name ? custom.name : null,
+      custom?.seller ? custom.seller : null,
+      offer?.offer_code ? `codice ${offer.offer_code}` : input.current_offer_id ? `codice ${input.current_offer_id}` : null,
+      offer?.price_type ? offer.price_type : null,
+      offer?.energy_eur_kwh != null ? `energia ${offer.energy_eur_kwh} €/kWh` : null,
+      offer?.spread_eur_kwh != null ? `spread ${offer.spread_eur_kwh} €/kWh` : null,
+      offer?.pcv_eur_year != null ? `PCV ${offer.pcv_eur_year} €/anno` : null,
+      offer?.pcv_eur_month != null ? `PCV ${offer.pcv_eur_month} €/mese` : null,
     ].filter(Boolean);
     lines.push(`- Offerta attuale: ${bits.join(", ") || "indicata"}`);
   }

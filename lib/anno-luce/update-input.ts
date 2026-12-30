@@ -1,10 +1,12 @@
+import { applyCurrentDesignation, clearCurrentIfRemoved, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
+import { consumptionInputError, distributeConsumption, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import { romeDay } from "@/lib/anno-luce/day";
-import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceInput, AnnoLuceMonthKwh } from "@/lib/anno-luce/types";
 import {
   ANNO_LUCE_ESTIMATE_NOTE_MAX,
   ANNO_LUCE_METHOD_NOTE_MAX,
   applyOfferSelectionPatch,
+  mergeOfferNotes,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
 import { buildWindowMonths, parseStartMonth, resolveActivation } from "@/lib/anno-luce/window";
@@ -29,6 +31,7 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     market: input.market,
     green_only: input.green_only,
     current_offer: input.current_offer,
+    current_offer_id: input.current_offer_id,
     horizon_months: input.horizon_months,
     compared_offer_codes: input.compared_offer_codes,
     offer_selection: input.offer_selection,
@@ -46,7 +49,13 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
 }
 
 function monthKwh(value: number | AnnoLuceMonthKwh) {
-  return typeof value === "number" ? value : value.kwh;
+  return typeof value === "number" ? value : (value.kwh ?? 0);
+}
+
+function monthlyHasKwhTotals(monthly: Array<number | AnnoLuceMonthKwh> | undefined) {
+  return Boolean(
+    monthly?.some((item) => typeof item === "number" || (typeof item.kwh === "number" && Number.isFinite(item.kwh))),
+  );
 }
 
 function calendarMonthNumber(yearMonth: string) {
@@ -113,8 +122,17 @@ function replaceCalendarMonth(
 ): number | AnnoLuceMonthKwh {
   if (typeof value === "number") return lastMonthKwh;
   const previous = value.kwh;
-  if (!(previous > 0) || (value.f1 == null && value.f2 == null && value.f3 == null)) {
-    return { kwh: lastMonthKwh };
+  const hasBands = value.f1 != null && value.f2 != null && value.f3 != null;
+  if (!hasBands) return { kwh: lastMonthKwh };
+  if (!(previous != null && previous > 0)) {
+    const sum = (value.f1 ?? 0) + (value.f2 ?? 0) + (value.f3 ?? 0);
+    if (!(sum > 0)) return { kwh: lastMonthKwh };
+    return {
+      kwh: lastMonthKwh,
+      f1: ((value.f1 ?? 0) / sum) * lastMonthKwh,
+      f2: ((value.f2 ?? 0) / sum) * lastMonthKwh,
+      f3: ((value.f3 ?? 0) / sum) * lastMonthKwh,
+    };
   }
   const scale = lastMonthKwh / previous;
   return {
@@ -160,7 +178,10 @@ export function alignStoredForecastInput(
   if (!originalStart) return next;
 
   next.monthly_kwh = alignedMonthlyKwh(stored, originalStart, currentWindowStart(stored, now));
-  next.annual_consumption_kwh = undefined;
+  const sharesOnly =
+    stored.annual_consumption_kwh != null &&
+    stored.monthly_kwh.every((item) => typeof item !== "number" && item.kwh == null);
+  if (!sharesOnly) next.annual_consumption_kwh = undefined;
   return next;
 }
 
@@ -190,10 +211,21 @@ export function applyMonthlyUpdate(
     householdProfile,
     consumptionByBand: stored.consumption_by_band,
   });
+  const storedMonthly =
+    stored.monthly_kwh?.length === 12 || stored.monthly_kwh?.length === horizon ? stored.monthly_kwh : undefined;
   const sourceMonthly =
-    stored.monthly_kwh?.length === 12 || stored.monthly_kwh?.length === horizon
-      ? stored.monthly_kwh
-      : previous.kwhByMonth;
+    storedMonthly && monthlyHasKwhTotals(storedMonthly)
+      ? storedMonthly
+      : previous.kwhByMonth.map((kwh, index) => {
+          const shares = previous.fasciaSharesByMonth[index];
+          if (!shares || !storedMonthly) return kwh;
+          return {
+            kwh,
+            f1: shares.f1 * kwh,
+            f2: shares.f2 * kwh,
+            f3: shares.f3 * kwh,
+          };
+        });
   const mapped = monthlyByCalendarMonth(sourceMonthly, originalStart, horizon);
   const previousMonth = previousRomeCalendarMonth(now);
   const currentValue = mapped.byMonth.get(previousMonth);
@@ -240,6 +272,7 @@ export type ForecastParameterPatch = {
   market?: AnnoLuceInput["market"];
   green_only?: boolean;
   current_offer?: AnnoLuceCurrentOfferInput;
+  current_offer_id?: string | null;
   horizon_months?: number;
   compared_offer_codes?: string[];
   add_offer_codes?: string[];
@@ -288,15 +321,39 @@ export function applyForecastParameterUpdate(
       : alignStoredForecastInput(working, { snapshotStartMonth: options.snapshotStartMonth, now });
 
   if (patch.monthly_kwh) {
-    next.monthly_kwh = patch.monthly_kwh;
-    next.annual_consumption_kwh = undefined;
-    next.consumption_from_profile = undefined;
+    const consumptionError = consumptionInputError({
+      monthly_kwh: patch.monthly_kwh,
+      consumption_by_band: patch.consumption_by_band ?? next.consumption_by_band,
+      annual_consumption_kwh: patch.annual_consumption_kwh ?? next.annual_consumption_kwh,
+    });
+    if (consumptionError) throw new Error(consumptionError);
+    const annual = patch.annual_consumption_kwh ?? stored.annual_consumption_kwh ?? next.annual_consumption_kwh;
+    const sharesOnly =
+      annual != null &&
+      patch.monthly_kwh.every((item) => typeof item !== "number" && item.kwh == null);
+    if (sharesOnly) {
+      next.monthly_kwh = patch.monthly_kwh;
+      next.annual_consumption_kwh = annual;
+    } else {
+      next.monthly_kwh = monthlyKwhWithBandTotals(patch.monthly_kwh, patch.annual_consumption_kwh);
+      next.annual_consumption_kwh = undefined;
+      next.consumption_from_profile = undefined;
+    }
   } else if (patch.annual_consumption_kwh != null) {
     next.annual_consumption_kwh = patch.annual_consumption_kwh;
-    next.monthly_kwh = undefined;
+    const sharesOnly =
+      Boolean(next.monthly_kwh?.length) &&
+      next.monthly_kwh!.every((item) => typeof item !== "number" && item.kwh == null);
+    if (!sharesOnly) next.monthly_kwh = undefined;
     next.consumption_from_profile = undefined;
   }
-  if (patch.consumption_by_band) next.consumption_by_band = patch.consumption_by_band;
+  if (patch.consumption_by_band) {
+    const consumptionError = consumptionInputError({
+      consumption_by_band: patch.consumption_by_band,
+    });
+    if (consumptionError) throw new Error(consumptionError);
+    next.consumption_by_band = patch.consumption_by_band;
+  }
   if (patch.household_profile) next.household_profile = patch.household_profile;
   if (patch.contracted_power_kw != null) next.contracted_power_kw = patch.contracted_power_kw;
   if (patch.resident !== undefined) next.resident = patch.resident;
@@ -324,7 +381,6 @@ export function applyForecastParameterUpdate(
   if (patch.band_structure) next.band_structure = patch.band_structure;
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;
-  if (patch.current_offer) next.current_offer = patch.current_offer;
   if (patch.method_note !== undefined) next.method_note = sanitizeEstimateText(patch.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
   if (patch.estimate_notes !== undefined) {
     next.estimate_notes = sanitizeEstimateText(patch.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
@@ -333,7 +389,25 @@ export function applyForecastParameterUpdate(
     next.preference_notes = sanitizeEstimateText(patch.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
   }
   const previousHorizon = horizonOf(stored);
-  const selected = applyOfferSelectionPatch(next, patch);
+  const pendingCurrent =
+    patch.current_offer_id !== undefined
+      ? patch.current_offer_id
+      : patch.current_offer?.offer_code ?? next.current_offer_id;
+  let selected = applyOfferSelectionPatch(next, {
+    ...patch,
+    offer_notes: undefined,
+    pending_current_offer_id: pendingCurrent,
+  });
+  selected = clearCurrentIfRemoved(selected, [
+    ...(patch.remove_offer_codes ?? []),
+    ...(patch.remove_custom_offer_ids ?? []),
+  ]);
+  if (patch.current_offer_id !== undefined || patch.current_offer) {
+    selected = applyCurrentDesignation(selected, patch.current_offer_id, patch.current_offer);
+  } else {
+    selected = syncCurrentOfferFromDesignation(selected);
+  }
+  if (patch.offer_notes) selected.offer_notes = mergeOfferNotes(selected.offer_notes, patch.offer_notes);
   const nextHorizon = horizonOf(selected);
   if (selected.monthly_kwh && nextHorizon !== previousHorizon) {
     selected.monthly_kwh = resizeMonthlyKwh(

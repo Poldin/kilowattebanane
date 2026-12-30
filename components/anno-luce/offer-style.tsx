@@ -95,7 +95,11 @@ export function offerKey(offer: AnnoLuceOfferForecast) {
 }
 
 export function offerLabel(offer: AnnoLuceOfferForecast) {
-  if (offer.role === "current") return "Contratto attuale";
+  if (offer.role === "current") {
+    return offer.custom && offer.name && offer.name !== "Contratto attuale"
+      ? `${offer.name} · attuale`
+      : "Contratto attuale";
+  }
   return offer.name;
 }
 
@@ -107,7 +111,8 @@ export function offerShortLabel(offer: AnnoLuceOfferForecast) {
 
 export function offerTone(offer: AnnoLuceOfferForecast, index = 0): OfferTone {
   if (offer.role === "current") return CURRENT_TONE;
-  return PALETTE[index % PALETTE.length]!;
+  const safeIndex = Number.isFinite(index) ? Math.abs(Math.trunc(index)) : 0;
+  return PALETTE[safeIndex % PALETTE.length]!;
 }
 
 export function OfferBadge({

@@ -16,7 +16,16 @@ import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-l
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
-import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
+import {
+  chartSeriesNote,
+  chartSeriesOffers,
+  chosenOffer,
+  collectForecastOffers,
+  comparedOfferTotal,
+  hiddenComparedCount,
+  moreOffersLabel,
+  previewComparedOffers,
+} from "@/lib/anno-luce/selection";
 import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
@@ -86,6 +95,8 @@ export function AnnoLuceStudio({
   const [openOfferKey, setOpenOfferKey] = useState<string | null>(null);
   const [sheetOffer, setSheetOffer] = useState<AnnoLuceOfferForecast | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
+  const [moreOffersOpen, setMoreOffersOpen] = useState(false);
+  const [moreTableOpen, setMoreTableOpen] = useState(false);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
   const showNotes = mode === "owner" || mode === "history";
@@ -107,6 +118,18 @@ export function AnnoLuceStudio({
     if (a.unavailable !== b.unavailable) return a.unavailable ? 1 : -1;
     return a.annualEur - b.annualEur;
   });
+  const annualCost = (offer: AnnoLuceOfferForecast) => offer.annualEur;
+  const visibleOthers = previewComparedOffers(others, moreOffersOpen, annualCost);
+  const hiddenOthers = hiddenComparedCount(others, visibleOthers);
+  const chartOffers = chartSeriesOffers(pricedOffers);
+  const visibleRanked = previewComparedOffers(ranked, moreTableOpen, annualCost);
+  const hiddenRanked = hiddenComparedCount(ranked, visibleRanked);
+  const tableColumns = previewComparedOffers(
+    pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur),
+    moreTableOpen,
+    annualCost,
+  );
+  const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodTitle =
@@ -226,7 +249,7 @@ export function AnnoLuceStudio({
         <section className="mt-10">
           <h2 className="text-2xl font-semibold tracking-tight">Altri contratti di interesse</h2>
           <div className="mt-3 space-y-2">
-            {others.map((offer, index) => {
+            {visibleOthers.map((offer, index) => {
               const key = offerKey(offer);
               const open = openOfferKey === key;
               const toneIndex = colorIndex(offer);
@@ -281,6 +304,16 @@ export function AnnoLuceStudio({
               );
             })}
           </div>
+          {comparedOfferTotal(others) > 10 ? (
+            <button
+              type="button"
+              onClick={() => setMoreOffersOpen((open) => !open)}
+              aria-expanded={moreOffersOpen}
+              className="mt-3 text-sm text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
+            >
+              {moreOffersOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenOthers)}
+            </button>
+          ) : null}
         </section>
       ) : null}
 
@@ -302,6 +335,7 @@ export function AnnoLuceStudio({
                 bestMonth={bestMonthOffer?.months[index] ?? null}
                 otherOffers={pricedOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
                 offers={pricedOffers}
+                collapseOthers={collapseCompared}
               />
             );
           })}
@@ -313,7 +347,9 @@ export function AnnoLuceStudio({
         <AnnoLuceChart
           months={forecast.window.months}
           kwhByMonth={forecast.profile.kwhByMonth}
-          offers={pricedOffers}
+          offers={chartOffers}
+          colorOffers={pricedOffers}
+          note={chartSeriesNote(pricedOffers, chartOffers)}
         />
       </section>
 
@@ -339,7 +375,7 @@ export function AnnoLuceStudio({
                   <tr className="text-neutral-500">
                     <th className="px-1.5 py-1.5 font-medium">Mese</th>
                     <th className="px-1.5 py-1.5 font-medium">kWh</th>
-                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
+                    {tableColumns.map((offer) => (
                       <th key={offerKey(offer)} className="px-1.5 py-1.5 font-medium">
                         <OfferBadge offer={offer} index={colorIndex(offer)} short />
                       </th>
@@ -350,7 +386,7 @@ export function AnnoLuceStudio({
                   <tr className="border-t border-neutral-100 dark:border-neutral-900">
                     <td className="px-1.5 py-1.5 font-semibold">Totale</td>
                     <td className="px-1.5 py-1.5 tabular-nums">{formatEstimateKwh(forecast.profile.annualKwh)}</td>
-                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
+                    {tableColumns.map((offer) => (
                       <td key={offerKey(offer)} className="px-1.5 py-1.5 tabular-nums">
                         {euroHero(offer.annualEur)}
                       </td>
@@ -358,7 +394,7 @@ export function AnnoLuceStudio({
                   </tr>
                   {forecast.window.months.map((month, index) => {
                     const cheapest = monthCheapest(pricedOffers, index);
-                    const columns = pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur);
+                    const columns = tableColumns;
                     return (
                       <tr key={month.start} className="border-t border-neutral-100 dark:border-neutral-900">
                         <td className="whitespace-nowrap px-1.5 py-1.5">{monthCardIt(month.start)}</td>
@@ -388,7 +424,7 @@ export function AnnoLuceStudio({
                   </tr>
                 </thead>
                 <tbody>
-                  {ranked.map((offer) => {
+                  {visibleRanked.map((offer) => {
                     const index = colorIndex(offer);
                     return (
                       <tr key={offerKey(offer)} className="border-t border-neutral-100 dark:border-neutral-900">
@@ -408,6 +444,16 @@ export function AnnoLuceStudio({
               </table>
             )}
           </div>
+          {comparedOfferTotal(ranked) > 10 ? (
+            <button
+              type="button"
+              onClick={() => setMoreTableOpen((open) => !open)}
+              aria-expanded={moreTableOpen}
+              className="block w-full border-t border-neutral-100 px-3.5 py-2 text-left text-sm text-neutral-600 dark:border-neutral-900 dark:text-neutral-300"
+            >
+              {moreTableOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenRanked)}
+            </button>
+          ) : null}
         </div>
       </section>
       {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
@@ -475,6 +521,7 @@ function MonthCashCard({
   bestMonth,
   otherOffers,
   offers,
+  collapseOthers = false,
 }: {
   monthStart: string;
   monthLabel: string;
@@ -486,8 +533,14 @@ function MonthCashCard({
   bestMonth: AnnoLuceOfferForecast["months"][number] | null;
   otherOffers: AnnoLuceOfferForecast[];
   offers: AnnoLuceOfferForecast[];
+  collapseOthers?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const visibleOthers = collapseOthers
+    ? previewComparedOffers(otherOffers, moreOpen, (offer) => offer.months[cardIndex]?.eur ?? Number.POSITIVE_INFINITY)
+    : otherOffers;
+  const hiddenOthers = hiddenComparedCount(otherOffers, visibleOthers);
   const bestEur = bestMonth?.eur ?? null;
   const breakdown = bestMonth?.breakdown;
 
@@ -518,7 +571,7 @@ function MonthCashCard({
             {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
           </div>
         ) : null}
-        {otherOffers.map((offer, offerIndex) => {
+        {visibleOthers.map((offer, offerIndex) => {
           const eur = offer.months[cardIndex]?.eur ?? 0;
           const delta = bestEur == null ? null : eur - bestEur;
           const index =
@@ -545,6 +598,16 @@ function MonthCashCard({
             </div>
           );
         })}
+        {collapseOthers && comparedOfferTotal(otherOffers) > 10 ? (
+          <button
+            type="button"
+            onClick={() => setMoreOpen((current) => !current)}
+            aria-expanded={moreOpen}
+            className="mt-1 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+          >
+            {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
+          </button>
+        ) : null}
       </div>
     </article>
   );
