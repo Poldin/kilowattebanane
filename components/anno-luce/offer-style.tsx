@@ -51,17 +51,20 @@ export function OfferBadge({
   offer,
   index = 0,
   short = false,
+  size = "sm",
   className = "",
 }: {
   offer: AnnoLuceOfferForecast;
   index?: number;
   short?: boolean;
+  size?: "sm" | "md";
   className?: string;
 }) {
   const tone = offerTone(offer, index);
+  const sizeClass = size === "md" ? "px-2 py-1 text-sm" : "px-1.5 py-0.5 text-[11px]";
   return (
     <span
-      className={`inline-flex max-w-full min-w-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${tone.badgeClass} ${className}`}
+      className={`inline-flex max-w-full min-w-0 items-center rounded-full font-medium leading-none ${sizeClass} ${tone.badgeClass} ${className}`}
     >
       <span className="truncate">{short ? offerShortLabel(offer) : offerLabel(offer)}</span>
     </span>

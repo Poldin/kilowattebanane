@@ -60,7 +60,7 @@ export function AnnoLuceOfferSheet({
           });
           return;
         }
-        if (data.status === "unavailable" || offer.unavailable) {
+        if (data.status === "unavailable") {
           setSheet({
             status: "unavailable",
             name: data.name ?? offer.name,
@@ -71,7 +71,7 @@ export function AnnoLuceOfferSheet({
         }
         setSheet({
           status: "error",
-          message: data.error ?? "Non riesco a caricare la scheda di questa offerta.",
+          message: "Non riesco a caricare la scheda di questa offerta.",
         });
       })
       .catch((error: unknown) => {
@@ -93,7 +93,7 @@ export function AnnoLuceOfferSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex min-h-0 flex-1 flex-col"
+        className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col"
       >
         <header className="flex items-start justify-between gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <div className="min-w-0">
@@ -101,9 +101,7 @@ export function AnnoLuceOfferSheet({
             <h2 id={titleId} className="mt-1 text-xl font-semibold tracking-tight">
               {title}
             </h2>
-            <p className="mt-0.5 text-sm text-neutral-500">
-              {[seller, code].filter(Boolean).join(" · ")}
-            </p>
+            {seller ? <p className="mt-0.5 text-sm text-neutral-500">{seller}</p> : null}
           </div>
           <button
             ref={closeRef}
@@ -115,7 +113,7 @@ export function AnnoLuceOfferSheet({
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {offer.unavailable || sheet.status === "unavailable" ? (
+          {sheet.status === "unavailable" || (offer.unavailable && sheet.status !== "ok" && sheet.status !== "error") ? (
             <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
               {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
             </p>
@@ -147,6 +145,11 @@ export function AnnoLuceOfferSheet({
           ) : null}
           {sheet.status === "unavailable" || sheet.status === "error" ? (
             <StoredOfferFacts offer={offer} />
+          ) : null}
+          {code ? (
+            <p className="mt-8 border-t border-neutral-200 pt-4 text-xs break-all text-neutral-400 dark:border-neutral-800">
+              Codice offerta {code}
+            </p>
           ) : null}
         </div>
       </div>

@@ -5,6 +5,44 @@ import { offerteReadClient } from "@/lib/offerte/db";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+const FRIENDLY_ERROR = "Non riesco a caricare la scheda di questa offerta.";
+
+type Listing = {
+  name: string;
+  seller: string | null;
+  url: string | null;
+  live: boolean;
+};
+
+function romeToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+}
+
+function vendorFromUrl(url: string | null, piva: string | null) {
+  const href = url?.trim();
+  if (href) {
+    try {
+      const host = new URL(href.startsWith("http") ? href : `https://${href}`).hostname.replace(/^www\./, "");
+      if (host) return host;
+    } catch {
+      /* ignore */
+    }
+  }
+  return piva?.trim() || null;
+}
+
+function listingIsLive(row: {
+  is_current?: boolean | null;
+  is_listed?: boolean | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+}) {
+  const today = romeToday();
+  const from = row.valid_from?.slice(0, 10);
+  const to = row.valid_to?.slice(0, 10);
+  return row.is_current === true && row.is_listed === true && Boolean(from && to && from <= today && to >= today);
+}
+
 async function loadHighlights(codOfferta: string) {
   try {
     const { data, error } = await offerteReadClient()
@@ -15,24 +53,63 @@ async function loadHighlights(codOfferta: string) {
       .maybeSingle();
     if (error) throw new Error(error.message);
     return Array.isArray(data?.highlights) ? (data.highlights as string[]) : [];
-  } catch {
+  } catch (error) {
+    console.error("anno-luce offer-sheet highlights", error);
     return [];
   }
 }
 
-async function loadListing(codOfferta: string) {
+async function loadListing(codOfferta: string): Promise<Listing | null> {
   const client = offerteReadClient();
-  const pick = async (table: string) => {
-    const { data, error } = await client
-      .from(table)
-      .select("nome_offerta, denominazione, url_offerta")
-      .eq("cod_offerta", codOfferta)
-      .limit(1)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data as { nome_offerta?: string | null; denominazione?: string | null; url_offerta?: string | null } | null;
+  const ml = await client
+    .from("po_ml_offerte_e")
+    .select("nome_offerta, p_iva, url_offerta, url_sito_venditore, is_current, is_listed, valid_from, valid_to")
+    .eq("cod_offerta", codOfferta)
+    .limit(1)
+    .maybeSingle();
+  if (ml.error) throw new Error(ml.error.message);
+  if (ml.data) {
+    const row = ml.data as {
+      nome_offerta?: string | null;
+      p_iva?: string | null;
+      url_offerta?: string | null;
+      url_sito_venditore?: string | null;
+      is_current?: boolean | null;
+      is_listed?: boolean | null;
+      valid_from?: string | null;
+      valid_to?: string | null;
+    };
+    return {
+      name: row.nome_offerta?.trim() || codOfferta,
+      seller: vendorFromUrl(row.url_sito_venditore ?? null, row.p_iva ?? null),
+      url: row.url_offerta?.trim() || null,
+      live: listingIsLive(row),
+    };
+  }
+
+  const placet = await client
+    .from("po_placet_offerte_e")
+    .select("nome_offerta, denominazione, url_offerta, is_current, is_listed, valid_from, valid_to")
+    .eq("cod_offerta", codOfferta)
+    .limit(1)
+    .maybeSingle();
+  if (placet.error) throw new Error(placet.error.message);
+  if (!placet.data) return null;
+  const row = placet.data as {
+    nome_offerta?: string | null;
+    denominazione?: string | null;
+    url_offerta?: string | null;
+    is_current?: boolean | null;
+    is_listed?: boolean | null;
+    valid_from?: string | null;
+    valid_to?: string | null;
   };
-  return (await pick("po_ml_offerte_e")) ?? (await pick("po_placet_offerte_e"));
+  return {
+    name: row.nome_offerta?.trim() || codOfferta,
+    seller: row.denominazione?.trim() || null,
+    url: row.url_offerta?.trim() || null,
+    live: listingIsLive(row),
+  };
 }
 
 export async function GET(request: Request) {
@@ -53,19 +130,25 @@ export async function GET(request: Request) {
       return Response.json({ ok: true, status: "ok", profile, highlights });
     }
     const listing = await loadListing(cod);
+    if (listing?.live) {
+      return Response.json(
+        { ok: false, status: "error", error: FRIENDLY_ERROR, highlights },
+        { status: 502 },
+      );
+    }
     if (listing) {
       return Response.json({
         ok: false,
         status: "unavailable",
-        name: listing.nome_offerta?.trim() || cod,
-        seller: listing.denominazione?.trim() || null,
-        url: listing.url_offerta?.trim() || null,
+        name: listing.name,
+        seller: listing.seller,
+        url: listing.url,
         highlights,
       });
     }
     return Response.json({ ok: false, status: "missing", error: "Offerta non trovata." }, { status: 404 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Scheda non disponibile.";
-    return Response.json({ ok: false, status: "error", error: message }, { status: 500 });
+    console.error("anno-luce offer-sheet", error);
+    return Response.json({ ok: false, status: "error", error: FRIENDLY_ERROR }, { status: 500 });
   }
 }

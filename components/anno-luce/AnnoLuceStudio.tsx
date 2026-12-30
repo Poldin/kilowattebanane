@@ -448,7 +448,7 @@ export function AnnoLuceStudio({
                     <th className="px-1.5 py-1.5 font-medium">kWh</th>
                     {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
                       <th key={offerKey(offer)} className="px-1.5 py-1.5 font-medium">
-                        <OfferBadge offer={offer} index={colorIndex(offer)} />
+                        <OfferBadge offer={offer} index={colorIndex(offer)} short />
                       </th>
                     ))}
                   </tr>
@@ -501,7 +501,7 @@ export function AnnoLuceStudio({
                       <tr key={offerKey(offer)} className="border-t border-neutral-100 dark:border-neutral-900">
                         <td className="px-3.5 py-2">
                           <span className="inline-flex max-w-full flex-wrap items-center gap-2">
-                            <OfferBadge offer={offer} index={index} />
+                            <OfferBadge offer={offer} index={index} size="md" />
                             {offer.unavailable ? <span className="text-xs text-amber-700">· non più sul mercato</span> : null}
                           </span>
                         </td>
