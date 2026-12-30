@@ -1,10 +1,11 @@
 import {
-  ANNO_LUCE_MIXED_TOOL,
+  ANNO_LUCE_MIXED_TOOLS,
   ANNO_LUCE_PROTECTED_TOOLS,
   oauthEnabled,
   prefersToolAuthChallenge,
   wwwAuthenticateChallenge,
 } from "@/lib/mcp/oauth-resource";
+import { HIDDEN_FORECAST_TOOL_NAMES } from "@/lib/mcp/forecast-tools";
 import type { McpAuthState } from "@/lib/mcp/oauth-context";
 
 export type RpcCall = {
@@ -42,7 +43,7 @@ export function forecastAsksForAccount(args: Record<string, unknown>) {
 export function callNeedsAccount(call: RpcCall, auth: McpAuthState) {
   if (call.method !== "tools/call" || !call.tool) return false;
   if (ANNO_LUCE_PROTECTED_TOOLS.has(call.tool)) return auth.status !== "authenticated";
-  if (call.tool === ANNO_LUCE_MIXED_TOOL && forecastAsksForAccount(call.args)) {
+  if (ANNO_LUCE_MIXED_TOOLS.has(call.tool) && forecastAsksForAccount(call.args)) {
     return auth.status !== "authenticated";
   }
   return false;
@@ -110,7 +111,7 @@ const OAUTH = { type: "oauth2", scopes: ["openid", "email"] };
 
 export function securitySchemesForTool(name: string) {
   if (ANNO_LUCE_PROTECTED_TOOLS.has(name)) return [OAUTH];
-  if (name === ANNO_LUCE_MIXED_TOOL) return [NOAUTH, OAUTH];
+  if (ANNO_LUCE_MIXED_TOOLS.has(name)) return [NOAUTH, OAUTH];
   return [NOAUTH];
 }
 
@@ -124,7 +125,9 @@ export function withToolSecuritySchemes(payload: unknown): unknown {
     ...row,
     result: {
       ...row.result,
-      tools: row.result.tools.map((tool) => {
+      tools: row.result.tools
+        .filter((tool) => typeof tool.name !== "string" || !HIDDEN_FORECAST_TOOL_NAMES.has(tool.name))
+        .map((tool) => {
         const name = typeof tool.name === "string" ? tool.name : "";
         const meta = tool._meta && typeof tool._meta === "object" ? (tool._meta as Record<string, unknown>) : {};
         return {

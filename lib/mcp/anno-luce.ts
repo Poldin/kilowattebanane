@@ -29,11 +29,11 @@ import {
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
-export const ANNO_LUCE_TOOL = "forecast_anno_luce";
+export const ANNO_LUCE_TOOL = "create_electricity_forecast";
 
-const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. The compared-offer list belongs to the agent. By default the platform fills 3 suggestion slots using the preferences. The agent can set platform_offer_count to 0 and compare only its own offers, add N more suggestions with add_platform_offers, add Portale Offerte codes, or add custom offers with prices entered by hand. At most 10 Portale Offerte offers in the comparison, counting platform suggestions and agent-added codes together, because the platform keeps their data updated. Custom offers do not count toward those 10; they have a separate cap of 50, and the platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer. The current contract does not count toward either limit and is never replaced. Agent-added offers stay until the agent removes them. Preferences never block an offer the agent adds: those offers stay and are flagged. A removed offer is not suggested again. The highlighted contract is always the cheapest after the soft fixed/variable tolerance. chosen_offer_code is ignored if an old client still sends it. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
+const DESCRIPTION = `**Purpose:** Stima Luce by Kilowatt e Banane: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. The compared-offer list belongs to the agent. By default the platform fills 3 suggestion slots using the preferences. The agent can set platform_offer_count to 0 and compare only its own offers, add N more suggestions with add_platform_offers, add Portale Offerte codes, or add custom offers with prices entered by hand. At most 10 Portale Offerte offers in the comparison, counting platform suggestions and agent-added codes together, because the platform keeps their data updated. Custom offers do not count toward those 10; they have a separate cap of 50, and the platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer. The current contract does not count toward either limit and is never replaced. Agent-added offers stay until the agent removes them. Preferences never block an offer the agent adds: those offers stay and are flagged. A removed offer is not suggested again. The highlighted contract is always the cheapest after the soft fixed/variable tolerance. chosen_offer_code is ignored if an old client still sends it. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
 
-**Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
+**Main path:** the Stima Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/stima-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_electricity_forecast_notifications. Later updates use update_electricity_forecast. Pass forecast_name to label the saved forecast.
 
 **How to collect inputs** (from conversation or a pasted bill), then call the tool:
 1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). F1/F2/F3 can be one split for the estimate (consumption_by_band), a split on each monthly_kwh item, or omitted (33/31/36). A month without its own split uses the constant split or the default. Band kWh must match that month's total; partial bands are rejected. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
@@ -44,7 +44,7 @@ const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (�
 
 **NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass the person's name, POD or street address.
 
-**Anonymous / legacy path (secondary):** without login this tool still creates a one-shot anonymous forecast and a shareable page https://kilowattebanane.it/anno-luce/<id>. The older email reminder still works: pass email only if the user wants that reminder, then later refresh with update_token + last_month_kwh. Keep the token private. Pass save_to_account true only when a signed-out user explicitly asks to save on their account; that call needs login. Do not invent link_code or update_code.
+**Anonymous / legacy path (secondary):** without login this tool still creates a one-shot anonymous forecast and a shareable page https://kilowattebanane.it/stima-luce/<id>. The older email reminder still works: pass email only if the user wants that reminder, then later refresh with update_token + last_month_kwh. Keep the token private. Pass save_to_account true only when a signed-out user explicitly asks to save on their account; that call needs login. Do not invent link_code or update_code.
 
 **Returns:** verdict, window, current vs best fixed/variable totals, the full offers list with added_by and custom, horizon_months, platform_offer_count, agent_offer_codes, custom_offers, price_type_gap (cheapest fixed vs cheapest variable), per-offer conditions_duration_months, conditions_end_before_horizon and constraint_flags, offer_notes, method_note, estimate_notes, preference_notes, savings, variability range for indexed offers, monthly kWh and €, page_url. If a listed offer left the market it stays in offers with unavailable true. Months beyond quoted futures reuse the last available PUN and the assumption is written in assumptions. Account saves also return forecast_id and next_update_at. A legacy monthly subscription also returns next_update_at and update_token once at setup. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. The public snapshot stays anonymous. One-shot links expire after 30 days.
 
@@ -54,7 +54,7 @@ const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (�
 - The user pastes a bill and wants a forecast they can keep updating.
 - The signed-in user wants reminders or offer alerts after the estimate.
 
-**Workflow:** collect the bill data → forecast_anno_luce → show the verdict and the private or shareable page → if the forecast is on the account, offer reminders or alerts with manage_anno_luce_notifications → if the user wants offer details, call get_offer_details with the recommended offer_code. Legacy anonymous follow-up: forecast_anno_luce with update_token + last_month_kwh.
+**Workflow:** collect the bill data → create_electricity_forecast → show the verdict and the private or shareable page → if the forecast is on the account, offer reminders or alerts with manage_electricity_forecast_notifications → if the user wants offer details, call get_offer_details with the recommended offer_code. Legacy anonymous follow-up: create_electricity_forecast with update_token + last_month_kwh.
 
 **Important:** estimates, not advice. Repeat that variable prices can move. The page is not indexed.`;
 
@@ -69,7 +69,7 @@ const inputSchema = z.looseObject({
     .string()
     .max(80)
     .optional()
-    .describe("Private token from a previous anonymous Anno Luce subscription. Required to refresh that estimate. Never show it as a public link."),
+    .describe("Private token from a previous anonymous Stima Luce subscription. Required to refresh that estimate. Never show it as a public link."),
   last_month_kwh: z
     .number()
     .min(0)
@@ -89,7 +89,7 @@ const inputSchema = z.looseObject({
   save_to_account: z
     .boolean()
     .optional()
-    .describe("Set true only when the user explicitly asks to save this forecast on their Anno Luce account. Requires login."),
+    .describe("Set true only when the user explicitly asks to save this forecast on their Stima Luce account. Requires login."),
   one_off: z
     .boolean()
     .optional()
@@ -98,7 +98,7 @@ const inputSchema = z.looseObject({
     .string()
     .max(40)
     .optional()
-    .describe("Optional label for a forecast saved on the Anno Luce account, up to 40 characters. Not a person's name."),
+    .describe("Optional label for a forecast saved on the Stima Luce account, up to 40 characters. Not a person's name."),
 });
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
@@ -110,10 +110,16 @@ function toolResult(text: string, output: Record<string, unknown>, isError = fal
 }
 
 export function registerAnnoLuceTool(server: McpServerLike) {
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: unknown, handler: unknown) => {
+    const result = register(name as never, config as never, handler as never);
+    if (name === ANNO_LUCE_TOOL) register("forecast_anno_luce" as never, config as never, handler as never);
+    return result;
+  }) as typeof server.registerTool;
   server.registerTool(
     ANNO_LUCE_TOOL,
     {
-      title: "Anno Luce: previsione 12 mesi",
+      title: "Stima Luce by Kilowatt e Banane: previsione 12 mesi",
       description: DESCRIPTION,
       inputSchema,
       outputSchema: z.looseObject({}),
@@ -233,7 +239,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
             forecast_id: updated.forecastId,
           });
           return toolResult(
-            `${summaryText(updated.forecast, pageUrl, "private")} Next update ${updated.nextUpdateAt}. Reminders and alerts can be set up with manage_anno_luce_notifications.`,
+            `${summaryText(updated.forecast, pageUrl, "private")} Next update ${updated.nextUpdateAt}. Reminders and alerts can be set up with manage_electricity_forecast_notifications.`,
             output,
             false,
           );
@@ -278,7 +284,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         }
 
         if (args.save_to_account === true && !signedIn) {
-          const output = { ok: false, error: "Sign in to save this forecast on the Anno Luce account. Nothing was estimated." };
+          const output = { ok: false, error: "Sign in to save this forecast on the Stima Luce account. Nothing was estimated." };
           return toolResult(output.error, output, true);
         }
         if (signedIn && args.one_off !== true && email) {
@@ -310,7 +316,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           extra.forecast_id = attached.forecastId;
           extra.next_update_at = attached.nextUpdateAt;
           extra.notifications_hint =
-            "Reminders and alerts can be set up with manage_anno_luce_notifications.";
+            "Reminders and alerts can be set up with manage_electricity_forecast_notifications.";
         }
         if (linkedUserId && linkCode) {
           const consumed = await consumeLinkCode(linkCode);
@@ -330,7 +336,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           extra.forecast_id = attached.forecastId;
           extra.next_update_at = attached.nextUpdateAt;
           extra.notifications_hint =
-            "Reminders and alerts can be set up with manage_anno_luce_notifications.";
+            "Reminders and alerts can be set up with manage_electricity_forecast_notifications.";
         }
         if (email) {
           const started = await startAnnoLuceSubscription({
@@ -363,7 +369,7 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           typeof extra.next_update_at === "string" ? ` Next update ${extra.next_update_at}.` : "";
         const accountNote =
           extra.linked === true
-            ? " Reminders and alerts can be set up with manage_anno_luce_notifications."
+            ? " Reminders and alerts can be set up with manage_electricity_forecast_notifications."
             : "";
         return toolResult(
           `${summaryText(forecast, pageUrl, extra.linked === true ? "private" : "shareable")}${nextNote}${accountNote}`,
@@ -371,11 +377,12 @@ export function registerAnnoLuceTool(server: McpServerLike) {
           false,
         );
       } catch (error) {
-        const message = error instanceof Error ? error.message : "Anno Luce is temporarily unavailable.";
-        console.error("mcp forecast_anno_luce", error instanceof Error ? error.message : "error");
+        const message = error instanceof Error ? error.message : "Stima Luce is temporarily unavailable.";
+        console.error("mcp create_electricity_forecast", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: `${message} Nothing was estimated.` };
         return toolResult(output.error, output, true);
       }
     },
   );
+  server.registerTool = register;
 }

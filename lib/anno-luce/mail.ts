@@ -16,21 +16,21 @@ function getResend() {
 }
 
 export function annoLuceConfirmUrl(token: string) {
-  return `${directSiteUrl()}/api/anno-luce/confirm?token=${encodeURIComponent(token)}`;
+  return `${directSiteUrl()}/api/stima-luce/confirm?token=${encodeURIComponent(token)}`;
 }
 
 export function annoLuceUnsubscribeUrl(token: string) {
-  return `${directSiteUrl()}/api/anno-luce/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `${directSiteUrl()}/api/stima-luce/unsubscribe?token=${encodeURIComponent(token)}`;
 }
 
 export function reminderPastePrompt(updateToken: string) {
   return [
     "Collegati al server MCP di Kilowatt e Banane (https://www.kilowattebanane.it/api/mcp), se non è già collegato.",
-    "Aggiorna la mia stima Anno Luce con il tool forecast_anno_luce.",
+    "Aggiorna la mia Stima Luce con il tool create_electricity_forecast.",
     `Passa update_token: ${updateToken}`,
     "Chiedimi i kWh consumati il mese scorso (last_month_kwh) e se è cambiata l'offerta attuale (current_offer).",
     "Non chiedere nome, POD o indirizzo. Non mostrare l'email né il token sulla pagina pubblica.",
-    "Alla fine dammi il nuovo link Anno Luce e la data del prossimo aggiornamento.",
+    "Alla fine dammi il nuovo link della Stima Luce e la data del prossimo aggiornamento.",
   ].join("\n");
 }
 
@@ -45,7 +45,7 @@ export async function sendAnnoLuceConfirmEmail(options: {
   const unsubscribeUrl = annoLuceUnsubscribeUrl(options.unsubscribeToken);
   const html = await render(AnnoLuceConfirmEmail({ confirmUrl, unsubscribeUrl }));
   const text = await render(AnnoLuceConfirmEmail({ confirmUrl, unsubscribeUrl }), { plainText: true });
-  const subject = "Conferma l'email per Anno Luce";
+  const subject = "Conferma l'email per Stima Luce by Kilowatt e Banane";
 
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({
@@ -88,7 +88,7 @@ export async function sendAnnoLuceReminderEmail(options: {
   const unsubscribeUrl = annoLuceUnsubscribeUrl(options.unsubscribeToken);
   const html = await render(AnnoLuceReminderEmail({ pastePrompt, unsubscribeUrl }));
   const text = await render(AnnoLuceReminderEmail({ pastePrompt, unsubscribeUrl }), { plainText: true });
-  const subject = "Aggiorna la stima Anno Luce";
+  const subject = "Aggiorna la Stima Luce by Kilowatt e Banane";
 
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({
@@ -131,10 +131,10 @@ export async function sendAnnoLuceWelcomeEmail(options: {
   idempotencyKey: string;
 }) {
   if (await isPermanentlySuppressed(options.to)) throw new SuppressedEmailError();
-  const accountUrl = `${directSiteUrl()}/anno-luce/account`;
+  const accountUrl = `${directSiteUrl()}/stima-luce/account`;
   const html = await render(AnnoLuceWelcomeEmail({ accountUrl }));
   const text = await render(AnnoLuceWelcomeEmail({ accountUrl }), { plainText: true });
-  const subject = "Account Anno Luce creato";
+  const subject = "Account di Stima Luce by Kilowatt e Banane creato";
 
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({
@@ -183,7 +183,7 @@ export async function sendAnnoLuceUpdateEmail(options: {
     }),
     { plainText: true },
   );
-  const subject = "Stima Anno Luce aggiornata";
+  const subject = "Stima Luce by Kilowatt e Banane aggiornata";
 
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({
@@ -232,7 +232,7 @@ export async function sendAnnoLuceNotificationsEmail(options: {
     }),
     { plainText: true },
   );
-  const subject = "Novità sulla stima Anno Luce";
+  const subject = "Novità sulla Stima Luce by Kilowatt e Banane";
 
   if (!annoLuceMailLive()) {
     rememberAnnoLuceMail({

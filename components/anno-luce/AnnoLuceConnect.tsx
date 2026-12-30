@@ -103,7 +103,7 @@ export function AnnoLuceConnect() {
             .
           </li>
           <li>
-            <AnnoLuceText text="Lascia l'autenticazione vuota, salva e incolla il prompt Anno Luce." />
+            <AnnoLuceText text="Lascia l'autenticazione vuota, salva e incolla il prompt di Stima Luce." />
           </li>
         </ol>
         <p className="mt-3 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">

@@ -223,12 +223,12 @@ export function estimateOfferBill(
     calendarMonthShares?: readonly number[];
     /** Also count discounts that hold only with a gas supply from the same seller (the "con gas" price). */
     conGas?: boolean;
-    /** Anno Luce only: bill this many months (12-24) instead of the offer-search 12/24 rule. */
+    /** Stima Luce only: bill this many months (12-24) instead of the offer-search 12/24 rule. */
     horizonMonths?: number | null;
     /** Explicit monthly kWh. Each month's energy share is that month's kWh divided by consumoKwh. */
     kwhByMonth?: readonly number[];
     /**
-     * Anno Luce only: F1/F2/F3 shares for each billed month.
+     * Stima Luce only: F1/F2/F3 shares for each billed month.
      * Omitted callers keep the single `shares` split on every month.
      */
     sharesByMonth?: ReadonlyArray<{ f1?: number; f2?: number; f3?: number }>;

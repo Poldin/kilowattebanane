@@ -18,10 +18,10 @@ type Props = { params: Promise<{ shareId: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { shareId } = await params;
   return {
-    title: "Anno Luce",
+    title: "Stima Luce",
     description: "Previsione a 12 mesi di flusso energetico e flusso di cassa.",
     robots: { index: false, follow: false },
-    alternates: { canonical: `${publicSiteUrl()}/anno-luce/p/${shareId}` },
+    alternates: { canonical: `${publicSiteUrl()}/stima-luce/p/${shareId}` },
   };
 }
 
@@ -34,7 +34,7 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
         <AnnoLuceView
           forecast={stripOfferNotesFromForecast(fixtureForecast())}
           mode="public"
-          publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
+          publicShareUrl={`${publicSiteUrl()}/stima-luce/p/${shareId}`}
         />
         <AnnoLuceDisclaimer />
       </>,
@@ -66,7 +66,7 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
         <AnnoLuceView
           forecast={publicForecast}
           mode="public"
-          publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
+          publicShareUrl={`${publicSiteUrl()}/stima-luce/p/${shareId}`}
         />
         <AnnoLuceDisclaimer />
       </>

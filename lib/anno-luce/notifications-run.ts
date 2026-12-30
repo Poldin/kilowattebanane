@@ -423,16 +423,16 @@ async function deliverGroup(group: Pending, now: Date) {
         group.forecast.id,
         group.forecast.webhook_url,
         {
-          event: "anno_luce.notifications",
+          event: "electricity_forecast.notifications",
           forecast_id: group.forecast.id,
           page_url: pageUrl,
           day,
           items: group.items,
           message: body,
-          mcp_tool: "update_anno_luce_forecast",
+          mcp_tool: "update_electricity_forecast",
           paste_prompt: pastePrompt,
         },
-        "anno_luce.notifications",
+        "electricity_forecast.notifications",
         `${group.forecast.id}:${day}`,
       );
       webhookDelivered = result.ok;

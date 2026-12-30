@@ -19,10 +19,10 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: "Anno Luce",
+    title: "Stima Luce",
     description: "Previsione a 12 mesi di flusso energetico e flusso di cassa.",
     robots: { index: false, follow: false },
-    alternates: { canonical: `${publicSiteUrl()}/anno-luce/${id}` },
+    alternates: { canonical: `${publicSiteUrl()}/stima-luce/${id}` },
   };
 }
 
@@ -43,7 +43,7 @@ export default async function AnnoLucePage({ params }: Props) {
 
   if (owned) {
     const user = await getAnnoLuceUser();
-    if (!user) redirect(`/anno-luce/accedi?next=${encodeURIComponent(ownedForecastPath(owned.id))}`);
+    if (!user) redirect(`/stima-luce/accedi?next=${encodeURIComponent(ownedForecastPath(owned.id))}`);
     if (user.id !== owned.user_id) return missingPage("missing");
     redirect(ownedForecastPath(owned.id));
   }

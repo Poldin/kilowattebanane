@@ -83,23 +83,23 @@ export function AnnoLuceLoginForm({
 
   async function goAfterLogin() {
     try {
-      const response = await fetch("/api/anno-luce/account");
+      const response = await fetch("/api/stima-luce/account");
       const next = new URLSearchParams(window.location.search).get("next");
-      if (next && next.startsWith("/anno-luce")) {
-        router.replace(next);
+      if (next && (next.startsWith("/stima-luce") || next.startsWith("/anno-luce"))) {
+        router.replace(next.startsWith("/anno-luce") ? `/stima-luce${next.slice("/anno-luce".length)}` : next);
         router.refresh();
         return;
       }
       const data = (await response.json()) as { forecasts?: Array<{ id: string }> };
       if (data.forecasts?.length === 1) {
-        router.replace(`/anno-luce/f/${data.forecasts[0].id}`);
+        router.replace(`/stima-luce/f/${data.forecasts[0].id}`);
         router.refresh();
         return;
       }
     } catch {
       // Fall through to the account page.
     }
-    router.replace("/anno-luce/account");
+    router.replace("/stima-luce/account");
     router.refresh();
   }
 

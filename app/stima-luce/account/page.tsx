@@ -15,7 +15,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Le tue stime · Anno Luce",
+  title: "Le tue stime · Stima Luce",
   robots: { index: false, follow: false },
 };
 
@@ -35,7 +35,7 @@ export default async function AnnoLuceAccountPage({ searchParams }: Props) {
   }
 
   const user = await getAnnoLuceUser();
-  if (!user) redirect("/anno-luce/accedi?next=/anno-luce/account");
+  if (!user) redirect("/stima-luce/accedi?next=/stima-luce/account");
 
   try {
     await ensureAnnoLuceAccount(user.id, user.email);

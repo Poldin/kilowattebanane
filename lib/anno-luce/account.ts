@@ -323,7 +323,7 @@ export async function snapshotHeldByOwnedForecast(snapshotId: string) {
 }
 
 export function ownedForecastPath(forecastId: string) {
-  return `/anno-luce/f/${forecastId}`;
+  return `/stima-luce/f/${forecastId}`;
 }
 
 async function holdSnapshot(snapshotId: string, nextIso: string) {
@@ -955,14 +955,14 @@ async function recomputeAndNotify(row: AnnoLuceForecastRow, now: Date) {
 
   if (row.webhook_url) {
     await deliverAnnoLuceWebhook(row.id, row.webhook_url, {
-      event: "anno_luce.update",
+      event: "electricity_forecast.update",
       forecast_id: row.id,
       page_url: pageUrl,
       previous_annual_eur: row.last_annual_eur,
       annual_eur: result.nextAnnual,
       change: result.changeLine,
       next_update_at: result.nextIso,
-      mcp_tool: "update_anno_luce_forecast",
+      mcp_tool: "update_electricity_forecast",
       paste_prompt: pastePrompt,
     });
   }

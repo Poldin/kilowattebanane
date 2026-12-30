@@ -10,11 +10,11 @@ export function AnnoLuceReminderEmail({
   return (
     <Html lang="it">
       <Head />
-      <Preview>Aggiorna la stima Anno Luce con i consumi del mese scorso.</Preview>
+      <Preview>Aggiorna la stima di Stima Luce con i consumi del mese scorso.</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.brand}>kilowatt e banane</Text>
-          <Text style={styles.heading}>È ora di aggiornare Anno Luce</Text>
+          <Text style={styles.brand}>Stima Luce by Kilowatt e Banane</Text>
+          <Text style={styles.heading}>È ora di aggiornare Stima Luce</Text>
           <Text style={styles.lead}>
             È passato un mese dalla tua stima. Aggiornala con i kWh del mese scorso e, se è cambiata,
             con la nuova offerta. Copia il testo qui sotto e incollalo nel tuo assistente AI.
@@ -26,7 +26,7 @@ export function AnnoLuceReminderEmail({
           ))}
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
-            Ricevi questo messaggio perché hai attivato gli aggiornamenti mensili di Anno Luce e hai
+            Ricevi questo messaggio perché hai attivato gli aggiornamenti mensili di Stima Luce e hai
             confermato questo indirizzo. Non ti riscriviamo se non aggiorni la stima.{" "}
             <Link href={unsubscribeUrl} style={styles.link}>
               Annulla gli aggiornamenti

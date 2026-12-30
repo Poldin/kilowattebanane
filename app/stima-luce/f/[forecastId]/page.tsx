@@ -32,7 +32,7 @@ type Props = { params: Promise<{ forecastId: string }> };
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Anno Luce",
+    title: "Stima Luce",
     description: "Previsione a 12 mesi di flusso energetico e flusso di cassa.",
     robots: { index: false, follow: false },
   };
@@ -47,13 +47,13 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
       forecast: fixtureForecast(),
       nextUpdateAt: "2027-01-29T00:00:00.000Z",
       items: fixtureNotificationLines(),
-      publicShareUrl: `${publicSiteUrl()}/anno-luce/p/fixtureShareId0001`,
+      publicShareUrl: `${publicSiteUrl()}/stima-luce/p/fixtureShareId0001`,
       versions: fixtureVersions(),
     });
   }
 
   const user = await getAnnoLuceUser();
-  if (!user) redirect(`/anno-luce/accedi?next=${encodeURIComponent(ownedForecastPath(forecastId))}`);
+  if (!user) redirect(`/stima-luce/accedi?next=${encodeURIComponent(ownedForecastPath(forecastId))}`);
 
   let owned = null;
   try {
@@ -97,7 +97,7 @@ export default async function AnnoLuceOwnedPage({ params }: Props) {
     forecast: loaded.row.payload,
     nextUpdateAt: owned.next_update_at,
     items,
-    publicShareUrl: owned.public_share_id ? `${publicSiteUrl()}/anno-luce/p/${owned.public_share_id}` : null,
+    publicShareUrl: owned.public_share_id ? `${publicSiteUrl()}/stima-luce/p/${owned.public_share_id}` : null,
     versions,
   });
 }

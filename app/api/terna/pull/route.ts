@@ -16,7 +16,7 @@ async function handle(request: NextRequest) {
       if (Object.values(summary.datasets).some((d) => d.rows > 0)) {
         revalidateTag("terna", "max");
         revalidatePath("/");
-        revalidatePath("/anno-luce");
+        revalidatePath("/stima-luce");
       }
       return Response.json(summary);
     } catch (error) {

@@ -254,7 +254,7 @@ const offerEditFields = {
   remove_offer_codes: forecastParameterFields.remove_offer_codes,
 };
 
-/** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
+/** Update inputs reuse create_electricity_forecast validation, without start_month: updates always use the current activation window. */
 export const updateForecastParameterFields = {
   ...consumptionAndPreferenceFields,
   ...offerEditFields,

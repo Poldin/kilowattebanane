@@ -9,7 +9,7 @@ export function AnnoLuceConsentForm({ authorizationId }: { authorizationId: stri
   async function decide(decision: "approve" | "deny") {
     setBusy(true);
     setError(null);
-    const response = await fetch("/api/anno-luce/oauth/decision", {
+    const response = await fetch("/api/stima-luce/oauth/decision", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ authorizationId, decision }),

@@ -279,7 +279,7 @@ export function applyCurrentDesignation(
   return next;
 }
 
-/** Same create path used by forecast_anno_luce. */
+/** Same create path used by create_electricity_forecast. */
 export function prepareCreatedForecastInput(
   input: AnnoLuceInput,
   designation: string | null | undefined,

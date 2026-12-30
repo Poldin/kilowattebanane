@@ -7,7 +7,7 @@ function rootKey() {
   const own = process.env.KWB_ALERTS_KEY?.trim();
   if (own) return own;
   const fallback = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!fallback) throw new Error("Anno Luce subscriptions need KWB_ALERTS_KEY or SUPABASE_SECRET_KEY");
+  if (!fallback) throw new Error("Stima Luce subscriptions need KWB_ALERTS_KEY or SUPABASE_SECRET_KEY");
   return createHmac("sha256", fallback).update("kwb-anno-luce-root-v1").digest("hex");
 }
 

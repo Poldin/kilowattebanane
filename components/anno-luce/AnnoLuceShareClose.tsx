@@ -3,9 +3,9 @@ import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton"
 import { AnnoLuceText } from "@/components/anno-luce/AnnoLuceText";
 import { publicSiteUrl } from "@/lib/app-url";
 
-const SHARE_TITLE = "Anno Luce · kilowatt e banane";
+const SHARE_TITLE = "Stima Luce by Kilowatt e Banane";
 const SHARE_TEXT =
-  "Anno Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.";
+  "Stima Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese.";
 
 const COPY_AI_GHOST_CLASS =
   "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-sm text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-600 dark:focus-visible:ring-offset-background";
@@ -17,12 +17,12 @@ export function AnnoLuceShareClose({
   className?: string;
   copyText?: string;
 }) {
-  const shareUrl = `${publicSiteUrl()}/anno-luce`;
+  const shareUrl = `${publicSiteUrl()}/stima-luce`;
 
   return (
-    <section className={className} aria-label="Condividi Anno Luce">
+    <section className={className} aria-label="Condividi Stima Luce">
       <p className="text-pretty text-base leading-relaxed text-neutral-600 dark:text-neutral-400">
-        <AnnoLuceText text="Anno Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese." />
+        <AnnoLuceText text="Stima Luce: stimiamo il prezzo che pagherai per la luce nei prossimi 12 mesi e aggiorniamo la stima. Mese dopo mese." />
       </p>
       <p
         id="anno-luce-share-prompt"

@@ -19,13 +19,13 @@ describe("MCP auth context", () => {
         jsonrpc: "2.0",
         id: 9,
         method: "tools/call",
-        params: { name: "list_anno_luce_forecasts", arguments: {} },
+        params: { name: "list_electricity_forecasts", arguments: {} },
       }),
     });
 
     const anonymous = await mcpHandler(request.clone());
     const anonymousText = await readBody(anonymous);
-    assert.match(anonymousText, /Sign in to the Anno Luce account/);
+    assert.match(anonymousText, /Sign in to the Stima Luce account/);
 
     const authenticated = await runWithMcpAuth(
       {
@@ -40,7 +40,7 @@ describe("MCP auth context", () => {
       () => mcpHandler(request),
     );
     const authenticatedText = await readBody(authenticated);
-    assert.doesNotMatch(authenticatedText, /Sign in to the Anno Luce account/);
+    assert.doesNotMatch(authenticatedText, /Sign in to the Stima Luce account/);
     assert.match(authenticatedText, /Forecasts are temporarily unavailable|No saved forecasts|forecast_id/);
   });
 });

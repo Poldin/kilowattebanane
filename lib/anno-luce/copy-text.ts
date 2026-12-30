@@ -21,7 +21,7 @@ export function annoLuceCopyMarkdown(options: {
   includeNotes?: boolean;
 }) {
   const input = options.editedInput ?? inputFromForecast(options.forecast);
-  const lines: string[] = ["# Anno Luce", options.pageUrl];
+  const lines: string[] = ["# Stima Luce by Kilowatt e Banane", options.pageUrl];
   if (options.mcpInstructions) {
     lines.push("", options.mcpInstructions);
   }

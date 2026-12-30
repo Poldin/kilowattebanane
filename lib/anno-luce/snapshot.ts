@@ -15,7 +15,7 @@ export function isAnnoLuceId(value: string) {
 }
 
 export function annoLucePath(id: string) {
-  return `/anno-luce/${id}`;
+  return `/stima-luce/${id}`;
 }
 
 export async function saveAnnoLuceSnapshot(forecast: AnnoLuceForecast) {

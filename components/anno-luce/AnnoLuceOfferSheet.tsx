@@ -41,7 +41,7 @@ export function AnnoLuceOfferSheet({
   useEffect(() => {
     if (!code) return;
     const controller = new AbortController();
-    fetch(`/api/anno-luce/offer-sheet?cod=${encodeURIComponent(code)}`, { signal: controller.signal })
+    fetch(`/api/stima-luce/offer-sheet?cod=${encodeURIComponent(code)}`, { signal: controller.signal })
       .then(async (response) => {
         const data = (await response.json()) as {
           ok?: boolean;

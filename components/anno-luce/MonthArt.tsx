@@ -12,7 +12,7 @@ function seasonFor(month: number): Season {
 }
 
 function monthFile(month: number) {
-  return `/anno-luce/months/${String(month).padStart(2, "0")}.webp`;
+  return `/stima-luce/months/${String(month).padStart(2, "0")}.webp`;
 }
 
 export function MonthArt({

@@ -129,7 +129,7 @@ async function route(request: Request) {
         );
       }
     }
-    if (call.name === ANNO_LUCE_TOOL) {
+    if (call.name === ANNO_LUCE_TOOL || call.name === "forecast_anno_luce") {
       const luce = takeRateLimit(
         `mcp-anno-luce:${ip}`,
         MCP_ANNO_LUCE_LIMIT.limit,
@@ -139,7 +139,7 @@ async function route(request: Request) {
         logBlocked(request, messages, started, "rateLimited", 429);
         return jsonRpcError(
           call.id,
-          `Too many Anno Luce forecasts from this network. Retry after ${luce.retryAfterSec} seconds.`,
+          `Too many Stima Luce forecasts from this network. Retry after ${luce.retryAfterSec} seconds.`,
           429,
           luce.retryAfterSec,
         );
@@ -195,12 +195,14 @@ async function route(request: Request) {
 
   let auth: McpAuthState = { status: "anonymous" };
   let calls = parseRpcCalls(null);
-  if (request.method === "POST" && oauthEnabled()) {
+  if (request.method === "POST") {
     try {
       calls = parseRpcCalls(await request.clone().json());
     } catch {
       calls = [];
     }
+  }
+  if (request.method === "POST" && oauthEnabled()) {
     const token = bearerToken(request.headers.get("authorization"));
     if (token) {
       const checked = await verifyMcpAccessToken(token);

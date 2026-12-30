@@ -4,18 +4,18 @@ export function AnnoLuceWelcomeEmail({ accountUrl }: { accountUrl: string }) {
   return (
     <Html lang="it">
       <Head />
-      <Preview>Account Anno Luce creato.</Preview>
+      <Preview>Account di Stima Luce creato.</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.brand}>kilowatt e banane</Text>
-          <Text style={styles.heading}>Account Anno Luce creato</Text>
+          <Text style={styles.brand}>Stima Luce by Kilowatt e Banane</Text>
+          <Text style={styles.heading}>Account di Stima Luce creato</Text>
           <Text style={styles.lead}>
             L&apos;account è attivo. Le stime collegate restano visibili solo dopo l&apos;accesso.
             Per crearne una, apri la tua area e copia le istruzioni per l&apos;assistente AI.
           </Text>
           <Text style={styles.lead}>
             <Link href={accountUrl} style={styles.button}>
-              Apri Anno Luce
+              Apri Stima Luce
             </Link>
           </Text>
           <Hr style={styles.hr} />

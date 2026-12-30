@@ -29,6 +29,51 @@ const nextConfig: NextConfig = {
         destination: "/",
         permanent: true,
       },
+      {
+        source: "/anno-luce",
+        destination: "/stima-luce",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/accedi",
+        destination: "/stima-luce/accedi",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/account",
+        destination: "/stima-luce/account",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/profilo",
+        destination: "/stima-luce/profilo",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/f/:path*",
+        destination: "/stima-luce/f/:path*",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/p/:path*",
+        destination: "/stima-luce/p/:path*",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/months/:path*",
+        destination: "/stima-luce/months/:path*",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/landing-video-preview.jpg",
+        destination: "/stima-luce/landing-video-preview.jpg",
+        permanent: true,
+      },
+      {
+        source: "/anno-luce/:id",
+        destination: "/stima-luce/:id",
+        permanent: true,
+      },
     ];
   },
 };

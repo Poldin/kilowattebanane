@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { romeToday } from "@/lib/offerte/dates";
+import { canonicalForecastToolName } from "@/lib/mcp/forecast-tools";
 
 /**
  * MCP usage log: one row per JSON-RPC request in kwb_mcp_calls (RLS on, no policies: only the
@@ -204,7 +205,8 @@ export function buildRows(request: Request, messages: RpcMessage[], outcome: Out
     const method = String(message.method).slice(0, 60);
     if (method.startsWith("notifications/")) continue;
     const isCall = method === "tools/call";
-    const tool = isCall && typeof message.params?.name === "string" ? message.params.name.slice(0, 60) : null;
+    const rawTool = isCall && typeof message.params?.name === "string" ? message.params.name.slice(0, 60) : null;
+    const tool = rawTool ? canonicalForecastToolName(rawTool).slice(0, 60) : null;
     const response = message.id != null ? byId.get(String(message.id)) : undefined;
     const rpcError = response?.error as { code?: unknown; message?: unknown } | undefined;
     const result = response?.result as { isError?: unknown; structuredContent?: unknown } | undefined;
