@@ -83,7 +83,6 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
           .map((item) => {
             if (typeof item === "number") return item;
             if (item.kwh != null) return item.kwh;
-            if (item.f1 != null && item.f2 != null && item.f3 != null) return item.f1 + item.f2 + item.f3;
             return "—";
           })
           .join(", ")}`

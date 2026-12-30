@@ -1,12 +1,12 @@
 import { applyCurrentDesignation, clearCurrentIfRemoved, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
-import { consumptionInputError } from "@/lib/anno-luce/profiles";
+import { consumptionInputError, distributeConsumption, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import { romeDay } from "@/lib/anno-luce/day";
-import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceInput, AnnoLuceMonthKwh } from "@/lib/anno-luce/types";
 import {
   ANNO_LUCE_ESTIMATE_NOTE_MAX,
   ANNO_LUCE_METHOD_NOTE_MAX,
   applyOfferSelectionPatch,
+  mergeOfferNotes,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
 import { buildWindowMonths, parseStartMonth, resolveActivation } from "@/lib/anno-luce/window";
@@ -324,7 +324,7 @@ export function applyForecastParameterUpdate(
       annual_consumption_kwh: patch.annual_consumption_kwh ?? next.annual_consumption_kwh,
     });
     if (consumptionError) throw new Error(consumptionError);
-    next.monthly_kwh = patch.monthly_kwh;
+    next.monthly_kwh = monthlyKwhWithBandTotals(patch.monthly_kwh, patch.annual_consumption_kwh);
     next.annual_consumption_kwh = undefined;
     next.consumption_from_profile = undefined;
   } else if (patch.annual_consumption_kwh != null) {
@@ -377,16 +377,15 @@ export function applyForecastParameterUpdate(
     next.preference_notes = sanitizeEstimateText(patch.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
   }
   const previousHorizon = horizonOf(stored);
-  let selected = applyOfferSelectionPatch(
-    {
-      ...next,
-      current_offer_id:
-        patch.current_offer_id !== undefined
-          ? patch.current_offer_id
-          : patch.current_offer?.offer_code ?? next.current_offer_id,
-    },
-    patch,
-  );
+  const pendingCurrent =
+    patch.current_offer_id !== undefined
+      ? patch.current_offer_id
+      : patch.current_offer?.offer_code ?? next.current_offer_id;
+  let selected = applyOfferSelectionPatch(next, {
+    ...patch,
+    offer_notes: undefined,
+    pending_current_offer_id: pendingCurrent,
+  });
   selected = clearCurrentIfRemoved(selected, [
     ...(patch.remove_offer_codes ?? []),
     ...(patch.remove_custom_offer_ids ?? []),
@@ -396,6 +395,7 @@ export function applyForecastParameterUpdate(
   } else {
     selected = syncCurrentOfferFromDesignation(selected);
   }
+  if (patch.offer_notes) selected.offer_notes = mergeOfferNotes(selected.offer_notes, patch.offer_notes);
   const nextHorizon = horizonOf(selected);
   if (selected.monthly_kwh && nextHorizon !== previousHorizon) {
     selected.monthly_kwh = resizeMonthlyKwh(

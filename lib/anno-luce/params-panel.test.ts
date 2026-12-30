@@ -26,14 +26,14 @@ describe("parameters panel copy", () => {
   it("describes monthly, annual and default consumption without inventing a source", () => {
     const monthly = fixtureForecast();
     assert.match(calculationSentence(monthly), /^Consumi mensili indicati/);
-    assert.match(fasciaSentence(monthly), /^Ripartizione fornita, F1\/F2\/F3 in %: F1 30%, F2 30%, F3 40%\./);
+    assert.match(fasciaSentence(monthly), /^Ripartizione fornita: F1 30%, F2 30%, F3 40%\./);
 
     const annual = fixtureForecast();
     annual.profile.consumptionSource = "annual";
     annual.profile.householdProfile = "pompa_di_calore";
     annual.input = { annual_consumption_kwh: 3892, household_profile: "pompa_di_calore" };
     assert.match(calculationSentence(annual), /^Consumo annuo distribuito con il modello pompa di calore/);
-    assert.match(fasciaSentence(annual), /^Ripartizione standard, F1\/F2\/F3 in %:/);
+    assert.match(fasciaSentence(annual), /^Ripartizione standard:/);
 
     const fallback = fixtureForecast();
     fallback.profile.consumptionSource = "default";

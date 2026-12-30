@@ -6,6 +6,7 @@ import {
   sanitizeCustomOffer,
 } from "@/lib/anno-luce/compared-offers";
 import { currentOfferHasManualPrices, currentOfferReady } from "@/lib/anno-luce/current-offer";
+import { monthlyKwhWithBandTotals } from "@/lib/anno-luce/profiles";
 import {
   ANNO_LUCE_CURRENT_KEY,
   ANNO_LUCE_MAX_OFFERS,
@@ -217,9 +218,14 @@ export function applyCurrentDesignation(
 
   // Legacy current_offer replaces the current contract in place. It does not demote or duplicate it.
   if (legacyCurrent && designation === undefined) {
+    const previousId = designatedCurrentId(stored);
     const legacyId = normalizeOfferCode(legacyCurrent.offer_code);
+    const custom = customById(stored, previousId);
     return {
       ...stored,
+      custom_offers: custom
+        ? (stored.custom_offers ?? []).filter((offer) => normalizeCustomOfferId(offer.id) !== previousId)
+        : stored.custom_offers,
       current_offer: legacyId ? { ...legacyCurrent, offer_code: legacyId } : legacyCurrent,
       current_offer_id: legacyId ?? undefined,
       current_offer_notice: undefined,
@@ -277,7 +283,10 @@ export function prepareCreatedForecastInput(
     current_offer: legacyCurrent ?? input.current_offer,
     current_offer_id: pendingCurrent === undefined ? input.current_offer_id : pendingCurrent,
   };
-  const prepared = applyComparedOfferPatch(pending, pending);
+  const prepared = applyComparedOfferPatch(pending, { ...pending, pending_current_offer_id: pending.current_offer_id });
+  if (prepared.monthly_kwh) {
+    prepared.monthly_kwh = monthlyKwhWithBandTotals(prepared.monthly_kwh, prepared.annual_consumption_kwh);
+  }
   if (designation === undefined && !legacyCurrent) return prepared;
   return applyCurrentDesignation(prepared, designation, legacyCurrent, { create: true });
 }
@@ -285,17 +294,16 @@ export function prepareCreatedForecastInput(
 /** Keep current_offer aligned with the designated custom offer or code. Safe to run on every recompute. */
 export function syncCurrentOfferFromDesignation(input: AnnoLuceInput): AnnoLuceInput {
   if (input.current_offer_id === null) {
-    return { ...input, current_offer: undefined, current_offer_id: null, current_offer_notice: undefined };
+    return { ...input, current_offer: undefined, current_offer_id: null };
   }
   const id = designatedCurrentId(input);
-  if (!id) return { ...input, current_offer_notice: undefined };
+  if (!id) return input;
   const custom = customById(input, id);
   if (custom) {
     return {
       ...input,
       current_offer_id: custom.id ?? id,
       current_offer: snapshotCurrentOffer(input, custom.id ?? id),
-      current_offer_notice: undefined,
     };
   }
   if (input.current_offer_id) {
@@ -305,10 +313,9 @@ export function syncCurrentOfferFromDesignation(input: AnnoLuceInput): AnnoLuceI
       current_offer_id: id,
       current_offer:
         previousCode === id ? { ...(input.current_offer ?? {}), offer_code: id } : { offer_code: id },
-      current_offer_notice: undefined,
     };
   }
-  return { ...input, current_offer_notice: undefined };
+  return input;
 }
 
 export function clearCurrentIfRemoved(input: AnnoLuceInput, removed: string[] | undefined) {

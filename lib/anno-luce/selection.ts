@@ -153,6 +153,7 @@ export function applyOfferSelectionPatch(
     remove_custom_offer_ids?: string[];
     add_platform_offers?: number;
     platform_offer_count?: number;
+    pending_current_offer_id?: string | null;
   },
 ): AnnoLuceInput {
   const next = applyComparedOfferPatch(stored, patch);

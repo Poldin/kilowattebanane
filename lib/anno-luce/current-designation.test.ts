@@ -259,6 +259,65 @@ describe("current contract designation", () => {
     assert.equal(next.household_profile, "pompa_di_calore");
   });
 
+  it("demotes the previous contract and keeps new current notes when the update switches designation", () => {
+    const now = new Date("2027-01-10T10:00:00+01:00");
+    const switched = applyForecastParameterUpdate(
+      {
+        start_month: "2027-01",
+        customer_type: "household",
+        current_offer_id: "OLDCODE1",
+        current_offer: { offer_code: "OLDCODE1" },
+        platform_offer_count: 0,
+        agent_offer_codes: ["NEWCODE1"],
+        offer_notes: { current: ["Nota vecchia."] },
+      },
+      { current_offer_id: "NEWCODE1", offer_notes: { current: ["Nota nuova."] } },
+      { now, snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(switched.current_offer_id, "NEWCODE1");
+    assert.equal(switched.agent_offer_codes?.includes("OLDCODE1"), true);
+    assert.equal(switched.agent_offer_codes?.includes("NEWCODE1"), false);
+    assert.deepEqual(switched.offer_notes?.OLDCODE1, ["Nota vecchia."]);
+    assert.deepEqual(switched.offer_notes?.current, ["Nota nuova."]);
+    assert.match(switched.current_offer_notice ?? "", /spostato|resta/);
+    assert.equal(syncCurrentOfferFromDesignation(switched).current_offer_notice, switched.current_offer_notice);
+  });
+
+  it("replaces a designated custom contract in place when legacy current_offer arrives", () => {
+    const updated = applyForecastParameterUpdate(
+      {
+        start_month: "2027-01",
+        customer_type: "household",
+        current_offer_id: "CUSTOM_HOME",
+        current_offer: { offer_code: "CUSTOM_HOME", price_type: "fixed", energy_eur_kwh: 0.12, pcv_eur_year: 80 },
+        custom_offers: [{ id: "CUSTOM_HOME", name: "Casa", price_type: "fixed", energy_eur_kwh: 0.12, pcv_eur_year: 80 }],
+        platform_offer_count: 0,
+        agent_offer_codes: [],
+      },
+      { current_offer: { price_type: "fixed", energy_eur_kwh: 0.18, pcv_eur_year: 144 } },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(updated.current_offer?.energy_eur_kwh, 0.18);
+    assert.equal(updated.custom_offers?.some((offer) => offer.id === "CUSTOM_HOME"), false);
+  });
+
+  it("persists band-only monthly kWh so a later annual update does not treat them as shares", () => {
+    const bands = Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 }));
+    const stored = applyForecastParameterUpdate(
+      { start_month: "2027-01", customer_type: "household", annual_consumption_kwh: 2700 },
+      { monthly_kwh: bands },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.deepEqual(stored.monthly_kwh?.[0], { f1: 40, f2: 30, f3: 30, kwh: 100 });
+    const later = applyForecastParameterUpdate(
+      stored,
+      { annual_consumption_kwh: 3000 },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(later.monthly_kwh, undefined);
+    assert.equal(later.annual_consumption_kwh, 3000);
+  });
+
   it("recomputes stored compared offers twice without changing the designated current contract", () => {
     const created = applyComparedOfferPatch({}, { add_offer_codes: ["AAA11111"], platform_offer_count: 0 });
     const designated = applyCurrentDesignation(created, "AAA11111");

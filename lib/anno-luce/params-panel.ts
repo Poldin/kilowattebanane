@@ -68,7 +68,7 @@ export function fasciaSentence(forecast: AnnoLuceForecast) {
   if (fasciaVaries(forecast)) {
     return `${kind} per mese, F1/F2/F3 in %: media F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
   }
-  return `${kind}, F1/F2/F3 in %: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+  return `${kind}: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
 }
 
 export function fasciaMonthCells(forecast: AnnoLuceForecast) {

@@ -203,10 +203,17 @@ export function applyComparedOfferPatch(
   offer_selection?: "default" | "listed";
   offer_notes?: Record<string, string[]>;
   platform_offer_codes?: string[];
+  /** Capacity only: the contract that will be current after this patch. Does not change the stored designation. */
+  pending_current_offer_id?: string | null;
 },
 ): AnnoLuceInput {
   const next: AnnoLuceInput = { ...stored };
-  const pendingCurrent = next.current_offer_id === null ? null : (next.current_offer_id ?? next.current_offer?.offer_code ?? null);
+  const pendingCurrent =
+    patch.pending_current_offer_id !== undefined
+      ? patch.pending_current_offer_id
+      : next.current_offer_id === null
+        ? null
+        : (next.current_offer_id ?? next.current_offer?.offer_code ?? null);
   const currentCode = pendingCurrent
     ? (normalizeCustomOfferId(pendingCurrent) &&
       (next.custom_offers ?? []).some((offer) => offer.id === normalizeCustomOfferId(pendingCurrent))

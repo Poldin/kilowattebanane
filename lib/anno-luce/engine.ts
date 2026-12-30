@@ -3,7 +3,7 @@ import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
-import { distributeConsumption, fasciaSharesVary, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
+import { distributeConsumption, fasciaSharesVary, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
   AnnoLuceInput,
@@ -540,6 +540,9 @@ export function buildAnnoLuceForecast(options: {
     estimate_notes: sanitizeEstimateText(options.input.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
     preference_notes: sanitizeEstimateText(options.input.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
     current_offer_notice: undefined,
+    monthly_kwh: options.input.monthly_kwh
+      ? monthlyKwhWithBandTotals(options.input.monthly_kwh, options.input.annual_consumption_kwh)
+      : options.input.monthly_kwh,
   };
 
   return {
