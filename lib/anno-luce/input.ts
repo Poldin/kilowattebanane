@@ -118,5 +118,8 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (methodNote) input.method_note = methodNote;
   if (estimateNotes) input.estimate_notes = estimateNotes;
   if (preferenceNotes) input.preference_notes = preferenceNotes;
+  if (value.consumption_from_profile === "annual" || value.consumption_from_profile === "default") {
+    input.consumption_from_profile = value.consumption_from_profile;
+  }
   return input;
 }

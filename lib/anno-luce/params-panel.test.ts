@@ -4,7 +4,8 @@ import { fixtureForecast } from "@/lib/anno-luce/fixture";
 import {
   calculationSentence,
   currentTariffRows,
-  fasciaLine,
+  fasciaProvided,
+  fasciaSentence,
   formatEstimateKwh,
   preferenceRows,
 } from "@/lib/anno-luce/params-panel";
@@ -24,15 +25,15 @@ describe("estimate kWh formatting", () => {
 describe("parameters panel copy", () => {
   it("describes monthly, annual and default consumption without inventing a source", () => {
     const monthly = fixtureForecast();
-    assert.match(calculationSentence(monthly), /kWh mensili indicati/);
-    assert.match(fasciaLine(monthly), /fornite/);
+    assert.match(calculationSentence(monthly), /^Consumi mensili indicati/);
+    assert.match(fasciaSentence(monthly), /^Ripartizione fornita: F1 30%, F2 30%, F3 40%\./);
 
     const annual = fixtureForecast();
     annual.profile.consumptionSource = "annual";
     annual.profile.householdProfile = "pompa_di_calore";
     annual.input = { annual_consumption_kwh: 3892, household_profile: "pompa_di_calore" };
-    assert.match(calculationSentence(annual), /pompa di calore/);
-    assert.match(fasciaLine(annual), /standard/);
+    assert.match(calculationSentence(annual), /^Consumo annuo distribuito con il modello pompa di calore/);
+    assert.match(fasciaSentence(annual), /^Ripartizione standard:/);
 
     const fallback = fixtureForecast();
     fallback.profile.consumptionSource = "default";
@@ -56,6 +57,32 @@ describe("parameters panel copy", () => {
     const forecast = fixtureForecast();
     forecast.input = { ...forecast.input, price_type: undefined };
     assert.equal(preferenceRows(forecast).find((row) => row.label === "Prezzo preferito")?.value, "Indifferente");
+  });
+
+  it("infers fasce prices when band prices are stored without a band structure", () => {
+    const forecast = fixtureForecast();
+    forecast.input = {
+      current_offer: {
+        price_type: "fixed",
+        energy_f1_eur_kwh: 0.15,
+        energy_f2_eur_kwh: 0.14,
+        energy_f3_eur_kwh: 0.12,
+      },
+    };
+    const rows = currentTariffRows(forecast);
+    assert.equal(rows.find((row) => row.label === "Tipo")?.value, "Fisso, fasce");
+    assert.match(rows.find((row) => row.label === "Prezzo energia")?.value ?? "", /F1 .*F2 .*F3/);
+  });
+
+  it("treats monthly bands as provided only when every month has them", () => {
+    const forecast = fixtureForecast();
+    forecast.input = {
+      monthly_kwh: [
+        { kwh: 100, f1: 40, f2: 30, f3: 30 },
+        { kwh: 100 },
+      ],
+    };
+    assert.equal(fasciaProvided(forecast), false);
   });
 });
 
@@ -93,5 +120,28 @@ describe("private estimate notes", () => {
     assert.equal(later.estimate_notes, "Casa vuota ad agosto.");
     assert.equal(later.method_note, "Storico.");
     assert.equal(later.cap, "00100");
+  });
+
+  it("remembers an annual model after a last-month update and clears it when monthly kWh are replaced", () => {
+    const stored = {
+      annual_consumption_kwh: 2700,
+      household_profile: "pompa_di_calore" as const,
+      customer_type: "household" as const,
+      start_month: "2027-01",
+    };
+    const updated = applyForecastParameterUpdate(stored, {}, {
+      lastMonthKwh: 180,
+      now: new Date("2027-02-15T10:00:00+01:00"),
+      snapshotStartMonth: "2027-01",
+    });
+    assert.equal(updated.consumption_from_profile, "annual");
+    assert.equal(updated.household_profile, "pompa_di_calore");
+    const replaced = applyForecastParameterUpdate(updated, {
+      monthly_kwh: [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210],
+    }, {
+      now: new Date("2027-02-15T10:00:00+01:00"),
+      snapshotStartMonth: "2027-02",
+    });
+    assert.equal(replaced.consumption_from_profile, undefined);
   });
 });

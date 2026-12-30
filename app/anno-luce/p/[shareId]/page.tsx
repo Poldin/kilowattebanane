@@ -32,7 +32,7 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
     return shareShell(
       <>
         <AnnoLuceView
-          forecast={fixtureForecast()}
+          forecast={stripOfferNotesFromForecast(fixtureForecast())}
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/anno-luce/p/${shareId}`}
         />

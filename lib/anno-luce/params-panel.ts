@@ -21,7 +21,7 @@ function pct(share: number) {
 function monthlyHasBands(input: AnnoLuceForecast["input"]) {
   const rows = input?.monthly_kwh;
   if (!rows?.length) return false;
-  return rows.some((row) => typeof row !== "number" && (row.f1 != null || row.f2 != null || row.f3 != null));
+  return rows.every((row) => typeof row !== "number" && (row.f1 != null || row.f2 != null || row.f3 != null));
 }
 
 function sharesDifferFromDefault(shares: { f1: number; f2: number; f3: number }) {
@@ -42,9 +42,19 @@ export function fasciaProvided(forecast: AnnoLuceForecast) {
 export function calculationSentence(forecast: AnnoLuceForecast) {
   const source = forecast.profile.consumptionSource;
   const profile = ANNO_LUCE_PROFILE_LABEL[forecast.profile.householdProfile] ?? "famiglia tipo";
-  if (source === "monthly") return "kWh mensili indicati dall'agente AI.";
-  if (source === "annual") return `kWh annui distribuiti con il modello ${profile}.`;
+  if (source === "monthly" && forecast.input?.consumption_from_profile) {
+    const origin = forecast.input.consumption_from_profile === "default" ? "Consumo annuo predefinito di 2.700 kWh" : "Consumo annuo";
+    return `${origin} distribuito con il modello ${profile}, aggiornato con i consumi reali.`;
+  }
+  if (source === "monthly") return "Consumi mensili indicati dall'agente AI.";
+  if (source === "annual") return `Consumo annuo distribuito con il modello ${profile}.`;
   return `Consumo annuo predefinito di 2.700 kWh, distribuito con il modello ${profile}.`;
+}
+
+export function fasciaSentence(forecast: AnnoLuceForecast) {
+  const shares = forecast.profile.fasciaShares;
+  const kind = fasciaProvided(forecast) ? "Ripartizione fornita" : "Ripartizione standard";
+  return `${kind}: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
 }
 
 export function monthGridLabel(start: string, months: AnnoLuceForecast["window"]["months"]) {
@@ -57,6 +67,16 @@ export function monthGridLabel(start: string, months: AnnoLuceForecast["window"]
 
 function euroKwh(value: number) {
   return `${value.toLocaleString("it-IT", { maximumFractionDigits: 4 })} €/kWh`;
+}
+
+function inferPlan(
+  plan: string | null | undefined,
+  values: { f1?: number | null; f2?: number | null; f3?: number | null; f23?: number | null },
+) {
+  if (plan && plan !== "monoraria") return plan;
+  if (values.f1 != null || values.f2 != null || values.f3 != null) return "fasce";
+  if (values.f23 != null) return "bioraria";
+  return plan ?? null;
 }
 
 function bandPrices(
@@ -103,7 +123,13 @@ export function currentTariffRows(forecast: AnnoLuceForecast): ParamsRow[] {
     rows.push({ label: "Offerta", value: current.name });
   }
   const priceType = input?.price_type ?? current.priceType;
-  const plan = input?.band_structure ?? current.plan;
+  const bandValues = {
+    f1: priceType === "variable" ? input?.spread_f1_eur_kwh : input?.energy_f1_eur_kwh,
+    f2: priceType === "variable" ? input?.spread_f2_eur_kwh : input?.energy_f2_eur_kwh,
+    f3: priceType === "variable" ? input?.spread_f3_eur_kwh : input?.energy_f3_eur_kwh,
+    f23: priceType === "variable" ? input?.spread_f23_eur_kwh : input?.energy_f23_eur_kwh,
+  };
+  const plan = input?.band_structure ?? inferPlan(current.plan, bandValues);
   if (priceType || plan) {
     const type = priceType === "variable" ? "Variabile" : priceType === "fixed" ? "Fisso" : null;
     rows.push({ label: "Tipo", value: [type, plan].filter(Boolean).join(", ") });
@@ -172,7 +198,8 @@ export function preferenceRows(forecast: AnnoLuceForecast): ParamsRow[] {
     value: price === "fixed" ? "Fisso" : price === "variable" ? "Variabile" : "Indifferente",
   });
   if (input?.band_structure && input.band_structure !== "any") {
-    rows.push({ label: "Fasce", value: input.band_structure });
+    const labels = { monoraria: "Monoraria", bioraria: "Bioraria", fasce: "Fasce", dinamica: "Dinamica" } as const;
+    rows.push({ label: "Fasce", value: labels[input.band_structure] });
   }
   if (input?.market === "free" || input?.market === "placet") {
     rows.push({ label: "Mercato", value: input.market === "free" ? "Mercato libero" : "PLACET" });

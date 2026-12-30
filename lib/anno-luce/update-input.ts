@@ -33,6 +33,7 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     method_note: input.method_note,
     estimate_notes: input.estimate_notes,
     preference_notes: input.preference_notes,
+    consumption_from_profile: input.consumption_from_profile,
   };
 }
 
@@ -197,11 +198,17 @@ export function applyMonthlyUpdate(
     if (calendarMonthNumber(yearMonth) === previousMonth) mapped.byYearMonth.set(yearMonth, replaced);
   }
 
+  const hadMonthly = stored.monthly_kwh?.length === 12 || stored.monthly_kwh?.length === horizon;
   const next: AnnoLuceInput = {
     ...essentialForecastInput(stored),
     start_month: undefined,
     monthly_kwh: monthlyForWindow(mapped, targetStart, horizon),
     annual_consumption_kwh: undefined,
+    consumption_from_profile: hadMonthly
+      ? stored.consumption_from_profile
+      : stored.annual_consumption_kwh != null
+        ? "annual"
+        : "default",
   };
   if (update.current_offer) next.current_offer = update.current_offer;
   return next;
@@ -266,9 +273,11 @@ export function applyForecastParameterUpdate(
   if (patch.monthly_kwh) {
     next.monthly_kwh = patch.monthly_kwh;
     next.annual_consumption_kwh = undefined;
+    next.consumption_from_profile = undefined;
   } else if (patch.annual_consumption_kwh != null) {
     next.annual_consumption_kwh = patch.annual_consumption_kwh;
     next.monthly_kwh = undefined;
+    next.consumption_from_profile = undefined;
   }
   if (patch.consumption_by_band) next.consumption_by_band = patch.consumption_by_band;
   if (patch.household_profile) next.household_profile = patch.household_profile;

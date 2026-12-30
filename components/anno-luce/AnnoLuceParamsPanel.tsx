@@ -1,7 +1,7 @@
 import {
   calculationSentence,
   currentTariffRows,
-  fasciaLine,
+  fasciaSentence,
   formatEstimateKwh,
   monthGridLabel,
   preferenceRows,
@@ -27,7 +27,7 @@ export function AnnoLuceParamsPanel({
     <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
       <h2 className="text-sm font-semibold">Parametri della stima</h2>
 
-      <h3 className="mt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500">Consumi stimati</h3>
+      <h3 className="mt-3 border-t border-neutral-200 pt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500 dark:border-neutral-800">Consumi stimati</h3>
       <dl className="mt-2 space-y-1.5 text-sm">
         <Row label="Durata" value={`${months.length} mesi`} />
         <Row label="Totale" value={`${formatEstimateKwh(forecast.profile.annualKwh)} kWh`} />
@@ -42,16 +42,13 @@ export function AnnoLuceParamsPanel({
           ))}
         </div>
       ) : null}
-      <div className="mt-3 flex items-baseline justify-between gap-3 text-sm">
-        <p className="text-neutral-500">Fasce F1 / F2 / F3</p>
-        <p className="text-right font-medium tabular-nums">{fasciaLine(forecast)}</p>
-      </div>
-      <div className="mt-2">
+      <div className="mt-3">
         <p className="text-sm text-neutral-500">Modalità di calcolo</p>
         <p className="mt-0.5 text-sm leading-snug">
           {calculationSentence(forecast)}
           {methodNote ? ` ${methodNote}` : ""}
         </p>
+        <p className="mt-1 text-sm leading-snug">{fasciaSentence(forecast)}</p>
       </div>
       {estimateNotes ? (
         <div className="mt-2">
@@ -60,7 +57,7 @@ export function AnnoLuceParamsPanel({
         </div>
       ) : null}
 
-      <h3 className="mt-4 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500">Filtri e preferenze</h3>
+      <h3 className="mt-4 border-t border-neutral-200 pt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500 dark:border-neutral-800">Filtri e preferenze</h3>
       <dl className="mt-2 space-y-1.5 text-sm">
         {preferences.map((row) => (
           <Row key={row.label} label={row.label} value={row.value} />
@@ -75,7 +72,7 @@ export function AnnoLuceParamsPanel({
 
       {tariff.length > 0 ? (
         <>
-          <h3 className="mt-4 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500">Tariffa attuale</h3>
+          <h3 className="mt-4 border-t border-neutral-200 pt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500 dark:border-neutral-800">Tariffa attuale</h3>
           <dl className="mt-2 space-y-1.5 text-sm">
             {tariff.map((row) => (
               <Row key={row.label} label={row.label} value={row.value} />
@@ -84,7 +81,7 @@ export function AnnoLuceParamsPanel({
         </>
       ) : null}
 
-      <p className="mt-4 text-xs leading-relaxed text-neutral-500">
+      <p className="mt-4 border-t border-neutral-200 pt-3 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800">
         Puoi modificare questi parametri con il tuo agente AI.
       </p>
     </section>

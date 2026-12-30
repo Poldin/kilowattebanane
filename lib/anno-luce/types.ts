@@ -80,6 +80,11 @@ export type AnnoLuceInput = {
   estimate_notes?: string;
   /** Short notes on filters and preferences. Private, like offer notes. */
   preference_notes?: string;
+  /**
+   * Set when a monthly update replaced an annual or default profile.
+   * Cleared when the agent later supplies a full monthly_kwh series.
+   */
+  consumption_from_profile?: "annual" | "default";
   /** Transient MCP patch. Not stored. */
   add_offer_codes?: string[];
   remove_offer_codes?: string[];
