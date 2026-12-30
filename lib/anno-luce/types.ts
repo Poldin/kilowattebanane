@@ -47,6 +47,12 @@ export type AnnoLuceCurrentOfferInput = {
   discount_expires_month?: string;
 };
 
+export type AnnoLuceCustomOfferInput = AnnoLuceCurrentOfferInput & {
+  id?: string;
+  name: string;
+  seller?: string;
+};
+
 export type AnnoLuceInput = {
   start_month?: string;
   annual_consumption_kwh?: number;
@@ -87,8 +93,16 @@ export type AnnoLuceInput = {
   compared_offer_codes?: string[];
   /** `listed` means compared_offer_codes is the full market set, not the default cheapest 3. */
   offer_selection?: "default" | "listed";
-  /** Chosen contract: a compared offer code, or `current`. Omitted: cheapest available offer. */
+  /** Ignored. The highlighted contract is always chosen automatically. Kept so old snapshots still parse. */
   chosen_offer_code?: string;
+  /** How many platform-suggested offers to keep. Default 3. 0 means agent offers only. */
+  platform_offer_count?: number;
+  /** Portale Offerte codes added by the agent. */
+  agent_offer_codes?: string[];
+  /** Offers entered by the agent, priced like a manual current contract. */
+  custom_offers?: AnnoLuceCustomOfferInput[];
+  /** Codes the agent removed. The platform does not suggest them again. */
+  excluded_offer_codes?: string[];
   /** Short "Tieni presente che" notes keyed by offer code or `current`. */
   offer_notes?: Record<string, string[]>;
   /** Short agent explanation of the consumption source or method. Private, like offer notes. */
@@ -105,6 +119,10 @@ export type AnnoLuceInput = {
   /** Transient MCP patch. Not stored. */
   add_offer_codes?: string[];
   remove_offer_codes?: string[];
+  add_custom_offers?: AnnoLuceCustomOfferInput[];
+  update_custom_offers?: AnnoLuceCustomOfferInput[];
+  remove_custom_offer_ids?: string[];
+  add_platform_offers?: number;
 };
 
 export type AnnoLuceWindowMonth = {
@@ -144,7 +162,7 @@ export type AnnoLuceCashMonth = {
 
 export type AnnoLuceOfferForecast = {
   role: "current" | "best" | "best_fixed" | "best_variable" | "compared";
-  source: "current" | "placet" | "ml";
+  source: "current" | "placet" | "ml" | "custom";
   offerCode: string | null;
   name: string;
   seller: string | null;
@@ -175,6 +193,10 @@ export type AnnoLuceOfferForecast = {
   publishedEarlyTerminationFee?: boolean;
   /** Short Italian flags for duration, listed-offer constraint misses, and published fees. */
   constraintFlags?: string[];
+  /** Who put this compared offer on the list. Absent on older snapshots. */
+  addedBy?: "platform" | "agent";
+  /** True when the agent entered prices by hand. */
+  custom?: boolean;
 };
 
 export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
@@ -246,6 +268,8 @@ export type AnnoLuceOfferBundle = {
   priced?: boolean;
   conditionsDurationMonths?: number | null;
   publishedEarlyTerminationFee?: boolean;
+  addedBy?: "platform" | "agent";
+  custom?: boolean;
 };
 
 export type AnnoLuceSnapshotRow = {

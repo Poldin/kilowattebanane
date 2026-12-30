@@ -44,6 +44,9 @@ export function annoLuceCopyMarkdown(options: {
     lines.push(`### ${offerTitle(offer)}`);
     lines.push(`- Totale ${options.forecast.window.months.length} mesi: ${euro2.format(offer.annualEur)} €`);
     if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
+    if (offer.custom) lines.push("- Inserita dall'agente");
+    else if (offer.addedBy === "agent") lines.push("- Aggiunta dall'agente");
+    else if (offer.addedBy === "platform") lines.push("- Suggerita dalla piattaforma");
     if (offer.unavailable) lines.push(`- Non più sul mercato: ${offer.unavailableReason ?? "sì"}`);
     if (options.includeNotes && offer.notes?.length) {
       lines.push("- Tieni presente che:");

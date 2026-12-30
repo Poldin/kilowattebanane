@@ -32,7 +32,10 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     horizon_months: input.horizon_months,
     compared_offer_codes: input.compared_offer_codes,
     offer_selection: input.offer_selection,
-    chosen_offer_code: input.chosen_offer_code,
+    platform_offer_count: input.platform_offer_count,
+    agent_offer_codes: input.agent_offer_codes,
+    custom_offers: input.custom_offers,
+    excluded_offer_codes: input.excluded_offer_codes,
     offer_notes: input.offer_notes,
     method_note: input.method_note,
     estimate_notes: input.estimate_notes,
@@ -241,6 +244,11 @@ export type ForecastParameterPatch = {
   add_offer_codes?: string[];
   remove_offer_codes?: string[];
   chosen_offer_code?: string | null;
+  add_custom_offers?: AnnoLuceInput["custom_offers"];
+  update_custom_offers?: AnnoLuceInput["custom_offers"];
+  remove_custom_offer_ids?: string[];
+  add_platform_offers?: number;
+  platform_offer_count?: number;
   offer_notes?: Record<string, string[]>;
   offer_selection?: "default" | "listed";
   method_note?: string;

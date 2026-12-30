@@ -102,18 +102,55 @@ const consumptionAndPreferenceFields = {
   offer_selection: z
     .enum(["default", "listed"])
     .optional()
-    .describe("default keeps refreshing the 3 cheapest offers. listed uses compared_offer_codes. Pass default to go back to the cheapest offers."),
+    .describe("default restores 3 platform suggestions. listed with compared_offer_codes sets the agent-owned market list. Old listed estimates stay agent-owned."),
   compared_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Compare only these Portale Offerte codes. Maximum 10 offers in total, including the current contract."),
+    .describe("Set the agent-owned Portale Offerte codes. The current contract does not count toward the 10 compared offers."),
+  platform_offer_count: z
+    .number()
+    .int()
+    .min(0)
+    .max(10)
+    .optional()
+    .describe("How many platform suggestions to keep. Default 3. Use 0 to estimate only the agent's own offers."),
+  add_platform_offers: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe("Ask the platform to add this many more suggestions, following the same preferences and skipping duplicates."),
+  add_custom_offers: z
+    .array(currentOfferSchema.extend({
+      id: z.string().max(40).optional(),
+      name: z.string().min(1).max(80),
+      seller: z.string().max(80).optional(),
+    }))
+    .max(10)
+    .optional()
+    .describe("Add custom offers priced like a manual current contract. name is required. Each gets a stable id for notes, edits and removal."),
+  update_custom_offers: z
+    .array(currentOfferSchema.extend({
+      id: z.string().min(1).max(40),
+      name: z.string().min(1).max(80),
+      seller: z.string().max(80).optional(),
+    }))
+    .max(10)
+    .optional()
+    .describe("Replace custom offers by id."),
+  remove_custom_offer_ids: z
+    .array(z.string().min(1).max(40))
+    .max(10)
+    .optional()
+    .describe("Remove custom offers by id."),
   chosen_offer_code: z
     .string()
     .max(40)
     .nullable()
     .optional()
-    .describe("Mark one compared offer as the chosen contract. Use `current` for the current contract. Omit or null to use the cheapest."),
+    .describe("Ignored. The highlighted contract is always the cheapest after the soft fixed/variable tolerance."),
   offer_notes: z
     .record(z.string(), z.array(z.string().max(180)).max(5))
     .optional()
@@ -188,19 +225,21 @@ export const forecastParameterFields = {
     .optional()
     .describe("Optional activation month YYYY-MM. Omit to compute it from today in Europe/Rome."),
   ...consumptionAndPreferenceFields,
-};
-
-const offerEditFields = {
   add_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Add these Portale Offerte codes to the comparison."),
+    .describe("Add these Portale Offerte codes as agent-owned offers."),
   remove_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Remove these Portale Offerte codes from the comparison."),
+    .describe("Remove these compared offers. A removed platform suggestion is not offered again."),
+};
+
+const offerEditFields = {
+  add_offer_codes: forecastParameterFields.add_offer_codes,
+  remove_offer_codes: forecastParameterFields.remove_offer_codes,
 };
 
 /** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
@@ -239,7 +278,17 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     compared_offer_codes: Array.isArray(args.compared_offer_codes)
       ? (args.compared_offer_codes as string[])
       : undefined,
-    chosen_offer_code: typeof args.chosen_offer_code === "string" ? args.chosen_offer_code : undefined,
+    platform_offer_count: typeof args.platform_offer_count === "number" ? args.platform_offer_count : undefined,
+    add_platform_offers: typeof args.add_platform_offers === "number" ? args.add_platform_offers : undefined,
+    add_custom_offers: Array.isArray(args.add_custom_offers)
+      ? (args.add_custom_offers as AnnoLuceInput["custom_offers"])
+      : undefined,
+    update_custom_offers: Array.isArray(args.update_custom_offers)
+      ? (args.update_custom_offers as AnnoLuceInput["custom_offers"])
+      : undefined,
+    remove_custom_offer_ids: Array.isArray(args.remove_custom_offer_ids)
+      ? (args.remove_custom_offer_ids as string[])
+      : undefined,
     offer_notes:
       args.offer_notes && typeof args.offer_notes === "object"
         ? (args.offer_notes as Record<string, string[]>)
@@ -272,6 +321,8 @@ export function compactOffer(offer: AnnoLuceForecast["recommended"]) {
     priced: offer.priced !== false,
     unavailable_reason: offer.unavailableReason ?? null,
     chosen: offer.chosen === true,
+    added_by: offer.addedBy ?? null,
+    custom: offer.custom === true,
     conditions_duration_months: offer.conditionsDurationMonths ?? null,
     conditions_end_before_horizon: offer.conditionsEndBeforeHorizon === true,
     published_early_termination_fee: offer.publishedEarlyTerminationFee === true,
@@ -443,7 +494,10 @@ export function storedParameters(
     current_offer: input.current_offer ?? null,
     horizon_months: input.horizon_months ?? 12,
     compared_offer_codes: input.compared_offer_codes ?? null,
-    chosen_offer_code: input.chosen_offer_code ?? null,
+    platform_offer_count: input.platform_offer_count ?? null,
+    agent_offer_codes: input.agent_offer_codes ?? null,
+    custom_offers: input.custom_offers ?? null,
+    excluded_offer_codes: input.excluded_offer_codes ?? null,
     offer_notes: input.offer_notes ?? null,
     method_note: input.method_note ?? null,
     estimate_notes: input.estimate_notes ?? null,

@@ -19,7 +19,6 @@ import {
   notesForOffer,
   ANNO_LUCE_ESTIMATE_NOTE_MAX,
   ANNO_LUCE_METHOD_NOTE_MAX,
-  normalizeOfferCode,
   parseHorizonMonths,
   sanitizeEstimateText,
   sanitizeOfferNotes,
@@ -150,7 +149,9 @@ function priceOffer(
   if (bundle.priced === false) {
     return {
       role: bundle.role,
-      source: bundle.role === "current" ? "current" : bundle.kernel.source,
+      source: bundle.custom ? "custom" : bundle.role === "current" ? "current" : bundle.kernel.source,
+      addedBy: bundle.addedBy,
+      custom: bundle.custom === true,
       offerCode: bundle.kernel.codOfferta,
       name: bundle.name,
       seller: bundle.seller,
@@ -246,7 +247,9 @@ function priceOffer(
   const firstBand = bands.f0 ?? bands.f1 ?? bands.f23 ?? bands.f2 ?? bands.f3;
   return {
     role: bundle.role,
-    source: bundle.role === "current" ? "current" : bundle.kernel.source,
+    source: bundle.custom ? "custom" : bundle.role === "current" ? "current" : bundle.kernel.source,
+    addedBy: bundle.addedBy,
+    custom: bundle.custom === true,
     offerCode: bundle.kernel.codOfferta === "CURRENT" ? null : bundle.kernel.codOfferta,
     name: bundle.name,
     seller: bundle.seller,
@@ -275,6 +278,9 @@ function withPreferenceFlags(
   input: AnnoLuceInput,
   horizonMonths: number,
 ): AnnoLuceOfferForecast {
+  if (offer.custom || offer.source === "custom") {
+    return { ...offer, conditionsDurationMonths: null, publishedEarlyTerminationFee: false, constraintFlags: undefined };
+  }
   const currentContract = offer.role === "current";
   const flags = constraintFlagsForOffer(
     {
@@ -442,16 +448,7 @@ export function buildAnnoLuceForecast(options: {
   const pool = [current, ...compared].filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
   const availablePool = pool.filter((offer) => offer.priced !== false && !offer.unavailable && offer.months.length > 0);
   const cheapest = pickChosenByPreference(availablePool, options.input);
-
-  const chosenCode = options.input.chosen_offer_code?.trim() || null;
-  let chosen: AnnoLuceOfferForecast | null = null;
-  if (chosenCode === ANNO_LUCE_CURRENT_KEY || (current && chosenCode && normalizeOfferCode(current.offerCode) === normalizeOfferCode(chosenCode))) {
-    chosen = current;
-  } else if (chosenCode) {
-    chosen = pool.find((offer) => normalizeOfferCode(offer.offerCode) === normalizeOfferCode(chosenCode)) ?? null;
-  }
-  const recommendedBase = chosen && !chosen.unavailable ? chosen : cheapest;
-  const recommended = recommendedBase ? { ...recommendedBase, role: "best" as const, chosen: true } : null;
+  const recommended = cheapest ? { ...cheapest, role: "best" as const, chosen: true } : null;
   const label = windowLabel(window[0]!.start, window[window.length - 1]!.start);
 
   const offers: AnnoLuceOfferForecast[] = pool.map((offer) => ({
@@ -509,22 +506,16 @@ export function buildAnnoLuceForecast(options: {
       );
     }
   }
-  if (chosen?.unavailable) {
-    caveats.push(
-      `Il contratto scelto ${chosen.name} non è più disponibile. La stima principale usa l'offerta confrontabile più economica finché non ne scegli un'altra.`,
-    );
-  }
-
   const storedInput: AnnoLuceInput = {
     ...options.input,
     add_offer_codes: undefined,
     remove_offer_codes: undefined,
+    add_custom_offers: undefined,
+    update_custom_offers: undefined,
+    remove_custom_offer_ids: undefined,
+    add_platform_offers: undefined,
     horizon_months: horizonMonths,
-    offer_selection: options.input.offer_selection === "listed" ? "listed" : "default",
-    compared_offer_codes:
-      options.input.offer_selection === "listed"
-        ? compared.map((offer) => offer.offerCode).filter((code): code is string => Boolean(code))
-        : undefined,
+    chosen_offer_code: undefined,
     offer_notes: Object.keys(notes).length > 0 ? notes : options.input.offer_notes,
     method_note: sanitizeEstimateText(options.input.method_note, ANNO_LUCE_METHOD_NOTE_MAX),
     estimate_notes: sanitizeEstimateText(options.input.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
@@ -563,7 +554,7 @@ export function buildAnnoLuceForecast(options: {
     chosenOfferCode:
       recommended?.role === "best" && recommended.name === current?.name && recommended.annualEur === current.annualEur
         ? ANNO_LUCE_CURRENT_KEY
-        : (recommended?.offerCode ?? chosenCode),
+        : (recommended?.offerCode ?? null),
     horizonMonths,
     priceTypeGap: softPricePreferenceActive(options.input) ? priceTypeGap : undefined,
     verdict: verdictOf(current, recommended, label, horizonMonths),

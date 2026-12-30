@@ -243,6 +243,7 @@ export function AnnoLuceStudio({
                       <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
                         {offer.role === "current" ? currentSubtitle(offer) : (offer.seller ?? "Venditore")}
+                        {offer.custom ? " · inserita dall'agente" : ""}
                         {offer.unavailable ? " · non più sul mercato" : ""}
                       </span>
                     </span>

@@ -6,6 +6,7 @@ import {
   sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
+import { parsePlatformOfferCount, sanitizeCustomOffers } from "@/lib/anno-luce/compared-offers";
 import {
   parseMinFixedDurationMonths,
   parsePreferredPriceType,
@@ -122,9 +123,11 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (value.offer_selection === "default" || value.offer_selection === "listed") {
     input.offer_selection = value.offer_selection;
   }
-  if (typeof value.chosen_offer_code === "string" && value.chosen_offer_code.trim()) {
-    input.chosen_offer_code = value.chosen_offer_code.trim();
-  }
+  const platformCount = parsePlatformOfferCount(value.platform_offer_count);
+  if (platformCount != null) input.platform_offer_count = platformCount;
+  if (Array.isArray(value.agent_offer_codes)) input.agent_offer_codes = normalizeOfferCodes(value.agent_offer_codes);
+  if (Array.isArray(value.custom_offers)) input.custom_offers = sanitizeCustomOffers(value.custom_offers);
+  if (Array.isArray(value.excluded_offer_codes)) input.excluded_offer_codes = normalizeOfferCodes(value.excluded_offer_codes);
   if (value.offer_notes) input.offer_notes = sanitizeOfferNotes(value.offer_notes);
   const methodNote = sanitizeEstimateText(value.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
   const estimateNotes = sanitizeEstimateText(value.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);

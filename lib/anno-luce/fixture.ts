@@ -197,6 +197,13 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     annualEurHigh: 1280,
     conditionsDurationMonths: 12,
   };
+  const custom = {
+    ...makeOffer("compared", "Offerta del consulente", "Consulente", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, [], []),
+    source: "custom" as const,
+    custom: true,
+    addedBy: "agent" as const,
+    conditionsDurationMonths: null,
+  };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
     version: 1,
@@ -216,7 +223,17 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
       green_only: true,
       horizon_months: 12,
       compared_offer_codes: ["DOLOMITI120", "FLEXCASA01", "MARTELIUS20"],
-      chosen_offer_code: "DOLOMITI120",
+      platform_offer_count: 3,
+      custom_offers: [
+        {
+          id: "CUSTOM_FIXTURE01",
+          name: "Offerta del consulente",
+          seller: "Consulente",
+          price_type: "fixed",
+          energy_eur_kwh: 0.12,
+          pcv_eur_year: 96,
+        },
+      ],
       offer_notes: {
         DOLOMITI120: chosen.notes,
         MARTELIUS20: martelius.notes,
@@ -263,7 +280,7 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     recommended: chosen,
     bestFixed: chosen,
     bestVariable: variabile,
-    offers: [current, chosen, variabile, martelius],
+    offers: [current, chosen, variabile, martelius, custom],
     priceTypeGap: {
       cheapestFixedEur: bestAnnual,
       cheapestVariableEur: 1180,

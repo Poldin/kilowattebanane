@@ -1,4 +1,5 @@
-import { currentOfferHasManualPrices } from "@/lib/anno-luce/current-offer";
+import { applyComparedOfferPatch, comparedOfferState, storedComparedOfferFields } from "@/lib/anno-luce/compared-offers";
+import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import {
   hasPublishedEarlyTerminationFee,
@@ -8,10 +9,8 @@ import {
 } from "@/lib/anno-luce/preferences";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import {
-  ANNO_LUCE_DEFAULT_COMPARED,
   maxOffersForInput,
   normalizeOfferCode,
-  normalizeOfferCodes,
   parseHorizonMonths,
   yearlyConsumptionKwh,
 } from "@/lib/anno-luce/selection";
@@ -323,14 +322,22 @@ async function comparedBundlesFor(
   feeIds: Set<number>,
   dataset: SearchDataset | null,
   profile: { consumoKwh: number; potenzaKw: number },
-): Promise<AnnoLuceOfferBundle[]> {
+  window: ReturnType<typeof buildWindowMonths>,
+): Promise<{ bundles: AnnoLuceOfferBundle[]; platformCodes: string[] }> {
   const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
-  const limit = maxOffersForInput(input);
+  const state = comparedOfferState(input);
+  const excluded = new Set([
+    ...state.excludedOfferCodes,
+    ...state.agentOfferCodes,
+    ...state.customOffers.map((offer) => offer.id ?? ""),
+    currentCode ?? "",
+  ]);
   const priced = searchHits.filter((hit) => {
-    if (hit.annualEur == null || normalizeOfferCode(hit.codOfferta) === currentCode) return false;
+    const code = normalizeOfferCode(hit.codOfferta);
+    if (hit.annualEur == null || !code || excluded.has(code)) return false;
     return offerMeetsMarketConstraints(factsFromHit(hit, feeIds), input);
   });
-  const defaultCodes = pickDefaultComparedCodes(
+  const platformCodes = pickDefaultComparedCodes(
     priced
       .map((hit) => ({
         code: normalizeOfferCode(hit.codOfferta)!,
@@ -339,53 +346,49 @@ async function comparedBundlesFor(
       }))
       .filter((item) => item.code),
     input,
-    limit,
-    ANNO_LUCE_DEFAULT_COMPARED,
+    maxOffersForInput(),
+    state.platformOfferCount,
   );
 
-  let codes =
-    input.offer_selection === "listed"
-      ? normalizeOfferCodes(input.compared_offer_codes).filter((code) => code !== currentCode)
-      : defaultCodes;
-  if (input.add_offer_codes?.length || input.remove_offer_codes?.length) {
-    if (input.offer_selection !== "listed") codes = [...defaultCodes];
-    for (const code of normalizeOfferCodes(input.add_offer_codes)) {
-      if (code !== currentCode && !codes.includes(code)) codes.push(code);
-    }
-    const remove = new Set(normalizeOfferCodes(input.remove_offer_codes));
-    codes = codes.filter((code) => !remove.has(code));
-  }
-
-  const chosen = normalizeOfferCode(input.chosen_offer_code);
-  const removedChosen = new Set(normalizeOfferCodes(input.remove_offer_codes));
-  if (
-    chosen &&
-    chosen !== currentCode &&
-    input.chosen_offer_code?.trim().toLowerCase() !== "current" &&
-    !codes.includes(chosen) &&
-    !removedChosen.has(chosen)
-  ) {
-    codes.push(chosen);
-  }
-  if (codes.length > limit) {
-    throw new Error("Si possono confrontare al massimo 10 offerte in totale.");
-  }
-
-  const selectedHits = codes
+  const selectedHits = platformCodes
     .map((code) => searchHits.find((hit) => normalizeOfferCode(hit.codOfferta) === code))
     .filter((hit): hit is ScannedOffer => Boolean(hit));
   const enriched = dataset ? enrichScanHitsWithSconti(selectedHits, dataset, profile) : selectedHits;
   const byCode = new Map(enriched.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
-  const bundles = await Promise.all(
-    codes.map(async (code) => {
-      const hit = byCode.get(code);
-      if (hit && input.offer_selection !== "listed" && !input.add_offer_codes?.length) {
-        return bundleFromHit(hit, "compared", feeIds);
-      }
-      return bundleFromCode(code, "compared");
-    }),
-  );
-  return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
+  const platformBundles = (
+    await Promise.all(
+      platformCodes.map(async (code) => {
+        const hit = byCode.get(code);
+        const bundle = hit ? await bundleFromHit(hit, "compared", feeIds) : await bundleFromCode(code, "compared");
+        return bundle ? { ...bundle, addedBy: "platform" as const } : null;
+      }),
+    )
+  ).filter((bundle): bundle is NonNullable<typeof bundle> => bundle != null);
+
+  const agentBundles = (
+    await Promise.all(
+      state.agentOfferCodes.map(async (code) => {
+        const bundle = await bundleFromCode(code, "compared");
+        return bundle ? { ...bundle, addedBy: "agent" as const } : null;
+      }),
+    )
+  ).filter((bundle): bundle is NonNullable<typeof bundle> => bundle != null);
+
+  const customBundles: AnnoLuceOfferBundle[] = state.customOffers.map((offer) => ({
+    kernel: { ...kernelFromCurrentOffer(offer), codOfferta: offer.id ?? "CUSTOM" },
+    sconti: currentOfferSconti(offer, window),
+    name: offer.name,
+    seller: offer.seller ?? null,
+    url: null,
+    highlights: [],
+    discountNotes: offer.discount_eur ? ["Sconto indicato dall'agente"] : [],
+    role: "compared",
+    addedBy: "agent",
+    custom: true,
+    priced: true,
+  }));
+
+  return { bundles: [...platformBundles, ...agentBundles, ...customBundles], platformCodes };
 }
 
 export async function runAnnoLuceForecast(
@@ -438,10 +441,12 @@ export async function runAnnoLuceForecast(
   );
   const rankedHits = rankScannedHits(scan.hits);
   const feeIds = feeIdsFromDataset(scan.dataset);
-  const comparedBundles = await comparedBundlesFor(input, rankedHits, feeIds, scan.dataset, {
+  const resolvedInput = applyComparedOfferPatch(input, input);
+  const compared = await comparedBundlesFor(resolvedInput, rankedHits, feeIds, scan.dataset, {
     consumoKwh: yearKwh,
     potenzaKw: powerKw,
-  });
+  }, window);
+  const comparedBundles = compared.bundles;
   const comparedPriced = comparedBundles;
   const bestFixed =
     comparedPriced.find((bundle) => !bundle.kernel.variabile && !bundle.unavailable) ??
@@ -471,7 +476,11 @@ export async function runAnnoLuceForecast(
   }
 
   const forecast = buildAnnoLuceForecast({
-    input: { ...input, horizon_months: horizonMonths },
+    input: {
+      ...resolvedInput,
+      horizon_months: horizonMonths,
+      ...storedComparedOfferFields(comparedOfferState(resolvedInput), compared.platformCodes),
+    },
     now,
     regulated,
     forward,

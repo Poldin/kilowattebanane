@@ -209,7 +209,8 @@ describe("preference persistence and old snapshots", () => {
       { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
     );
     assert.equal(next.offer_selection, "default");
-    assert.equal(next.compared_offer_codes, undefined);
+    assert.deepEqual(next.agent_offer_codes, []);
+    assert.equal(next.platform_offer_count, 3);
     assert.equal(next.chosen_offer_code, undefined);
     assert.equal(next.preferred_price_type, "fixed");
     assert.equal(next.min_fixed_duration_months, 24);
