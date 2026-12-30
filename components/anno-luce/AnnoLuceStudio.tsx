@@ -307,9 +307,9 @@ export function AnnoLuceStudio({
 
       {chosen ? (
         <section className="mt-6">
-          <p className="text-[22px] font-semibold leading-snug tracking-tight">
-            Con <span className="whitespace-nowrap">{offerLabel(chosen)}</span> spenderai{" "}
-            <span className="tabular-nums">{euroHero(chosen.annualEur)}</span>
+          <p className="text-[22px] font-normal leading-snug tracking-tight">
+            Con <span className="font-bold whitespace-nowrap">{offerLabel(chosen)}</span> spenderai{" "}
+            <span className="font-bold tabular-nums">{euroHero(chosen.annualEur)}</span>
           </p>
           {chosen.unavailable ? (
             <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900">
