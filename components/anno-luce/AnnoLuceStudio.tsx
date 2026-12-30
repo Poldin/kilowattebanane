@@ -342,8 +342,7 @@ export function AnnoLuceStudio({
               return (
                 <div
                   key={key}
-                  className={`overflow-hidden rounded-xl border-2 ${offer.role === "current" ? "border-[#314158] dark:border-slate-300" : ""}`}
-                  style={offer.role === "current" ? undefined : { borderColor: tone.stroke }}
+                  className={`overflow-hidden rounded-xl border-2 ${tone.borderClass}`}
                 >
                   <button
                     type="button"
@@ -364,10 +363,7 @@ export function AnnoLuceStudio({
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>
                   {open ? (
-                    <div
-                      className={`border-t px-3.5 py-3 ${offer.role === "current" ? "border-[#314158]/30 dark:border-slate-300/40" : ""}`}
-                      style={offer.role === "current" ? undefined : { borderColor: `${tone.stroke}4d` }}
-                    >
+                    <div className={`border-t px-3.5 py-3 ${tone.dividerClass}`}>
                       {offer.unavailable ? (
                         <p className="mb-2 text-sm text-amber-800">
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}

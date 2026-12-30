@@ -73,7 +73,7 @@ export function AnnoLuceChart({
               key={offerKey(offer)}
               d={d}
               fill="none"
-              stroke={offerTone(offer, colorIndex).stroke}
+              className={offerTone(offer, colorIndex).strokeClass}
               strokeWidth={2.2}
             />
           );
@@ -115,7 +115,7 @@ export function AnnoLuceChart({
                 );
           return (
           <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-3" style={{ background: offerTone(offer, colorIndex).swatch }} />
+            <span className={`inline-block h-0.5 w-3 ${offerTone(offer, colorIndex).swatchClass}`} />
             <OfferBadge offer={offer} index={colorIndex} />
             <span>(€)</span>
           </span>
