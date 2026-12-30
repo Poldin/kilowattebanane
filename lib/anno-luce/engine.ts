@@ -27,11 +27,12 @@ import {
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { forwardSourceShortLabel } from "@/lib/offerte/forward-source";
 import {
+  ANNO_LUCE_FEE_DISCLAIMER,
   conditionsEndBeforeHorizon,
   constraintFlagsForOffer,
   pickChosenByPreference,
   priceTypeGapFromOffers,
-  priceTypeGapSentence,
+  softPricePreferenceActive,
 } from "@/lib/anno-luce/preferences";
 
 export const ANNO_LUCE_PUN_LOW = 0.8;
@@ -274,34 +275,22 @@ function withPreferenceFlags(
   input: AnnoLuceInput,
   horizonMonths: number,
 ): AnnoLuceOfferForecast {
-  if (offer.role === "current") {
-    const flags = constraintFlagsForOffer(
-      {
-        priceType: offer.priceType,
-        conditionsDurationMonths: offer.conditionsDurationMonths ?? null,
-        publishedEarlyTerminationFee: offer.publishedEarlyTerminationFee === true,
-      },
-      {},
-      horizonMonths,
-    );
-    return {
-      ...offer,
-      conditionsEndBeforeHorizon: conditionsEndBeforeHorizon(offer.conditionsDurationMonths, horizonMonths),
-      constraintFlags: flags.length > 0 ? flags : undefined,
-    };
-  }
+  const currentContract = offer.role === "current";
   const flags = constraintFlagsForOffer(
     {
       priceType: offer.priceType,
       conditionsDurationMonths: offer.conditionsDurationMonths ?? null,
       publishedEarlyTerminationFee: offer.publishedEarlyTerminationFee === true,
     },
-    input,
+    currentContract ? {} : input,
     horizonMonths,
+    { currentContract },
   );
   return {
     ...offer,
-    conditionsEndBeforeHorizon: conditionsEndBeforeHorizon(offer.conditionsDurationMonths, horizonMonths),
+    conditionsEndBeforeHorizon: currentContract
+      ? false
+      : conditionsEndBeforeHorizon(offer.conditionsDurationMonths, horizonMonths),
     constraintFlags: flags.length > 0 ? flags : undefined,
   };
 }
@@ -499,7 +488,6 @@ export function buildAnnoLuceForecast(options: {
     caveats.push("L'offerta consigliata è variabile: il totale è una previsione con intervallo, non un prezzo bloccato.");
   }
   const priceTypeGap = priceTypeGapFromOffers(compared);
-  const gapSentence = priceTypeGapSentence(priceTypeGap);
   if (bestFixed && bestVariable) {
     caveats.push(
       `Miglior fisso ${round0(bestFixed.annualEur)} € · miglior variabile ${round0(bestVariable.annualEur)} €` +
@@ -508,11 +496,8 @@ export function buildAnnoLuceForecast(options: {
           : ""),
     );
   }
-  if (gapSentence) caveats.push(gapSentence);
-  for (const offer of compared) {
-    for (const flag of offer.constraintFlags ?? []) {
-      caveats.push(`${offer.name}: ${flag}`);
-    }
+  if (options.input.avoid_early_termination_fee === true) {
+    caveats.push(ANNO_LUCE_FEE_DISCLAIMER);
   }
   if (!options.input.cap) {
     caveats.push("Senza CAP confrontiamo solo le offerte valide in tutta Italia.");
@@ -580,7 +565,7 @@ export function buildAnnoLuceForecast(options: {
         ? ANNO_LUCE_CURRENT_KEY
         : (recommended?.offerCode ?? chosenCode),
     horizonMonths,
-    priceTypeGap,
+    priceTypeGap: softPricePreferenceActive(options.input) ? priceTypeGap : undefined,
     verdict: verdictOf(current, recommended, label, horizonMonths),
     assumptions,
     caveats,

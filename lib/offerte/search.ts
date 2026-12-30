@@ -544,6 +544,26 @@ export async function searchOfferteUncached(
   };
 }
 
+/** Fill dettaglio.sconti on selected scan hits the same way searchOfferteUncached does. */
+export function enrichScanHitsWithSconti(
+  hits: ScannedOffer[],
+  dataset: SearchDataset,
+  profile: { consumoKwh: number; potenzaKw: number },
+): ScannedOffer[] {
+  const scontiByOffer = formatScontiMap(
+    hits.flatMap((hit) => (hit.mlOfferId != null ? (dataset.scontiByOffer.get(hit.mlOfferId) ?? []) : [])),
+    profile,
+    mergePctEur(hits),
+  );
+  return hits.map((hit) => ({
+    ...hit,
+    dettaglio: {
+      ...hit.dettaglio,
+      sconti: hit.mlOfferId != null ? (scontiByOffer.get(hit.mlOfferId) ?? []) : hit.dettaglio.sconti,
+    },
+  }));
+}
+
 /** Raw row facts available before any join or bill: for cheap pre-filters (offer alerts). */
 export type OfferScanRow = {
   source: "placet" | "ml";
@@ -1059,7 +1079,7 @@ function formatScontiMap(
   return byOffer;
 }
 
-function vendorLabel(url: string | null, piva: string | null) {
+export function vendorLabel(url: string | null, piva: string | null) {
   if (url) {
     try {
       const href = url.startsWith("http") ? url : `https://${url}`;

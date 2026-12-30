@@ -295,8 +295,10 @@ export function applyForecastParameterUpdate(
   if (patch.cap) next.cap = patch.cap;
   if (patch.price_type) next.price_type = patch.price_type;
   if (patch.preferred_price_type !== undefined) {
-    if (patch.preferred_price_type == null) delete next.preferred_price_type;
-    else next.preferred_price_type = patch.preferred_price_type;
+    if (patch.preferred_price_type == null) {
+      delete next.preferred_price_type;
+      delete next.price_type_tolerance_eur;
+    } else next.preferred_price_type = patch.preferred_price_type;
   }
   if (patch.price_type_tolerance_eur !== undefined) {
     if (patch.price_type_tolerance_eur == null) delete next.price_type_tolerance_eur;

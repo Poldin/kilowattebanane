@@ -193,23 +193,24 @@ export function preferenceRows(forecast: AnnoLuceForecast): ParamsRow[] {
     rows.push({ label: "Potenza", value: `${power.toLocaleString("it-IT", { maximumFractionDigits: 1 })} kW` });
   }
   const price = input?.price_type;
+  const preferred = input?.preferred_price_type;
   if (price === "fixed" || price === "variable") {
     rows.push({
-      label: "Tipo di prezzo",
+      label: "Prezzo",
       value: price === "fixed" ? "Solo fisso" : "Solo variabile",
     });
-  }
-  if (input?.preferred_price_type === "fixed" || input?.preferred_price_type === "variable") {
+  } else if (preferred === "fixed" || preferred === "variable") {
+    const kind = preferred === "fixed" ? "Fisso" : "Variabile";
+    const tolerance = input?.price_type_tolerance_eur;
     rows.push({
-      label: "Preferenza",
-      value: input.preferred_price_type === "fixed" ? "Preferisce fisso" : "Preferisce variabile",
+      label: "Prezzo",
+      value:
+        tolerance != null
+          ? `${kind}, fino a ${tolerance.toLocaleString("it-IT", { maximumFractionDigits: 2 })} € in più`
+          : `Preferibilmente ${kind.toLowerCase()}`,
     });
-  }
-  if (input?.price_type_tolerance_eur != null) {
-    rows.push({
-      label: "Soglia cambio tipo",
-      value: `${input.price_type_tolerance_eur.toLocaleString("it-IT", { maximumFractionDigits: 2 })} €`,
-    });
+  } else {
+    rows.push({ label: "Prezzo", value: "Indifferente" });
   }
   if (input?.min_fixed_duration_months != null) {
     rows.push({
@@ -220,7 +221,7 @@ export function preferenceRows(forecast: AnnoLuceForecast): ParamsRow[] {
   if (input?.avoid_early_termination_fee === true) {
     rows.push({
       label: "Oneri di recesso",
-      value: "Esclude offerte con condizione pubblicata",
+      value: "Esclusi se dichiarati",
     });
   }
   if (input?.band_structure && input.band_structure !== "any") {

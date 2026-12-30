@@ -196,9 +196,6 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     annualEurLow: 1100,
     annualEurHigh: 1280,
     conditionsDurationMonths: 12,
-    constraintFlags: [
-      "Nessuna condizione di oneri di recesso anticipato è pubblicata. Questo non dimostra che non ci siano oneri.",
-    ],
   };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
@@ -216,7 +213,6 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
       preferred_price_type: "fixed",
       price_type_tolerance_eur: 50,
       min_fixed_duration_months: 12,
-      avoid_early_termination_fee: true,
       green_only: true,
       horizon_months: 12,
       compared_offer_codes: ["DOLOMITI120", "FLEXCASA01", "MARTELIUS20"],

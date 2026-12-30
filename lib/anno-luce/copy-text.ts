@@ -91,19 +91,22 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
   if (input.price_type === "fixed" || input.price_type === "variable") {
-    lines.push(`- Tipo di prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
-  }
-  if (input.preferred_price_type) {
-    lines.push(`- Preferenza: ${input.preferred_price_type === "fixed" ? "fisso" : "variabile"}`);
-  }
-  if (input.price_type_tolerance_eur != null) {
-    lines.push(`- Soglia cambio tipo: ${input.price_type_tolerance_eur} €`);
+    lines.push(`- Prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
+  } else if (input.preferred_price_type === "fixed" || input.preferred_price_type === "variable") {
+    const kind = input.preferred_price_type === "fixed" ? "fisso" : "variabile";
+    lines.push(
+      input.price_type_tolerance_eur != null
+        ? `- Prezzo: ${kind}, fino a ${input.price_type_tolerance_eur} € in più`
+        : `- Prezzo: preferibilmente ${kind}`,
+    );
+  } else {
+    lines.push("- Prezzo: indifferente");
   }
   if (input.min_fixed_duration_months != null) {
     lines.push(`- Durata minima fisso: ${input.min_fixed_duration_months} mesi`);
   }
   if (input.avoid_early_termination_fee === true) {
-    lines.push("- Esclude offerte con oneri di recesso anticipato pubblicati");
+    lines.push("- Oneri di recesso: esclusi se dichiarati");
   }
   if (includeNotes) {
     if (input.method_note) lines.push(`- Modalità di calcolo: ${input.method_note}`);

@@ -17,7 +17,7 @@ import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
-import { priceTypeGapSentence } from "@/lib/anno-luce/preferences";
+import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
@@ -200,8 +200,11 @@ export function AnnoLuceStudio({
               {chosen.unavailableReason ?? "Questa offerta non è più sul mercato."}
             </p>
           ) : null}
-          {priceTypeGapSentence(forecast.priceTypeGap) ? (
+          {softPricePreferenceActive(forecast.input ?? {}) && priceTypeGapSentence(forecast.priceTypeGap) ? (
             <p className="mt-2 text-sm leading-snug text-neutral-500">{priceTypeGapSentence(forecast.priceTypeGap)}</p>
+          ) : null}
+          {forecast.input?.avoid_early_termination_fee === true ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
           ) : null}
           <OfferConstraintFlags offer={chosen} />
           {savings != null && forecast.current ? (

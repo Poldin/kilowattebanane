@@ -41,7 +41,7 @@ describe("soft price preference", () => {
     assert.equal(switched?.priceType, "variable");
   });
 
-  it("includes the cheapest offer of both types when there is no tolerance", () => {
+  it("keeps the 3 cheapest offers when no soft preference is set", () => {
     const codes = pickDefaultComparedCodes(
       [
         { code: "V1", priceType: "variable", annualEur: 900 },
@@ -53,9 +53,35 @@ describe("soft price preference", () => {
       9,
       3,
     );
-    assert.deepEqual(codes.includes("F1"), true);
-    assert.deepEqual(codes.includes("V1"), true);
+    assert.deepEqual(codes, ["V1", "V2", "V3"]);
+  });
+
+  it("includes the cheapest offer of both types when a soft preference is set", () => {
+    const codes = pickDefaultComparedCodes(
+      [
+        { code: "V1", priceType: "variable", annualEur: 900 },
+        { code: "V2", priceType: "variable", annualEur: 910 },
+        { code: "V3", priceType: "variable", annualEur: 920 },
+        { code: "F1", priceType: "fixed", annualEur: 980 },
+      ],
+      { preferred_price_type: "fixed" },
+      9,
+      3,
+    );
+    assert.equal(codes.includes("F1"), true);
+    assert.equal(codes.includes("V1"), true);
     assert.equal(codes.length, 3);
+  });
+
+  it("ignores a soft preference under a hard price_type filter", () => {
+    const chosen = pickChosenByPreference(
+      [
+        { priceType: "fixed" as const, annualEur: 1000 },
+        { priceType: "variable" as const, annualEur: 900 },
+      ],
+      { price_type: "variable", preferred_price_type: "fixed", price_type_tolerance_eur: 200 },
+    );
+    assert.equal(chosen?.priceType, "variable");
   });
 
   it("keeps a hard price_type filter from forcing the other type", () => {
@@ -112,7 +138,7 @@ describe("duration and early termination filters", () => {
       { avoid_early_termination_fee: true },
       12,
     );
-    assert.match(flags.join(" "), /non dimostra che non ci siano oneri/);
+    assert.equal(flags.some((flag) => /non dimostra/.test(flag)), false);
   });
 
   it("flags conditions that end before the estimate horizon", () => {
@@ -121,7 +147,26 @@ describe("duration and early termination filters", () => {
       {},
       18,
     );
-    assert.match(flags.join(" "), /12 mesi, meno dei 18 mesi/);
+    assert.match(flags.join(" "), /Le condizioni durano 12 mesi, meno dei 18 della stima/);
+  });
+
+  it("does not put a horizon flag on the current contract", () => {
+    const flags = constraintFlagsForOffer(
+      { priceType: "fixed", conditionsDurationMonths: 12, publishedEarlyTerminationFee: false },
+      {},
+      18,
+      { currentContract: true },
+    );
+    assert.equal(flags.length, 0);
+  });
+
+  it("flags a listed offer that misses a hard price_type filter", () => {
+    const flags = constraintFlagsForOffer(
+      { priceType: "variable", conditionsDurationMonths: 12, publishedEarlyTerminationFee: false },
+      { price_type: "fixed" },
+      12,
+    );
+    assert.match(flags.join(" "), /solo fisso/);
   });
 });
 
@@ -148,7 +193,26 @@ describe("preference persistence and old snapshots", () => {
       now: new Date("2027-01-10T10:00:00+01:00"),
     });
     assert.equal(cleared.preferred_price_type, undefined);
+    assert.equal(cleared.price_type_tolerance_eur, undefined);
     assert.equal(cleared.avoid_early_termination_fee, undefined);
+  });
+
+  it("keeps the automatic default selection when only preferences change", () => {
+    const stored = {
+      monthly_kwh: [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210],
+      customer_type: "household" as const,
+      offer_selection: "default" as const,
+    };
+    const next = applyForecastParameterUpdate(
+      stored,
+      { preferred_price_type: "fixed", min_fixed_duration_months: 24 },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(next.offer_selection, "default");
+    assert.equal(next.compared_offer_codes, undefined);
+    assert.equal(next.chosen_offer_code, undefined);
+    assert.equal(next.preferred_price_type, "fixed");
+    assert.equal(next.min_fixed_duration_months, 24);
   });
 
   it("still reads an older snapshot that has none of the new fields", () => {

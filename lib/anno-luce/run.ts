@@ -27,7 +27,15 @@ import { kernelFromRow, type OfferKernel } from "@/lib/offerte/kernel";
 import { compareOfferFacts } from "@/lib/offerte/metrics";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { loadParametriMap, regulatedStack } from "@/lib/offerte/regulated";
-import { scanOffers, type OfferteSearchHit, type OfferteSearchQuery, type ScannedOffer } from "@/lib/offerte/search";
+import {
+  enrichScanHitsWithSconti,
+  scanOffers,
+  vendorLabel,
+  type OfferteSearchHit,
+  type OfferteSearchQuery,
+  type ScannedOffer,
+  type SearchDataset,
+} from "@/lib/offerte/search";
 import { loadLatestPunShape } from "@/lib/offerte/shape";
 import type { ScontoInput } from "@/lib/offerte/sconto";
 
@@ -80,31 +88,24 @@ function rankScannedHits(hits: ScannedOffer[]) {
   });
 }
 
-async function loadPublishedFeeOfferIds(offerIds: number[]) {
-  const ids = [...new Set(offerIds.filter((id) => id > 0))];
+function feeIdsFromDataset(dataset: SearchDataset | null) {
   const published = new Set<number>();
-  if (ids.length === 0) return published;
-  const client = offerteReadClient();
-  for (let i = 0; i < ids.length; i += 200) {
-    const slice = ids.slice(i, i + 200);
-    const { data, error } = await client
-      .from("po_ml_e_condizioni")
-      .select("offer_id, tipologia")
-      .in("offer_id", slice);
-    if (error) throw new Error(error.message);
-    const byOffer = new Map<number, string[]>();
-    for (const row of data ?? []) {
-      const offerId = Number((row as { offer_id?: unknown }).offer_id);
-      if (!Number.isFinite(offerId)) continue;
-      const list = byOffer.get(offerId) ?? [];
-      list.push(String((row as { tipologia?: unknown }).tipologia ?? ""));
-      byOffer.set(offerId, list);
-    }
-    for (const [offerId, tipologie] of byOffer) {
-      if (hasPublishedEarlyTerminationFee(tipologie)) published.add(offerId);
-    }
+  if (!dataset) return published;
+  for (const [offerId, rows] of dataset.condizioniByOffer) {
+    if (hasPublishedEarlyTerminationFee(rows.map((row) => row.tipologia))) published.add(offerId);
   }
   return published;
+}
+
+async function offerHasPublishedFee(offerId: number) {
+  if (!(offerId > 0)) return false;
+  const { data, error } = await offerteReadClient()
+    .from("po_ml_e_condizioni")
+    .select("tipologia")
+    .eq("offer_id", offerId)
+    .in("tipologia", ["05", "5"]);
+  if (error) throw new Error(error.message);
+  return hasPublishedEarlyTerminationFee((data ?? []).map((row) => String((row as { tipologia?: unknown }).tipologia ?? "")));
 }
 
 function factsFromHit(hit: ScannedOffer, feeIds: Set<number>) {
@@ -178,7 +179,7 @@ async function loadOfferListing(codOfferta: string): Promise<{
   };
   const ml = await pick(
     "po_ml_offerte_e",
-    "id, nome_offerta, denominazione, url_offerta, is_current, is_listed, valid_from, valid_to, durata",
+    "id, nome_offerta, p_iva, url_sito_venditore, url_offerta, is_current, is_listed, valid_from, valid_to, durata",
   );
   const row =
     ml ??
@@ -197,9 +198,16 @@ async function loadOfferListing(codOfferta: string): Promise<{
   const rawDurata = typeof row.durata === "number" ? row.durata : row.durata == null ? null : Number(row.durata);
   const conditionsDurationMonths =
     source === "placet" ? 12 : rawDurata != null && Number.isFinite(rawDurata) && rawDurata > 0 ? rawDurata : null;
+  const seller =
+    source === "ml"
+      ? vendorLabel(
+          String(row.url_sito_venditore ?? "").trim() || null,
+          String(row.p_iva ?? "").trim() || null,
+        )
+      : String(row.denominazione ?? "").trim() || null;
   return {
     name: String(row.nome_offerta ?? "").trim() || code,
-    seller: String(row.denominazione ?? "").trim() || null,
+    seller,
     url: String(row.url_offerta ?? "").trim() || null,
     active,
     source,
@@ -287,10 +295,10 @@ async function bundleFromCode(
       priced: false,
     };
   }
-  const [sconti, highlights, feeIds] = await Promise.all([
+  const [sconti, highlights, publishedFee] = await Promise.all([
     loadSconti(kernel),
     loadHighlights(kernel.codOfferta),
-    listing?.source === "ml" ? loadPublishedFeeOfferIds([listing.offerId]) : Promise.resolve(new Set<number>()),
+    listing?.source === "ml" ? offerHasPublishedFee(listing.offerId) : Promise.resolve(false),
   ]);
   const unavailable = role !== "current" && listing != null && !listing.active;
   return {
@@ -305,7 +313,7 @@ async function bundleFromCode(
     unavailableReason: unavailable ? "Questa offerta non è più sul mercato." : null,
     priced: true,
     conditionsDurationMonths: listing?.conditionsDurationMonths ?? null,
-    publishedEarlyTerminationFee: listing?.source === "ml" && feeIds.has(listing.offerId),
+    publishedEarlyTerminationFee: publishedFee,
   };
 }
 
@@ -313,6 +321,8 @@ async function comparedBundlesFor(
   input: AnnoLuceInput,
   searchHits: ScannedOffer[],
   feeIds: Set<number>,
+  dataset: SearchDataset | null,
+  profile: { consumoKwh: number; potenzaKw: number },
 ): Promise<AnnoLuceOfferBundle[]> {
   const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
   const limit = maxOffersForInput(input);
@@ -361,7 +371,11 @@ async function comparedBundlesFor(
     throw new Error("Si possono confrontare al massimo 10 offerte in totale.");
   }
 
-  const byCode = new Map(searchHits.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
+  const selectedHits = codes
+    .map((code) => searchHits.find((hit) => normalizeOfferCode(hit.codOfferta) === code))
+    .filter((hit): hit is ScannedOffer => Boolean(hit));
+  const enriched = dataset ? enrichScanHitsWithSconti(selectedHits, dataset, profile) : selectedHits;
+  const byCode = new Map(enriched.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
   const bundles = await Promise.all(
     codes.map(async (code) => {
       const hit = byCode.get(code);
@@ -423,10 +437,11 @@ export async function runAnnoLuceForecast(
     queryFor(input, yearKwh, powerKw, consumption.calendarShares, consumption.fasciaShares),
   );
   const rankedHits = rankScannedHits(scan.hits);
-  const feeIds = await loadPublishedFeeOfferIds(
-    rankedHits.map((hit) => hit.mlOfferId).filter((id): id is number => id != null),
-  );
-  const comparedBundles = await comparedBundlesFor(input, rankedHits, feeIds);
+  const feeIds = feeIdsFromDataset(scan.dataset);
+  const comparedBundles = await comparedBundlesFor(input, rankedHits, feeIds, scan.dataset, {
+    consumoKwh: yearKwh,
+    potenzaKw: powerKw,
+  });
   const comparedPriced = comparedBundles;
   const bestFixed =
     comparedPriced.find((bundle) => !bundle.kernel.variabile && !bundle.unavailable) ??

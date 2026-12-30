@@ -43,12 +43,25 @@ export function hasPublishedEarlyTerminationFee(tipologie: Array<string | null |
   });
 }
 
-export function preferredPriceTypeOf(input: Pick<AnnoLuceInput, "preferred_price_type">) {
+export function hardPriceFilterOf(input: Pick<AnnoLuceInput, "price_type">) {
+  return input.price_type === "fixed" || input.price_type === "variable" ? input.price_type : undefined;
+}
+
+export function preferredPriceTypeOf(
+  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type">,
+) {
+  if (hardPriceFilterOf(input)) return undefined;
   return parsePreferredPriceType(input.preferred_price_type);
 }
 
+export function softPricePreferenceActive(
+  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type">,
+) {
+  return preferredPriceTypeOf(input) != null;
+}
+
 export function toleranceEurOf(
-  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur">,
+  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur" | "price_type">,
 ) {
   if (!preferredPriceTypeOf(input)) return undefined;
   return parseToleranceEur(input.price_type_tolerance_eur);
@@ -58,7 +71,7 @@ export function toleranceEurOf(
 export function rankingCostEur(
   annualEur: number,
   priceType: AnnoLucePriceType,
-  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur">,
+  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur" | "price_type">,
 ) {
   const preferred = preferredPriceTypeOf(input);
   const tolerance = toleranceEurOf(input);
@@ -85,35 +98,33 @@ export function conditionsEndBeforeHorizon(
   return durationMonths != null && durationMonths > 0 && durationMonths < horizonMonths;
 }
 
+export const ANNO_LUCE_FEE_DISCLAIMER =
+  "Se un'offerta non dichiara oneri di recesso, questo non dimostra che non ce ne siano.";
+
 export function constraintFlagsForOffer(
   facts: OfferPreferenceFacts,
-  input: Pick<AnnoLuceInput, "min_fixed_duration_months" | "avoid_early_termination_fee">,
+  input: Pick<AnnoLuceInput, "min_fixed_duration_months" | "avoid_early_termination_fee" | "price_type">,
   horizonMonths: number,
+  options: { currentContract?: boolean } = {},
 ): string[] {
   const flags: string[] = [];
-  if (conditionsEndBeforeHorizon(facts.conditionsDurationMonths, horizonMonths)) {
-    flags.push(
-      `Le condizioni economiche durano ${facts.conditionsDurationMonths} mesi, meno dei ${horizonMonths} mesi della stima.`,
-    );
+  if (!options.currentContract && conditionsEndBeforeHorizon(facts.conditionsDurationMonths, horizonMonths)) {
+    flags.push(`Le condizioni durano ${facts.conditionsDurationMonths} mesi, meno dei ${horizonMonths} della stima.`);
   }
   const minDuration = parseMinFixedDurationMonths(input.min_fixed_duration_months);
-  if (minDuration != null && facts.priceType === "fixed") {
+  if (!options.currentContract && minDuration != null && facts.priceType === "fixed") {
     if (facts.conditionsDurationMonths == null) {
-      flags.push(
-        `Durata delle condizioni non indicata: non si può confermare il minimo di ${minDuration} mesi.`,
-      );
+      flags.push(`Durata non indicata: non si può confermare il minimo di ${minDuration} mesi.`);
     } else if (facts.conditionsDurationMonths < minDuration) {
-      flags.push(
-        `Durata delle condizioni ${facts.conditionsDurationMonths} mesi, sotto il minimo di ${minDuration} mesi.`,
-      );
+      flags.push(`Le condizioni durano ${facts.conditionsDurationMonths} mesi, sotto il minimo di ${minDuration}.`);
     }
   }
+  const hard = hardPriceFilterOf(input);
+  if (!options.currentContract && hard && facts.priceType !== hard) {
+    flags.push(hard === "fixed" ? "Prezzo variabile, mentre il filtro è solo fisso." : "Prezzo fisso, mentre il filtro è solo variabile.");
+  }
   if (facts.publishedEarlyTerminationFee) {
-    flags.push("Il Portale Offerte pubblica una condizione di oneri di recesso anticipato.");
-  } else if (input.avoid_early_termination_fee === true) {
-    flags.push(
-      "Nessuna condizione di oneri di recesso anticipato è pubblicata. Questo non dimostra che non ci siano oneri.",
-    );
+    flags.push("Prevede oneri di recesso anticipato.");
   }
   return flags;
 }
@@ -180,8 +191,7 @@ export function pickDefaultComparedCodes(
     selected.push(candidate);
   }
 
-  const hardFilter = input.price_type === "fixed" || input.price_type === "variable";
-  if (hardFilter) return selected.map((item) => item.code);
+  if (!softPricePreferenceActive(input)) return selected.map((item) => item.code);
 
   const cheapestFixed = ranked.find((item) => item.priceType === "fixed");
   const cheapestVariable = ranked.find((item) => item.priceType === "variable");
@@ -206,7 +216,7 @@ export function pickDefaultComparedCodes(
 
 export function pickChosenByPreference<T extends { priceType: AnnoLucePriceType; annualEur: number }>(
   offers: T[],
-  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur">,
+  input: Pick<AnnoLuceInput, "preferred_price_type" | "price_type_tolerance_eur" | "price_type">,
 ): T | null {
   if (offers.length === 0) return null;
   return offers.reduce((best, offer) => {
