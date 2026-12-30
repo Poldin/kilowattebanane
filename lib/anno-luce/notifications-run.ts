@@ -254,10 +254,12 @@ async function collectOfferWatches(
     progressed = true;
     let next = snapshot;
     try {
-      next = (await loadOfferWatchSnapshot(String(raw.offer_code))) ?? {
-        ...snapshot,
-        active: false,
-      };
+      next = String(raw.offer_code).toUpperCase().startsWith("CUSTOM_")
+        ? snapshot
+        : ((await loadOfferWatchSnapshot(String(raw.offer_code))) ?? {
+            ...snapshot,
+            active: false,
+          });
     } catch (error) {
       console.error("anno-luce offer watch", error instanceof Error ? error.message : "error");
       continue;

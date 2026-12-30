@@ -179,7 +179,7 @@ export function comparedOfferCount(
 ) {
   const current = currentId ?? null;
   const agent = state.agentOfferCodes.filter((code) => code !== current).length;
-  const custom = state.customOffers.filter((offer) => offer.id !== current).length;
+  const custom = state.customOffers.filter((offer) => offer.id !== current && offer.id !== normalizeCustomOfferId(current)).length;
   return platformCount + agent + custom;
 }
 
@@ -206,10 +206,15 @@ export function applyComparedOfferPatch(
 },
 ): AnnoLuceInput {
   const next: AnnoLuceInput = { ...stored };
-  const currentCode =
-    next.current_offer_id === null
-      ? null
-      : normalizeOfferCode(next.current_offer_id ?? undefined) ?? normalizeOfferCode(next.current_offer?.offer_code);
+  const pendingCurrent = next.current_offer_id === null ? null : (next.current_offer_id ?? next.current_offer?.offer_code ?? null);
+  const currentCode = pendingCurrent
+    ? (normalizeCustomOfferId(pendingCurrent) &&
+      (next.custom_offers ?? []).some((offer) => offer.id === normalizeCustomOfferId(pendingCurrent))
+        ? normalizeCustomOfferId(pendingCurrent)
+        : isCustomOfferId(pendingCurrent)
+          ? normalizeCustomOfferId(pendingCurrent)
+          : normalizeOfferCode(pendingCurrent))
+    : null;
   let state = comparedOfferState(stored);
 
   if (patch.offer_selection === "default") {
@@ -241,13 +246,14 @@ export function applyComparedOfferPatch(
   if (removed.size) {
     for (const code of removed) {
       const wasAgent = state.agentOfferCodes.includes(code);
-      const wasCustom = state.customOffers.some((offer) => offer.id === code);
+      const customId = normalizeCustomOfferId(code);
+      const wasCustom = state.customOffers.some((offer) => offer.id === code || offer.id === customId);
       const wasPlatform = shownPlatform.has(code);
       if (!wasAgent && !wasCustom && !wasPlatform) {
         throw new Error(`L'offerta ${code} non è nella lista confrontata.`);
       }
       state.agentOfferCodes = state.agentOfferCodes.filter((item) => item !== code);
-      state.customOffers = state.customOffers.filter((offer) => offer.id !== code);
+      state.customOffers = state.customOffers.filter((offer) => offer.id !== code && offer.id !== customId);
       if (!state.excludedOfferCodes.includes(code)) state.excludedOfferCodes.push(code);
       if (wasPlatform) state.platformOfferCount = Math.max(0, state.platformOfferCount - 1);
     }
@@ -280,7 +286,7 @@ export function applyComparedOfferPatch(
 
   const reserved =
     state.agentOfferCodes.filter((code) => code !== currentCode).length +
-    state.customOffers.filter((offer) => offer.id !== currentCode).length;
+    state.customOffers.filter((offer) => offer.id !== currentCode && offer.id !== normalizeCustomOfferId(currentCode)).length;
   const freeSlots = Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved - state.platformOfferCount);
   if (typeof patch.add_platform_offers === "number" && Number.isFinite(patch.add_platform_offers)) {
     const extra = Math.max(0, Math.round(patch.add_platform_offers));

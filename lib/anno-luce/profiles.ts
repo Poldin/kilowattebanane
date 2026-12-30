@@ -66,7 +66,29 @@ function monthlyKwhHasTotals(monthly: Array<number | AnnoLuceMonthKwh>) {
 }
 
 function bandSumTolerance(kwh: number) {
-  return Math.max(0.05, Math.abs(kwh) * 0.005);
+  return Math.max(2, Math.abs(kwh) * 0.02);
+}
+
+function bandKwhSum(row: { f1?: number; f2?: number; f3?: number }) {
+  return (row.f1 ?? 0) + (row.f2 ?? 0) + (row.f3 ?? 0);
+}
+
+/** Fill omitted monthly kWh from F1+F2+F3 when every month with bands is complete. */
+export function monthlyKwhWithBandTotals(
+  monthly: Array<number | AnnoLuceMonthKwh>,
+  annualKwh?: number,
+) {
+  const anyKwh = monthlyKwhHasTotals(monthly);
+  const allBands =
+    monthly.length > 0 &&
+    monthly.every((item) => typeof item !== "number" && hasCompleteBands(item));
+  // Shares-only: annual total is set and no month has kWh. Empty months stay empty and fall back.
+  if (!anyKwh && (annualKwh != null || !allBands)) return monthly;
+  return monthly.map((item) => {
+    if (typeof item === "number") return item;
+    if (item.kwh != null || !hasCompleteBands(item)) return item;
+    return { ...item, kwh: bandKwhSum(item) };
+  });
 }
 
 function sharesClose(a: FasciaShares, b: FasciaShares) {
@@ -184,8 +206,9 @@ export function consumptionInputError(input: {
   const monthly = input.monthly_kwh;
   if (!monthly?.length) return null;
 
-  const hasTotals = monthlyKwhHasTotals(monthly);
-  const missingTotals = monthly.some((item) => {
+  const filled = monthlyKwhWithBandTotals(monthly, input.annual_consumption_kwh);
+  const hasTotals = monthlyKwhHasTotals(filled);
+  const missingTotals = filled.some((item) => {
     const kwh = monthKwhOf(item);
     return !(typeof kwh === "number" && Number.isFinite(kwh));
   });
@@ -196,8 +219,8 @@ export function consumptionInputError(input: {
     // Default 2,700 kWh is allowed: shares-only months still apply on top of the default profile.
   }
 
-  for (let index = 0; index < monthly.length; index++) {
-    const item = monthly[index]!;
+  for (let index = 0; index < filled.length; index++) {
+    const item = filled[index]!;
     const row = asMonthRow(item);
     const present = bandCount(row);
     if (present > 0 && present < 3) {
@@ -241,8 +264,11 @@ export function distributeConsumption(options: {
 } {
   const fallback = fallbackShares(options.consumptionByBand);
 
-  if (options.monthlyKwh && monthlyKwhHasTotals(options.monthlyKwh)) {
-    const rows = mapMonthlyRows(options.monthlyKwh, options.window);
+  const monthlyRows = options.monthlyKwh
+    ? monthlyKwhWithBandTotals(options.monthlyKwh, options.annualKwh)
+    : undefined;
+  if (monthlyRows && monthlyKwhHasTotals(monthlyRows)) {
+    const rows = mapMonthlyRows(monthlyRows, options.window);
     if (rows.some((row) => !Number.isFinite(row.kwh) || (row.kwh ?? 0) < 0)) {
       throw new Error("monthly_kwh contiene valori non validi.");
     }
@@ -267,8 +293,8 @@ export function distributeConsumption(options: {
   const annualKwh = kwhByMonth.reduce((sum, value) => sum + value, 0);
 
   let fasciaSharesByMonth = options.window.map(() => fallback);
-  if (options.monthlyKwh?.length) {
-    const rows = mapMonthlyRows(options.monthlyKwh, options.window);
+  if (monthlyRows?.length) {
+    const rows = mapMonthlyRows(monthlyRows, options.window);
     fasciaSharesByMonth = rows.map((row) => sharesFromBands(row, fallback));
   }
 

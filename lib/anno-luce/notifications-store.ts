@@ -322,6 +322,9 @@ export async function followOffer(userId: string, forecastId: string, offerCode:
   if (current.length >= MAX_OFFER_WATCHES_PER_FORECAST) {
     return { ok: false as const, error: "Stai già seguendo troppe offerte su questa stima." };
   }
+  if (code.startsWith("CUSTOM_")) {
+    return { ok: false as const, error: "Un'offerta personalizzata non si segue con un codice del Portale Offerte." };
+  }
   const snapshot = await loadOfferWatchSnapshot(code);
   if (!snapshot) return { ok: false as const, error: "Offerta non trovata." };
   if (!snapshot.active) return { ok: false as const, error: "Questa offerta non è più sul mercato." };

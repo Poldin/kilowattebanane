@@ -539,6 +539,7 @@ export function buildAnnoLuceForecast(options: {
     method_note: sanitizeEstimateText(options.input.method_note, ANNO_LUCE_METHOD_NOTE_MAX),
     estimate_notes: sanitizeEstimateText(options.input.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
     preference_notes: sanitizeEstimateText(options.input.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX),
+    current_offer_notice: undefined,
   };
 
   return {

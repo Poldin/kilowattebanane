@@ -1,8 +1,7 @@
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
-import { applyComparedOfferPatch } from "@/lib/anno-luce/compared-offers";
-import { applyCurrentDesignation } from "@/lib/anno-luce/current-designation";
+import { prepareCreatedForecastInput } from "@/lib/anno-luce/current-designation";
 import { consumptionInputError } from "@/lib/anno-luce/profiles";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
@@ -289,15 +288,11 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         const saveToAccount =
           Boolean(signedIn) && args.one_off !== true && !linkCode && !updateToken;
 
-        const prepared = applyComparedOfferPatch(input, input);
-        const designated =
-          args.current_offer_id !== undefined || parsed.current_offer
-            ? applyCurrentDesignation(
-                prepared,
-                args.current_offer_id === null ? null : parsed.current_offer_id,
-                parsed.current_offer,
-              )
-            : prepared;
+        const designated = prepareCreatedForecastInput(
+          input,
+          args.current_offer_id === null ? null : parsed.current_offer_id,
+          parsed.current_offer,
+        );
         const forecast = await runAnnoLuceForecast(designated);
         const saved = await saveAnnoLuceSnapshot(forecast);
         let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;

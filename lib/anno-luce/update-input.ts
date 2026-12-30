@@ -1,4 +1,4 @@
-import { applyCurrentDesignation, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
+import { applyCurrentDesignation, clearCurrentIfRemoved, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
 import { consumptionInputError } from "@/lib/anno-luce/profiles";
 import { romeDay } from "@/lib/anno-luce/day";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
@@ -32,7 +32,6 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     green_only: input.green_only,
     current_offer: input.current_offer,
     current_offer_id: input.current_offer_id,
-    current_offer_notice: input.current_offer_notice,
     horizon_months: input.horizon_months,
     compared_offer_codes: input.compared_offer_codes,
     offer_selection: input.offer_selection,
@@ -330,14 +329,15 @@ export function applyForecastParameterUpdate(
     next.consumption_from_profile = undefined;
   } else if (patch.annual_consumption_kwh != null) {
     next.annual_consumption_kwh = patch.annual_consumption_kwh;
-    next.monthly_kwh = undefined;
+    const sharesOnly =
+      Boolean(next.monthly_kwh?.length) &&
+      next.monthly_kwh!.every((item) => typeof item !== "number" && item.kwh == null);
+    if (!sharesOnly) next.monthly_kwh = undefined;
     next.consumption_from_profile = undefined;
   }
   if (patch.consumption_by_band) {
     const consumptionError = consumptionInputError({
-      monthly_kwh: next.monthly_kwh,
       consumption_by_band: patch.consumption_by_band,
-      annual_consumption_kwh: next.annual_consumption_kwh,
     });
     if (consumptionError) throw new Error(consumptionError);
     next.consumption_by_band = patch.consumption_by_band;
@@ -377,17 +377,24 @@ export function applyForecastParameterUpdate(
     next.preference_notes = sanitizeEstimateText(patch.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
   }
   const previousHorizon = horizonOf(stored);
-  let selected = applyOfferSelectionPatch(next, patch);
+  let selected = applyOfferSelectionPatch(
+    {
+      ...next,
+      current_offer_id:
+        patch.current_offer_id !== undefined
+          ? patch.current_offer_id
+          : patch.current_offer?.offer_code ?? next.current_offer_id,
+    },
+    patch,
+  );
+  selected = clearCurrentIfRemoved(selected, [
+    ...(patch.remove_offer_codes ?? []),
+    ...(patch.remove_custom_offer_ids ?? []),
+  ]);
   if (patch.current_offer_id !== undefined || patch.current_offer) {
     selected = applyCurrentDesignation(selected, patch.current_offer_id, patch.current_offer);
   } else {
     selected = syncCurrentOfferFromDesignation(selected);
-    if (
-      selected.current_offer_id &&
-      patch.remove_custom_offer_ids?.some((id) => id.toUpperCase() === selected.current_offer_id)
-    ) {
-      selected = applyCurrentDesignation(selected, null);
-    }
   }
   const nextHorizon = horizonOf(selected);
   if (selected.monthly_kwh && nextHorizon !== previousHorizon) {

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { applyComparedOfferPatch, prepareComparedOfferInput } from "@/lib/anno-luce/compared-offers";
-import { applyCurrentDesignation, designatedCurrentId, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
+import {
+  applyCurrentDesignation,
+  designatedCurrentId,
+  prepareCreatedForecastInput,
+  syncCurrentOfferFromDesignation,
+} from "@/lib/anno-luce/current-designation";
 import { applyForecastParameterUpdate } from "@/lib/anno-luce/update-input";
 import { notesForOffer } from "@/lib/anno-luce/selection";
 import { currentTariffRows } from "@/lib/anno-luce/params-panel";
@@ -63,6 +68,55 @@ function kernel(): OfferKernel {
 }
 
 describe("current contract designation", () => {
+  it("does not duplicate a legacy manual current contract on create", () => {
+    const manual = { price_type: "fixed" as const, energy_eur_kwh: 0.18, pcv_eur_year: 144 };
+    const created = prepareCreatedForecastInput({ current_offer: manual, annual_consumption_kwh: 2700 }, undefined, manual);
+    assert.equal(created.custom_offers?.length ?? 0, 0);
+    assert.equal(created.current_offer?.energy_eur_kwh, 0.18);
+    assert.equal(created.current_offer_notice, undefined);
+  });
+
+  it("replaces a legacy manual current contract in place", () => {
+    const stored = {
+      current_offer: { price_type: "fixed" as const, energy_eur_kwh: 0.18, pcv_eur_year: 144 },
+      platform_offer_count: 0,
+      agent_offer_codes: [] as string[],
+      customer_type: "household" as const,
+      start_month: "2027-01",
+    };
+    const updated = applyForecastParameterUpdate(
+      stored,
+      { current_offer: { price_type: "fixed", energy_eur_kwh: 0.16, pcv_eur_year: 144 } },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(updated.custom_offers?.length ?? 0, 0);
+    assert.equal(updated.current_offer?.energy_eur_kwh, 0.16);
+  });
+
+  it("does not copy the previous manual prices onto a designated Portale code", () => {
+    const switched = applyCurrentDesignation(
+      {
+        current_offer: { price_type: "fixed", energy_eur_kwh: 0.18, pcv_eur_year: 144, discount_eur: 30 },
+        platform_offer_count: 0,
+        agent_offer_codes: [],
+      },
+      "PORTALE1",
+    );
+    assert.deepEqual(switched.current_offer, { offer_code: "PORTALE1" });
+  });
+
+  it("finds a custom offer from an unprefixed current_offer_id", () => {
+    const created = applyComparedOfferPatch(
+      {},
+      {
+        platform_offer_count: 0,
+        add_custom_offers: [{ id: "HOME", name: "Casa", price_type: "fixed", energy_eur_kwh: 0.12, pcv_eur_year: 80 }],
+      },
+    );
+    const designated = applyCurrentDesignation(created, "HOME");
+    assert.equal(designated.current_offer_id, "CUSTOM_HOME");
+  });
+
   it("designates a compared code, keeps it out of the 10 slots, and moves the previous current into the list", () => {
     const created = applyComparedOfferPatch(
       { current_offer: { offer_code: "OLDCODE1" }, current_offer_id: "OLDCODE1" },
@@ -185,6 +239,24 @@ describe("current contract designation", () => {
     assert.equal(forecast.current?.seller, "Venditore");
     assert.equal(forecast.current?.offerCode, "CUSTOM_HOME");
     assert.equal(forecast.offers?.some((offer) => offer.role !== "current" && offer.offerCode === "CUSTOM_HOME"), false);
+  });
+
+  it("keeps shares-only splits when the annual total changes", () => {
+    const shares = Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 }));
+    const next = applyForecastParameterUpdate(
+      {
+        annual_consumption_kwh: 2400,
+        monthly_kwh: shares,
+        household_profile: "standard",
+        customer_type: "household",
+        start_month: "2027-01",
+      },
+      { annual_consumption_kwh: 3000, household_profile: "pompa_di_calore" },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(next.annual_consumption_kwh, 3000);
+    assert.deepEqual(next.monthly_kwh, shares);
+    assert.equal(next.household_profile, "pompa_di_calore");
   });
 
   it("recomputes stored compared offers twice without changing the designated current contract", () => {

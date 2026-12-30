@@ -105,6 +105,27 @@ describe("per-month fascia splits", () => {
     assert.equal(constant.fasciaSharesByMonth.every((shares) => Math.abs(shares.f1 - 0.5) < 1e-9), true);
   });
 
+  it("fills omitted kWh from complete band totals and keeps shares-only empty months", () => {
+    const window = buildWindowMonths("2027-01");
+    const fromBands = distributeConsumption({
+      window,
+      monthlyKwh: Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 })),
+      householdProfile: "standard",
+    });
+    assert.equal(fromBands.consumptionSource, "monthly");
+    assert.equal(fromBands.kwhByMonth[0], 100);
+
+    const shares = distributeConsumption({
+      window,
+      annualKwh: 2400,
+      householdProfile: "standard",
+      monthlyKwh: Array.from({ length: 12 }, (_, index) => (index === 0 ? { f1: 1, f2: 1, f3: 1 } : {})),
+    });
+    assert.equal(shares.consumptionSource, "annual");
+    assert.ok(Math.abs(shares.fasciaSharesByMonth[0]!.f1 - 1 / 3) < 1e-9);
+    assert.equal(shares.fasciaSharesByMonth[1]!.f1, 0.33);
+  });
+
   it("accepts per-month shares when consumption comes from the annual total", () => {
     const window = buildWindowMonths("2027-01");
     const distributed = distributeConsumption({
@@ -149,6 +170,18 @@ describe("per-month fascia splits", () => {
         monthly_kwh: Array.from({ length: 12 }, () => ({ kwh: 100, f1: 10, f2: 10, f3: 10 })),
       }) ?? "",
       /non coincide/,
+    );
+    assert.equal(
+      consumptionInputError({
+        monthly_kwh: Array.from({ length: 12 }, () => ({ kwh: 100, f1: 33, f2: 31, f3: 35 })),
+      }),
+      null,
+    );
+    assert.equal(
+      consumptionInputError({
+        monthly_kwh: Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 })),
+      }),
+      null,
     );
   });
 

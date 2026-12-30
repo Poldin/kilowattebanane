@@ -485,7 +485,7 @@ export async function runAnnoLuceForecast(
       custom: true,
       priced: true,
     };
-  } else if (currentCode) {
+  } else if (currentCode && !currentCode.toUpperCase().startsWith("CUSTOM_")) {
     try {
       currentBundle = await bundleFromCode(currentCode, "current");
     } catch {

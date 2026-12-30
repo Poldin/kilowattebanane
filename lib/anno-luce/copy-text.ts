@@ -79,7 +79,14 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
   const monthly = input.monthly_kwh;
   const lines = [
     monthly?.length
-      ? `- Consumo mensile (kWh): ${monthly.map((item) => (typeof item === "number" ? item : item.kwh)).join(", ")}`
+      ? `- Consumo mensile (kWh): ${monthly
+          .map((item) => {
+            if (typeof item === "number") return item;
+            if (item.kwh != null) return item.kwh;
+            if (item.f1 != null && item.f2 != null && item.f3 != null) return item.f1 + item.f2 + item.f3;
+            return "—";
+          })
+          .join(", ")}`
       : `- Consumo annuo: ${input.annual_consumption_kwh ?? yearlyFromPeriod(forecast.profile.annualKwh, forecast.window.months.length)} kWh`,
     `- Consumo del periodo: ${forecast.profile.annualKwh} kWh`,
     `- Periodo: ${forecast.window.months.length} mesi`,

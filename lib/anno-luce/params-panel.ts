@@ -66,9 +66,9 @@ export function fasciaSentence(forecast: AnnoLuceForecast) {
   const shares = forecast.profile.fasciaShares;
   const kind = fasciaProvided(forecast) ? "Ripartizione fornita" : "Ripartizione standard";
   if (fasciaVaries(forecast)) {
-    return `${kind} per mese: media F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+    return `${kind} per mese, F1/F2/F3 in %: media F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
   }
-  return `${kind}: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+  return `${kind}, F1/F2/F3 in %: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
 }
 
 export function fasciaMonthCells(forecast: AnnoLuceForecast) {

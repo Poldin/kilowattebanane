@@ -1,33 +1,43 @@
 import {
+  applyComparedOfferPatch,
   comparedOfferState,
   isCustomOfferId,
   normalizeCustomOfferId,
   sanitizeCustomOffer,
 } from "@/lib/anno-luce/compared-offers";
 import { currentOfferHasManualPrices, currentOfferReady } from "@/lib/anno-luce/current-offer";
-import { ANNO_LUCE_MAX_OFFERS, normalizeOfferCode } from "@/lib/anno-luce/selection";
+import {
+  ANNO_LUCE_CURRENT_KEY,
+  ANNO_LUCE_MAX_OFFERS,
+  normalizeOfferCode,
+  sanitizeOfferNotes,
+} from "@/lib/anno-luce/selection";
 import type { AnnoLuceCurrentOfferInput, AnnoLuceCustomOfferInput, AnnoLuceInput } from "@/lib/anno-luce/types";
 
-export function normalizeCurrentOfferId(raw: string | null | undefined) {
+export function resolveCurrentOfferId(input: AnnoLuceInput, raw: string | null | undefined) {
   if (raw == null) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (isCustomOfferId(trimmed) || trimmed.toUpperCase().startsWith("CUSTOM_")) {
-    return normalizeCustomOfferId(trimmed);
-  }
+  const customId = normalizeCustomOfferId(trimmed);
+  const customs = input.custom_offers ?? [];
+  if (customId && customs.some((offer) => normalizeCustomOfferId(offer.id) === customId)) return customId;
+  if (isCustomOfferId(trimmed)) return customId;
   return normalizeOfferCode(trimmed);
 }
 
 export function designatedCurrentId(input: AnnoLuceInput): string | null {
   if (input.current_offer_id === null) return null;
-  const designated = normalizeCurrentOfferId(input.current_offer_id ?? undefined);
+  const designated = resolveCurrentOfferId(input, input.current_offer_id ?? undefined);
   if (designated) return designated;
-  return normalizeOfferCode(input.current_offer?.offer_code);
+  const code = normalizeOfferCode(input.current_offer?.offer_code);
+  if (code && isCustomOfferId(code)) return resolveCurrentOfferId(input, code);
+  return code;
 }
 
 function customById(input: AnnoLuceInput, id: string | null) {
   if (!id) return undefined;
-  return (input.custom_offers ?? []).find((offer) => normalizeCustomOfferId(offer.id) === id);
+  const customId = normalizeCustomOfferId(id) ?? id;
+  return (input.custom_offers ?? []).find((offer) => normalizeCustomOfferId(offer.id) === customId);
 }
 
 function currentLabel(input: AnnoLuceInput, id: string | null) {
@@ -62,7 +72,7 @@ function snapshotCurrentOffer(input: AnnoLuceInput, id: string | null): AnnoLuce
       discount_expires_month: custom.discount_expires_month,
     };
   }
-  if (id) return { ...(input.current_offer ?? {}), offer_code: id };
+  if (id) return { offer_code: id };
   return input.current_offer;
 }
 
@@ -86,6 +96,18 @@ function comparedCountWithoutCurrent(input: AnnoLuceInput, currentId: string | n
   const agent = state.agentOfferCodes.filter((code) => code !== currentId).length;
   const custom = state.customOffers.filter((offer) => normalizeCustomOfferId(offer.id) !== currentId).length;
   return state.platformOfferCount + agent + custom;
+}
+
+function moveCurrentNotes(input: AnnoLuceInput, previousId: string | null, nextId: string | null): AnnoLuceInput {
+  if (!input.offer_notes?.[ANNO_LUCE_CURRENT_KEY]?.length) return input;
+  if (previousId && previousId === nextId) return input;
+  const notes = sanitizeOfferNotes(input.offer_notes);
+  const currentNotes = notes[ANNO_LUCE_CURRENT_KEY];
+  if (!currentNotes?.length) return input;
+  const nextNotes = { ...notes };
+  delete nextNotes[ANNO_LUCE_CURRENT_KEY];
+  if (previousId && !nextNotes[previousId]?.length) nextNotes[previousId] = currentNotes;
+  return { ...input, offer_notes: nextNotes };
 }
 
 function demotePreviousCurrent(
@@ -113,10 +135,9 @@ function demotePreviousCurrent(
     };
   }
 
-  if (previous.id) {
+  if (previous.id && !isCustomOfferId(previous.id)) {
     const already =
-      state.agentOfferCodes.includes(previous.id) ||
-      (next.platform_offer_codes ?? []).includes(previous.id);
+      state.agentOfferCodes.includes(previous.id) || (next.platform_offer_codes ?? []).includes(previous.id);
     if (already) {
       return {
         input: next,
@@ -165,11 +186,22 @@ function demotePreviousCurrent(
   return { input: next };
 }
 
-function ensureDesignatedOfferPresent(input: AnnoLuceInput, id: string): AnnoLuceInput {
-  if (customById(input, id)) return input;
-  const state = comparedOfferState(input);
-  if (state.agentOfferCodes.includes(id) || (input.platform_offer_codes ?? []).includes(id)) return input;
-  return input;
+function releasePlatformSlot(input: AnnoLuceInput, currentId: string | null): AnnoLuceInput {
+  if (!currentId || isCustomOfferId(currentId)) return input;
+  const platform = input.platform_offer_codes ?? [];
+  if (!platform.includes(currentId)) return input;
+  return {
+    ...input,
+    platform_offer_codes: platform.filter((code) => code !== currentId),
+    platform_offer_count: Math.max(0, (input.platform_offer_count ?? platform.length) - 1),
+  };
+}
+
+function assertFinalCapacity(input: AnnoLuceInput) {
+  const currentId = designatedCurrentId(input);
+  if (comparedCountWithoutCurrent(input, currentId) > ANNO_LUCE_MAX_OFFERS) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+  }
 }
 
 /** Apply a designation change. Recomputing stored state must not call this. */
@@ -177,93 +209,117 @@ export function applyCurrentDesignation(
   stored: AnnoLuceInput,
   designation: string | null | undefined,
   legacyCurrent?: AnnoLuceCurrentOfferInput,
+  options: { create?: boolean } = {},
 ): AnnoLuceInput {
   if (designation === undefined && !legacyCurrent) {
     return syncCurrentOfferFromDesignation(stored);
   }
 
-  const previous = previousCurrentSnapshot(stored);
-  let next: AnnoLuceInput = { ...stored };
-
+  // Legacy current_offer replaces the current contract in place. It does not demote or duplicate it.
   if (legacyCurrent && designation === undefined) {
     const legacyId = normalizeOfferCode(legacyCurrent.offer_code);
-    if (legacyId) {
-      designation = legacyId;
-      next.current_offer = { ...legacyCurrent, offer_code: legacyId };
-    } else {
-      const demoted = demotePreviousCurrent(next, previous, null);
-      next = {
-        ...demoted.input,
-        current_offer: legacyCurrent,
-        current_offer_id: undefined,
-        current_offer_notice: demoted.notice,
-      };
-      if (previous.id && previous.id === designatedCurrentId({ current_offer: legacyCurrent })) {
-        next.current_offer_notice = undefined;
-      }
-      return next;
-    }
+    return {
+      ...stored,
+      current_offer: legacyId ? { ...legacyCurrent, offer_code: legacyId } : legacyCurrent,
+      current_offer_id: legacyId ?? undefined,
+      current_offer_notice: undefined,
+    };
   }
 
+  const previous = options.create ? { id: null } : previousCurrentSnapshot(stored);
+  let next: AnnoLuceInput = { ...stored };
+
   if (designation === null) {
-    const demoted = demotePreviousCurrent(next, previous, null);
+    const demoted = options.create ? { input: next, notice: undefined } : demotePreviousCurrent(next, previous, null);
+    next = moveCurrentNotes(demoted.input, previous.id, null);
+    assertFinalCapacity({ ...next, current_offer_id: null, current_offer: undefined });
     return {
-      ...demoted.input,
+      ...next,
       current_offer: undefined,
       current_offer_id: null,
       current_offer_notice: demoted.notice,
     };
   }
 
-  const nextId = normalizeCurrentOfferId(designation);
+  const nextId = resolveCurrentOfferId(next, designation);
   if (!nextId) {
     throw new Error("current_offer_id deve essere un codice offerta o l'id di un'offerta personalizzata.");
   }
-  next = ensureDesignatedOfferPresent(next, nextId);
-  const custom = customById(next, nextId);
-  if (!custom && isCustomOfferId(nextId)) {
+  if (isCustomOfferId(nextId) && !customById(next, nextId)) {
     throw new Error(`Offerta personalizzata ${nextId} non trovata.`);
   }
 
-  const same = previous.id === nextId || (!previous.id && !previous.manual && !nextId);
-  const demoted = same ? { input: next, notice: undefined } : demotePreviousCurrent(next, previous, nextId);
+  const same = previous.id === nextId;
+  const demoted = same || options.create ? { input: next, notice: undefined } : demotePreviousCurrent(next, previous, nextId);
   next = demoted.input;
+  if (!same && !options.create) next = moveCurrentNotes(next, previous.id, nextId);
+  next = releasePlatformSlot(next, nextId);
 
   const state = comparedOfferState(next);
   next.agent_offer_codes = state.agentOfferCodes.filter((code) => code !== nextId);
   next.compared_offer_codes = next.agent_offer_codes;
   next.current_offer_id = nextId;
-  next.current_offer = snapshotCurrentOffer({ ...next, current_offer: legacyCurrent ?? next.current_offer }, nextId);
+  next.current_offer = snapshotCurrentOffer(next, nextId);
   next.current_offer_notice = demoted.notice;
+  assertFinalCapacity(next);
   return next;
+}
+
+/** Same create path used by forecast_anno_luce. */
+export function prepareCreatedForecastInput(
+  input: AnnoLuceInput,
+  designation: string | null | undefined,
+  legacyCurrent?: AnnoLuceCurrentOfferInput,
+): AnnoLuceInput {
+  const pendingCurrent = designation === undefined ? legacyCurrent?.offer_code : designation;
+  const pending = {
+    ...input,
+    current_offer: legacyCurrent ?? input.current_offer,
+    current_offer_id: pendingCurrent === undefined ? input.current_offer_id : pendingCurrent,
+  };
+  const prepared = applyComparedOfferPatch(pending, pending);
+  if (designation === undefined && !legacyCurrent) return prepared;
+  return applyCurrentDesignation(prepared, designation, legacyCurrent, { create: true });
 }
 
 /** Keep current_offer aligned with the designated custom offer or code. Safe to run on every recompute. */
 export function syncCurrentOfferFromDesignation(input: AnnoLuceInput): AnnoLuceInput {
   if (input.current_offer_id === null) {
-    return { ...input, current_offer: undefined, current_offer_id: null };
+    return { ...input, current_offer: undefined, current_offer_id: null, current_offer_notice: undefined };
   }
   const id = designatedCurrentId(input);
-  if (!id) return input;
+  if (!id) return { ...input, current_offer_notice: undefined };
   const custom = customById(input, id);
   if (custom) {
     return {
       ...input,
-      current_offer_id: id,
-      current_offer: snapshotCurrentOffer(input, id),
+      current_offer_id: custom.id ?? id,
+      current_offer: snapshotCurrentOffer(input, custom.id ?? id),
+      current_offer_notice: undefined,
     };
   }
   if (input.current_offer_id) {
+    const previousCode = normalizeOfferCode(input.current_offer?.offer_code);
     return {
       ...input,
       current_offer_id: id,
-      current_offer: { ...(input.current_offer ?? {}), offer_code: id },
+      current_offer:
+        previousCode === id ? { ...(input.current_offer ?? {}), offer_code: id } : { offer_code: id },
+      current_offer_notice: undefined,
     };
   }
-  return input;
+  return { ...input, current_offer_notice: undefined };
 }
 
-export function currentContractExcludedIds(input: AnnoLuceInput) {
-  const id = designatedCurrentId(input);
-  return id ? [id] : [];
+export function clearCurrentIfRemoved(input: AnnoLuceInput, removed: string[] | undefined) {
+  const currentId = designatedCurrentId(input);
+  if (!currentId || !removed?.length) return input;
+  const hit = removed.some((raw) => resolveCurrentOfferId(input, raw) === currentId || normalizeCustomOfferId(raw) === currentId);
+  if (!hit) return input;
+  return {
+    ...input,
+    current_offer: undefined,
+    current_offer_id: null,
+    current_offer_notice: `Il contratto attuale (${currentLabel(input, currentId) ?? currentId}) è stato tolto.`,
+  };
 }
