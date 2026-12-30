@@ -76,7 +76,7 @@ describe("mixed authentication gate", () => {
   it("asks for login on protected tools and explicit account saves", () => {
     assert.equal(
       callNeedsAccount(
-        { id: 1, method: "tools/call", tool: "list_anno_luce_forecasts", args: {} },
+        { id: 1, method: "tools/call", tool: "list_electricity_forecasts", args: {} },
         { status: "anonymous" },
       ),
       true,
@@ -84,7 +84,7 @@ describe("mixed authentication gate", () => {
     assert.equal(forecastAsksForAccount({ save_to_account: true }), true);
     assert.equal(
       requestNeedsChallenge(
-        [{ id: 1, method: "tools/call", tool: "forecast_anno_luce", args: { annual_consumption_kwh: 2700 } }],
+        [{ id: 1, method: "tools/call", tool: "create_electricity_forecast", args: { annual_consumption_kwh: 2700 } }],
         { status: "anonymous" },
       ),
       false,
@@ -114,21 +114,41 @@ describe("mixed authentication gate", () => {
     assert.equal(prefersToolAuthChallenge("Cursor"), false);
   });
 
-  it("declares mixed schemes on forecast_anno_luce", () => {
+  it("declares mixed schemes on create_electricity_forecast", () => {
     assert.deepEqual(securitySchemesForTool("get_day_ahead_prices"), [{ type: "noauth" }]);
-    assert.deepEqual(securitySchemesForTool("list_anno_luce_forecasts"), [
+    assert.deepEqual(securitySchemesForTool("list_electricity_forecasts"), [
       { type: "oauth2", scopes: ["openid", "email"] },
     ]);
     const patched = withToolSecuritySchemes({
-      result: { tools: [{ name: "forecast_anno_luce" }, { name: "get_day_ahead_prices" }] },
+      result: { tools: [{ name: "create_electricity_forecast" }, { name: "get_day_ahead_prices" }] },
     }) as { result: { tools: Array<{ _meta: { securitySchemes: unknown[] } }> } };
     assert.equal(patched.result.tools[0]._meta.securitySchemes.length, 2);
+    const hidden = withToolSecuritySchemes({
+      result: {
+        tools: [
+          { name: "create_electricity_forecast" },
+          { name: "forecast_anno_luce" },
+          { name: "list_anno_luce_forecasts" },
+        ],
+      },
+    }) as { result: { tools: Array<{ name: string }> } };
+    assert.deepEqual(
+      hidden.result.tools.map((tool) => tool.name),
+      ["create_electricity_forecast"],
+    );
+    assert.equal(
+      callNeedsAccount(
+        { id: 2, method: "tools/call", tool: "list_anno_luce_forecasts", args: {} },
+        { status: "anonymous" },
+      ),
+      true,
+    );
   });
 
   it("uses the ChatGPT tool challenge only for an anonymous tool call", async () => {
     const anonymous = challengeResponse({
       userAgent: "ChatGPT",
-      calls: [{ id: 4, method: "tools/call", tool: "list_anno_luce_forecasts", args: {} }],
+      calls: [{ id: 4, method: "tools/call", tool: "list_electricity_forecasts", args: {} }],
       description: "Authentication required for this tool.",
       authStatus: "anonymous",
     });
@@ -168,8 +188,8 @@ describe("oauth userinfo and redirects", () => {
     assert.doesNotMatch(prompt, /aggiornamento mensile/);
   });
 
-  it("asks the public Anno Luce prompt to choose account save before forecasting", () => {
-    const askAt = ANNO_LUCE_CONNECT_PROMPT.indexOf("Prima di chiamare forecast_anno_luce");
+  it("asks the public Stima Luce prompt to choose account save before forecasting", () => {
+    const askAt = ANNO_LUCE_CONNECT_PROMPT.indexOf("Prima di chiamare create_electricity_forecast");
     const saveAt = ANNO_LUCE_CONNECT_PROMPT.indexOf("save_to_account: true");
     assert.ok(askAt >= 0);
     assert.ok(saveAt > askAt);

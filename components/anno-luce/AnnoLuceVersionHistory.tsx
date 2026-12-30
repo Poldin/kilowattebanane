@@ -19,8 +19,8 @@ function longDate(iso: string) {
 }
 
 function versionHref(forecastId: string, versionId: string, latestId: string | undefined) {
-  if (versionId === latestId) return `/anno-luce/f/${forecastId}`;
-  return `/anno-luce/f/${forecastId}/v/${versionId}`;
+  if (versionId === latestId) return `/stima-luce/f/${forecastId}`;
+  return `/stima-luce/f/${forecastId}/v/${versionId}`;
 }
 
 export function AnnoLuceVersionHistory({

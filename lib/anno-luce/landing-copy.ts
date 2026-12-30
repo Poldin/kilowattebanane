@@ -12,12 +12,12 @@ export const ANNO_LUCE_LANDING_HEADING = "Quanto ti costerà la luce nei prossim
 export const ANNO_LUCE_LANDING_INTRO = {
   dependsOn: "Il prezzo che pagherai dipende da:",
   factors: ["quanto consumerai", "quanto ti costerà ogni kWh"] as const,
-  help: "Grazie a Anno Luce ti aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai sempre cosa ti conviene fare.",
+  help: "Con Stima Luce by Kilowatt e Banane ti aiutiamo a prevedere quanto pagherai e aggiorniamo i dati di mese in mese. Così sai sempre cosa ti conviene fare.",
 };
 
 export const ANNO_LUCE_LANDING_ASSISTANT = {
   title: "Fatti supportare da chi ti conosce già",
-  body: "Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato ad Anno Luce, ti aiuta a gestire anche la luce.",
+  body: "Il tuo assistente AI sa già come ragioni e cosa ti serve. Collegato a Stima Luce, ti aiuta a gestire anche la luce.",
   copyHint: "Per iniziare, copia queste istruzioni e incollale nel tuo assistente AI.",
 };
 
@@ -28,7 +28,7 @@ export const ANNO_LUCE_LANDING_START = {
   steps: [
     "Copia le istruzioni.",
     "Incollale nel tuo assistente AI e rispondi alle domande, oppure carica una bolletta.",
-    "Apri la tua pagina Anno Luce.",
+    "Apri la tua pagina di Stima Luce.",
   ] as const,
 };
 
@@ -45,14 +45,14 @@ export const ANNO_LUCE_LANDING_FAQ_TITLE = "Domande frequenti";
 
 export const ANNO_LUCE_LANDING_FAQ = [
   {
-    question: "Quanto costa Anno Luce?",
+    question: "Quanto costa Stima Luce?",
     answer:
-      "Anno Luce costa 28 € all'anno, IVA inclusa, poco più di 2 € al mese. Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.",
+      "Stima Luce costa 28 € all'anno, IVA inclusa, poco più di 2 € al mese. Include la stima di quanto spenderai di luce nei prossimi 12 mesi, aggiornata ogni mese.",
   },
   {
-    question: "Se esistono già comparatori gratis, perché dovrei pagare per Anno Luce?",
+    question: "Se esistono già comparatori gratis, perché dovrei pagare per Stima Luce?",
     answer:
-      "Molti comparatori gratuiti guadagnano dai fornitori partner a cui ti indirizzano. Per questo non sempre ti mostrano tutto il mercato e si fermano al confronto di oggi. Anno Luce lo paghi tu, quindi lavora solo per te: parte dai tuoi consumi, ti mostra quanto spenderai nei prossimi 12 mesi e aggiorna l'analisi ogni mese.",
+      "Molti comparatori gratuiti guadagnano dai fornitori partner a cui ti indirizzano. Per questo non sempre ti mostrano tutto il mercato e si fermano al confronto di oggi. La Stima Luce la paghi tu, quindi lavora solo per te: parte dai tuoi consumi, ti mostra quanto spenderai nei prossimi 12 mesi e aggiorna l'analisi ogni mese.",
   },
   {
     question: "Come funziona la stima?",
@@ -86,7 +86,7 @@ export function annoLuceLandingMarkdown(options: {
 }) {
   const { pageUrl, preview } = options;
   const lines: string[] = [
-    "# Anno Luce",
+    "# Stima Luce by Kilowatt e Banane",
     pageUrl,
     "",
     `## ${ANNO_LUCE_LANDING_HEADING}`,
@@ -104,7 +104,7 @@ export function annoLuceLandingMarkdown(options: {
     "",
     `## ${ANNO_LUCE_LANDING_EXAMPLE_TITLE}`,
     "",
-    `Stima Anno Luce €${euro0.format(LANDING_PREVIEW_BEST_EUR)} · ${kwh0.format(LANDING_PREVIEW_ANNUAL_KWH)} kWh`,
+    `Stima Luce €${euro0.format(LANDING_PREVIEW_BEST_EUR)} · ${kwh0.format(LANDING_PREVIEW_ANNUAL_KWH)} kWh`,
     preview.label,
     "",
     `- Nuova offerta fissa: €${euro0.format(LANDING_PREVIEW_BEST_EUR)}`,

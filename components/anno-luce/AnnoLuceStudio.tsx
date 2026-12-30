@@ -140,7 +140,7 @@ export function AnnoLuceStudio({
       mode === "public" && publicShareUrl
         ? publicShareUrl
         : typeof window === "undefined"
-          ? `/anno-luce/${snapshotId}`
+          ? `/stima-luce/${snapshotId}`
           : window.location.href,
     forecast,
     selectedOffers: offers,
@@ -164,7 +164,7 @@ export function AnnoLuceStudio({
             prepareUrl={
               mode === "owner" && forecastId
                 ? async () => {
-                    const response = await fetch("/api/anno-luce/account", {
+                    const response = await fetch("/api/stima-luce/account", {
                       method: "POST",
                       headers: { "content-type": "application/json" },
                       body: JSON.stringify({ action: "share", forecastId }),
@@ -184,7 +184,7 @@ export function AnnoLuceStudio({
       <header className="mt-8">
         <h1 className="text-balance text-3xl font-semibold tracking-tight">
           <span>
-            Stima <AnnoLuceBrand className="text-[0.86em] leading-none" />
+            <AnnoLuceBrand className="text-[0.86em] leading-none" />
           </span>
           <span className="mt-1 block text-2xl font-normal tracking-tight">{periodTitle}</span>
         </h1>

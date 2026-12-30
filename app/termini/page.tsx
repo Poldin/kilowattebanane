@@ -31,8 +31,8 @@ export default function TerminiPage() {
               comunità energetica.
             </p>
             <p>
-              Anno Luce costa €28 all&apos;anno. I primi 100 profili Anno Luce
-              registrati sono gratis per sempre.
+              Stima Luce by Kilowatt e Banane costa €28 all&apos;anno. I primi 100
+              profili registrati sono gratis per sempre.
             </p>
             <p>
               I dati che ci invii servono a completare l’iscrizione e a

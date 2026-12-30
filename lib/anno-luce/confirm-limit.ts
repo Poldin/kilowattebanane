@@ -13,7 +13,7 @@ export function confirmSendDecision(input: {
   if (input.globalSends >= CONFIRM_MAX_GLOBAL) {
     return {
       ok: false,
-      error: "Too many Anno Luce confirmation emails were sent recently. The forecast was saved; retry monthly updates later.",
+      error: "Too many Stima Luce confirmation emails were sent recently. The forecast was saved; retry monthly updates later.",
     };
   }
   if (input.addressSends >= CONFIRM_MAX_PER_ADDRESS) {

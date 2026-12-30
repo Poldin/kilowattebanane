@@ -45,7 +45,7 @@ export function Header({
 } = {}) {
   const pathname = usePathname();
   const isCerPage = CER_HEADER_PATHS.has(pathname);
-  const isAnnoLucePage = pathname.startsWith("/anno-luce");
+  const isAnnoLucePage = pathname.startsWith("/stima-luce") || pathname.startsWith("/anno-luce");
   const { openSignup } = useSignup();
   const cerSignup = useCerSignupOptional();
   const reduceMotion = useSyncExternalStore(

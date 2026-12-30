@@ -16,7 +16,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Profilo · Anno Luce",
+  title: "Profilo · Stima Luce",
   robots: { index: false, follow: false },
 };
 
@@ -34,7 +34,7 @@ export default async function AnnoLuceProfilePage() {
   }
 
   const user = await getAnnoLuceUser();
-  if (!user) redirect("/anno-luce/accedi?next=/anno-luce/profilo");
+  if (!user) redirect("/stima-luce/accedi?next=/stima-luce/profilo");
 
   let assistants: Awaited<ReturnType<typeof listConnectedAssistants>> = [];
   try {

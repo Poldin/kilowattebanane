@@ -140,32 +140,32 @@ export default function McpPage() {
               10%; Sconti/bonus) con totale IVA inclusa (per le imprese IVA esclusa, con il totale IVA 22% inclusa a parte), la durata delle condizioni economiche (conditions_duration_months) e la scadenza della finestra di sottoscrizione (subscribable_until, days_left, expiring_soon). Fonte: Portale Offerte.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">forecast_anno_luce</span>
-              {" — "}Anno Luce: previsione di flusso energetico (kWh) e flusso di cassa (€)
+              <span className="font-mono text-sm text-foreground">create_electricity_forecast</span>
+              {" — "}Stima Luce by Kilowatt e Banane: previsione di flusso energetico (kWh) e flusso di cassa (€)
               dal mese di attivazione reale. Consiglia 12 mesi, massimo 24. Di default confronta il contratto attuale con le 3 offerte più economiche; se preferred_price_type è impostato include anche il fisso e il variabile più economici. price_type resta un filtro rigido. preferred_price_type è una preferenza, con price_type_tolerance_eur facoltativa. min_fixed_duration_months e avoid_early_termination_fee escludono le offerte di mercato che non rispettano il vincolo; un&apos;offerta elencata a mano resta nel confronto, segnalata. L&apos;assenza della condizione di recesso non dimostra che non ci siano oneri. La lista confrontata appartiene all&apos;agente: al massimo 10 offerte del Portale Offerte, sommando suggerimenti e codici, perché la piattaforma ne aggiorna i dati. Le offerte personalizzate non contano in quei 10 e hanno un tetto di 50; la piattaforma non ne aggiorna le condizioni. Per una copia congelata di un&apos;offerta del Portale, inserirla come offerta personalizzata. Il contratto attuale non conta. Si possono aggiungere codici, offerte personalizzate o altri suggerimenti. Il contratto in evidenza è scelto in automatico. Si possono salvare note «Tieni presente che». method_note, estimate_notes e preference_notes sono testi brevi facoltativi, visibili solo sulle pagine private.
               Le variabili sono una previsione sulla curva futures, con intervallo.
-              Il percorso principale è l&apos;account Anno Luce: da collegati la stima si salva in privato, con link <span className="font-mono text-sm">/anno-luce/f/&lt;forecast_id&gt;</span>.
-              Senza accesso resta anonima, con pagina condivisibile <span className="font-mono text-sm">/anno-luce/&lt;id&gt;</span>; il vecchio promemoria via email resta disponibile.
+              Il percorso principale è l&apos;account di Stima Luce: da collegati la stima si salva in privato, con link <span className="font-mono text-sm">/stima-luce/f/&lt;forecast_id&gt;</span>.
+              Senza accesso resta anonima, con pagina condivisibile <span className="font-mono text-sm">/stima-luce/&lt;id&gt;</span>; il vecchio promemoria via email resta disponibile.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">list_anno_luce_forecasts</span>
+              <span className="font-mono text-sm text-foreground">list_electricity_forecasts</span>
               {" — "}elenca le stime private dell&apos;account: etichetta, ultima stima, prossimo aggiornamento e link privato. Richiede l&apos;accesso.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">get_anno_luce_forecast</span>
-              {" — "}legge una stima privata con gli stessi campi di <span className="font-mono text-sm">forecast_anno_luce</span>, i parametri salvati, la cronologia e le notifiche attive. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
+              <span className="font-mono text-sm text-foreground">get_electricity_forecast</span>
+              {" — "}legge una stima privata con gli stessi campi di <span className="font-mono text-sm">create_electricity_forecast</span>, i parametri salvati, la cronologia e le notifiche attive. Se ce ne sono diverse e manca <span className="font-mono text-sm">forecast_id</span>, chiede quale. Richiede l&apos;accesso.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">update_anno_luce_forecast</span>
+              <span className="font-mono text-sm text-foreground">update_electricity_forecast</span>
               {" — "}aggiorna una stima dell&apos;account: kWh del mese di calendario precedente, altri parametri della stima, offerte confrontate, contratto scelto, note e etichetta <span className="font-mono text-sm">forecast_name</span>. <span className="font-mono text-sm">last_month_kwh</span> è facoltativo se c&apos;è un&apos;altra modifica. Dopo l&apos;aggiornamento rivedi le note «Tieni presente che». La versione precedente resta nella cronologia. Richiede l&apos;accesso.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">delete_anno_luce_forecast</span>
+              <span className="font-mono text-sm text-foreground">delete_electricity_forecast</span>
               {" — "}elimina una stima dell&apos;account solo con <span className="font-mono text-sm">confirm: true</span>. Richiede l&apos;accesso.
             </li>
             <li>
-              <span className="font-mono text-sm text-foreground">manage_anno_luce_notifications</span>
-              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. Si può seguire qualsiasi offerta presente nella stima. Il promemoria predefinito è l&apos;aggiornamento periodico: toglierlo ferma quell&apos;aggiornamento. Gli avvisi dello stesso giorno arrivano in una sola email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_anno_luce_forecast</span>. Richiede l&apos;accesso.
+              <span className="font-mono text-sm text-foreground">manage_electricity_forecast_notifications</span>
+              {" — "}aggiunge o toglie promemoria, offerte seguite, la soglia se la stima cambia, e i canali email o webhook. Si può seguire qualsiasi offerta presente nella stima. Il promemoria predefinito è l&apos;aggiornamento periodico: toglierlo ferma quell&apos;aggiornamento. Gli avvisi dello stesso giorno arrivano in una sola email o webhook. L&apos;elenco attivo si legge anche con <span className="font-mono text-sm">get_electricity_forecast</span>. Richiede l&apos;accesso.
             </li>
             <li>
               <span className="font-mono text-sm text-foreground">get_offer_details</span>

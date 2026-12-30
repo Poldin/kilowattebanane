@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 
-const BRAND = "Anno Luce";
+const BRAND = "Stima Luce";
 const DEFAULT_BRAND_CLASS = "align-baseline text-[0.86em] leading-none";
 
 export function AnnoLuceText({

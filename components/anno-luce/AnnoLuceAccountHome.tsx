@@ -27,7 +27,7 @@ export function AnnoLuceAccountHome({
   const [renaming, setRenaming] = useState<string | null>(null);
 
   async function saveLabel(forecastId: string) {
-    await fetch("/api/anno-luce/account", {
+    await fetch("/api/stima-luce/account", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ action: "settings", forecastId, label: labels[forecastId] ?? "" }),
@@ -67,7 +67,7 @@ export function AnnoLuceAccountHome({
         {forecasts.map((item) => (
           <li key={item.id} className="py-4">
             <div className="flex items-baseline justify-between gap-3">
-              <Link href={`/anno-luce/f/${item.id}`} className="text-base font-medium underline">
+              <Link href={`/stima-luce/f/${item.id}`} className="text-base font-medium underline">
                 {item.label?.trim() || "Stima senza etichetta"}
               </Link>
               <span className="shrink-0 text-sm tabular-nums text-neutral-600 dark:text-neutral-400">

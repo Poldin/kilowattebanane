@@ -3,7 +3,7 @@
 import { Check, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-const SHARE_TITLE = "Stima Anno Luce · Kilowatt e Banane";
+const SHARE_TITLE = "Stima Luce by Kilowatt e Banane";
 const COPIED_MS = 2000;
 const DEFAULT_CLASSNAME =
   "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-neutral-300 px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 dark:border-neutral-700 dark:hover:bg-neutral-900 dark:focus-visible:ring-neutral-600 dark:focus-visible:ring-offset-background";
@@ -105,7 +105,7 @@ export function AnnoLuceShareButton({
       <button
         type="button"
         onClick={() => void share()}
-        aria-label={copied ? "Link copiato" : "Condividi Anno Luce"}
+        aria-label={copied ? "Link copiato" : "Condividi Stima Luce"}
         className={className}
       >
         {copied ? (

@@ -1,16 +1,16 @@
 import { directSiteUrl } from "@/lib/app-url";
+import {
+  CREATE_ELECTRICITY_FORECAST_TOOL,
+  ELECTRICITY_FORECAST_MIXED_TOOLS,
+  ELECTRICITY_FORECAST_PROTECTED_TOOLS,
+} from "@/lib/mcp/forecast-tools";
 
 export const MCP_OAUTH_SCOPES = ["openid", "email"] as const;
 
-export const ANNO_LUCE_PROTECTED_TOOLS = new Set([
-  "list_anno_luce_forecasts",
-  "get_anno_luce_forecast",
-  "update_anno_luce_forecast",
-  "delete_anno_luce_forecast",
-  "manage_anno_luce_notifications",
-]);
+export const ANNO_LUCE_PROTECTED_TOOLS = ELECTRICITY_FORECAST_PROTECTED_TOOLS;
 
-export const ANNO_LUCE_MIXED_TOOL = "forecast_anno_luce";
+export const ANNO_LUCE_MIXED_TOOL = CREATE_ELECTRICITY_FORECAST_TOOL;
+export const ANNO_LUCE_MIXED_TOOLS = ELECTRICITY_FORECAST_MIXED_TOOLS;
 
 export function mcpResourceUrl() {
   return `${directSiteUrl()}/api/mcp`;

@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 
 /**
- * Capture Anno Luce mail locally. Real Resend sends run only on Vercel production.
+ * Capture Stima Luce mail locally. Real Resend sends run only on Vercel production.
  * Preview, local, and tests never send.
  */
 export const ANNO_LUCE_MAIL_SINK_PATH = "/tmp/kwb-anno-luce-mail-sink.jsonl";

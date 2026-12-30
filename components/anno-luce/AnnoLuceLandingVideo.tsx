@@ -4,8 +4,8 @@ import { Play, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const VIDEO_ID = "sRLl9H6pox0";
-const VIDEO_TITLE = "ANNO LUCE stima quanto pagherai la corrente";
-const PREVIEW_SRC = "/anno-luce/landing-video-preview.jpg";
+const VIDEO_TITLE = "STIMA LUCE stima quanto pagherai la corrente";
+const PREVIEW_SRC = "/stima-luce/landing-video-preview.jpg";
 const YOUTUBE_HOST = "https://www.youtube-nocookie.com";
 const YOUTUBE_API_SRC = "https://www.youtube.com/iframe_api";
 const AUTOPLAY_TIMEOUT_MS = 4500;

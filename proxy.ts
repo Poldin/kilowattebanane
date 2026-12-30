@@ -6,5 +6,12 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/anno-luce", "/anno-luce/:path*", "/api/anno-luce/:path*"],
+  matcher: [
+    "/stima-luce",
+    "/stima-luce/:path*",
+    "/api/stima-luce/:path*",
+    "/anno-luce",
+    "/anno-luce/:path*",
+    "/api/anno-luce/:path*",
+  ],
 };

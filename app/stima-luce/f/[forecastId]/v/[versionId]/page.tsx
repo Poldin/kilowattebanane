@@ -30,7 +30,7 @@ type Props = { params: Promise<{ forecastId: string; versionId: string }> };
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Anno Luce",
+    title: "Stima Luce",
     robots: { index: false, follow: false },
   };
 }
@@ -66,7 +66,7 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
 
   const user = await getAnnoLuceUser();
   if (!user) {
-    redirect(`/anno-luce/accedi?next=${encodeURIComponent(`${currentPath}/v/${versionId}`)}`);
+    redirect(`/stima-luce/accedi?next=${encodeURIComponent(`${currentPath}/v/${versionId}`)}`);
   }
 
   let owned = null;

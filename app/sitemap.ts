@@ -78,7 +78,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.4,
     },
     {
-      url: `${base}/anno-luce`,
+      url: `${base}/stima-luce`,
       lastModified: today,
       changeFrequency: "monthly",
       priority: 0.45,

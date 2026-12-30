@@ -33,7 +33,7 @@ export function chooseOwnedForecast(
     if (!match) return { ok: false, error: "Forecast not found for this account. Nothing was changed." };
     return { ok: true, id: match.id };
   }
-  if (forecasts.length === 0) return { ok: false, error: "This account has no saved Anno Luce forecast." };
+  if (forecasts.length === 0) return { ok: false, error: "This account has no saved Stima Luce forecast." };
   if (forecasts.length === 1) return { ok: true, id: forecasts[0].id };
   return {
     ok: false,

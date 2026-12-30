@@ -12,10 +12,10 @@ export function AnnoLuceNotificationsEmail({
   return (
     <Html lang="it">
       <Head />
-      <Preview>Ci sono novità sulla tua stima Anno Luce.</Preview>
+      <Preview>Ci sono novità sulla tua Stima Luce.</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.brand}>kilowatt e banane</Text>
+          <Text style={styles.brand}>Stima Luce by Kilowatt e Banane</Text>
           <Text style={styles.heading}>Aggiornamenti e notifiche</Text>
           {body.split("\n\n").map((paragraph) => (
             <Text key={paragraph} style={styles.lead}>
@@ -34,7 +34,7 @@ export function AnnoLuceNotificationsEmail({
           ))}
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
-            Ricevi questo messaggio perché hai un account Anno Luce con avvisi attivi.{" "}
+            Ricevi questo messaggio perché hai un account di Stima Luce con avvisi attivi.{" "}
             <Link href="https://www.kilowattebanane.it" style={styles.link}>
               kilowattebanane.it
             </Link>

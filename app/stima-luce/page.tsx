@@ -32,18 +32,18 @@ import { publicSiteUrl } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
-const title = "Anno Luce";
+const title = "Stima Luce";
 const description =
-  "Quanto ti costerà la luce nei prossimi 12 mesi? Anno Luce stima la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
+  "Quanto ti costerà la luce nei prossimi 12 mesi? Stima Luce by Kilowatt e Banane calcola la tua spesa mese per mese e ti dice se restare con la tua offerta o cambiarla.";
 
 export const metadata: Metadata = {
   title,
   description,
-  alternates: { canonical: `${publicSiteUrl()}/anno-luce` },
+  alternates: { canonical: `${publicSiteUrl()}/stima-luce` },
   openGraph: {
-    title: `${title} · kilowatt e banane`,
+    title: "Stima Luce by Kilowatt e Banane",
     description,
-    url: `${publicSiteUrl()}/anno-luce`,
+    url: `${publicSiteUrl()}/stima-luce`,
     locale: "it_IT",
     type: "website",
     siteName: "kilowatt e banane",
@@ -58,8 +58,8 @@ export default async function AnnoLuceLandingPage() {
     loadLandingSupplierNames(),
     loadLandingMarketItems(),
   ]);
-  const bannerHref = user ? "/anno-luce/account" : "/anno-luce/accedi?tab=registrati";
-  const pageUrl = `${publicSiteUrl()}/anno-luce`;
+  const bannerHref = user ? "/stima-luce/account" : "/stima-luce/accedi?tab=registrati";
+  const pageUrl = `${publicSiteUrl()}/stima-luce`;
   const copyText = annoLuceLandingMarkdown({ pageUrl, preview });
 
   return (
@@ -70,7 +70,7 @@ export default async function AnnoLuceLandingPage() {
           href={bannerHref}
           className="block w-full bg-[#F5D547] px-4 py-2 text-center text-sm font-medium leading-snug text-[#111111] transition-opacity hover:opacity-90 sm:py-2.5"
         >
-          <AnnoLuceText text="I primi 100 profili registrati hanno Anno Luce gratis per sempre." />{" "}
+          <AnnoLuceText text="I primi 100 profili registrati hanno Stima Luce gratis per sempre." />{" "}
           <span className="font-semibold underline decoration-[#111111]/60 underline-offset-2">
             Registrati!
           </span>
@@ -78,8 +78,8 @@ export default async function AnnoLuceLandingPage() {
         <AnnoLuceLandingVideo />
         <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
           <header>
-            <p className="text-4xl leading-none sm:text-5xl">
-              <AnnoLuceBrand />
+            <p className="text-[2.35rem] leading-none sm:text-5xl">
+              <AnnoLuceBrand lockup />
             </p>
             <h1 className="mt-5 max-w-xl text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
               {ANNO_LUCE_LANDING_HEADING}

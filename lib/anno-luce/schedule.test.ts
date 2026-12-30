@@ -99,7 +99,7 @@ describe("confirmSendDecision", () => {
 });
 
 describe("MCP usage log redaction", () => {
-  it("does not persist raw Anno Luce email or update_token arguments", () => {
+  it("does not persist raw Stima Luce email or update_token arguments", () => {
     const args = sanitizeArgs({
       email: "casa@example.com",
       update_token: "kwblu_thisIsAPrivateUpdateTokenValue0001",
@@ -119,27 +119,27 @@ describe("annoLuceCopyMarkdown", () => {
   it("includes parameters, period, selected offers and monthly breakdown, without secrets", () => {
     const forecast = sampleForecast();
     const text = annoLuceCopyMarkdown({
-      pageUrl: "https://www.kilowattebanane.it/anno-luce/abc",
+      pageUrl: "https://www.kilowattebanane.it/stima-luce/abc",
       forecast,
       selectedOffers: [forecast.current!, forecast.bestFixed!],
       editedInput: { annual_consumption_kwh: 2800, household_profile: "standard", cap: "20121" },
       nextUpdateAt: "2027-01-29T09:00:00.000Z",
     });
-    assert.match(text, /^# Anno Luce/m);
-    assert.match(text, /anno-luce\/abc/);
+    assert.match(text, /^# Stima Luce by Kilowatt e Banane/m);
+    assert.match(text, /stima-luce\/abc/);
     assert.match(text, /2800 kWh/);
     assert.doesNotMatch(text, /forecast_id/);
 
     const owned = annoLuceCopyMarkdown({
-      pageUrl: "https://www.kilowattebanane.it/anno-luce/f/forecast-1",
+      pageUrl: "https://www.kilowattebanane.it/stima-luce/f/forecast-1",
       forecast,
       selectedOffers: [forecast.current!, forecast.bestFixed!],
       mcpInstructions:
-        "## Per l'assistente AI\nEndpoint MCP: https://www.kilowattebanane.it/api/mcp\nforecast_id: forecast-1\nPer aggiornare la stima usa update_anno_luce_forecast.\nPer promemoria e avvisi usa manage_anno_luce_notifications.",
+        "## Per l'assistente AI\nEndpoint MCP: https://www.kilowattebanane.it/api/mcp\nforecast_id: forecast-1\nPer aggiornare la stima usa update_electricity_forecast.\nPer promemoria e avvisi usa manage_electricity_forecast_notifications.",
     });
     assert.match(owned, /forecast_id: forecast-1/);
-    assert.match(owned, /update_anno_luce_forecast/);
-    assert.match(owned, /manage_anno_luce_notifications/);
+    assert.match(owned, /update_electricity_forecast/);
+    assert.match(owned, /manage_electricity_forecast_notifications/);
     assert.match(owned, /api\/mcp/);
     assert.match(text, /Febbraio 2027/);
     assert.match(text, /Contratto attuale/);

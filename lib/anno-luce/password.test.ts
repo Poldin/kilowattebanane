@@ -12,7 +12,7 @@ function unmet(password: string) {
     .map((rule) => rule.id);
 }
 
-describe("Anno Luce password rules", () => {
+describe("Stima Luce password rules", () => {
   it("accepts a password with length, cases, digit, and a Supabase symbol", () => {
     assert.equal(passwordMeetsRequirements("Banana12!"), true);
     assert.deepEqual(unmet("Banana12!"), []);

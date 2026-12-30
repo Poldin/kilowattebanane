@@ -52,7 +52,7 @@ export function AnnoLucePreview({
       <div className="overflow-hidden rounded-2xl border border-neutral-200 p-4 dark:border-neutral-800">
         <p className="text-balance text-2xl font-semibold tracking-tight sm:text-3xl">
           <span className="whitespace-nowrap">
-            <AnnoLuceText text="Stima Anno Luce" />
+            <AnnoLuceText text="Stima Luce" />
           </span>{" "}
           <span className="whitespace-nowrap tabular-nums">€{euro0.format(LANDING_PREVIEW_BEST_EUR)}</span>
           {" · "}

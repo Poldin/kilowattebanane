@@ -48,7 +48,7 @@ export function AnnoLuceMissing({ kind }: { kind: "missing" | "expired" | "unava
         ? "Non riusciamo a leggere questa previsione in questo momento. Riprova tra qualche minuto."
         : (
           <>
-            Questo indirizzo non corrisponde a una previsione <AnnoLuceBrand className="text-[0.92em]" />.
+            Questo indirizzo non corrisponde a una previsione di <AnnoLuceBrand className="text-[0.92em]" />.
             Controlla il link o chiedine uno nuovo.
           </>
         );

@@ -181,7 +181,7 @@ export function AnnoLuceProfile({
       const supabase = createClient();
       await supabase.auth.signOut({ scope: "local" });
     }
-    router.replace("/anno-luce");
+    router.replace("/stima-luce");
     router.refresh();
   }
 
@@ -303,7 +303,7 @@ export function AnnoLuceProfile({
       <AnnoLuceConnectedAssistants assistants={assistants} />
 
       <p className="mt-10">
-        <Link href="/anno-luce/account" className="text-sm underline">
+        <Link href="/stima-luce/account" className="text-sm underline">
           Le tue stime
         </Link>
       </p>

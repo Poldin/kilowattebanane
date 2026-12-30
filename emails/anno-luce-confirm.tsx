@@ -10,13 +10,13 @@ export function AnnoLuceConfirmEmail({
   return (
     <Html lang="it">
       <Head />
-      <Preview>Conferma l&apos;email per gli aggiornamenti mensili di Anno Luce.</Preview>
+      <Preview>Conferma l&apos;email per gli aggiornamenti mensili di Stima Luce.</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.brand}>kilowatt e banane</Text>
+          <Text style={styles.brand}>Stima Luce by Kilowatt e Banane</Text>
           <Text style={styles.heading}>Conferma la tua email</Text>
           <Text style={styles.lead}>
-            Un assistente AI ha chiesto di ricordarti ogni mese di aggiornare la stima Anno Luce.
+            Un assistente AI ha chiesto di ricordarti ogni mese di aggiornare la stima di Stima Luce.
             Conferma questo indirizzo con il pulsante qui sotto. Finché non confermi non ti mandiamo
             altri messaggi.
           </Text>

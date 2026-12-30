@@ -12,11 +12,11 @@ export function AnnoLuceUpdateEmail({
   return (
     <Html lang="it">
       <Head />
-      <Preview>La stima Anno Luce è stata aggiornata.</Preview>
+      <Preview>La Stima Luce è stata aggiornata.</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
-          <Text style={styles.brand}>kilowatt e banane</Text>
-          <Text style={styles.heading}>Stima Anno Luce aggiornata</Text>
+          <Text style={styles.brand}>Stima Luce by Kilowatt e Banane</Text>
+          <Text style={styles.heading}>Stima Luce aggiornata</Text>
           <Text style={styles.lead}>{changeLine}</Text>
           <Text style={styles.lead}>
             I prezzi delle offerte sono quelli pubblicati ora. I consumi restano quelli già
@@ -34,7 +34,7 @@ export function AnnoLuceUpdateEmail({
           ))}
           <Hr style={styles.hr} />
           <Text style={styles.footer}>
-            Ricevi questo messaggio perché hai un account Anno Luce con aggiornamenti attivi.{" "}
+            Ricevi questo messaggio perché hai un account di Stima Luce con aggiornamenti attivi.{" "}
             <Link href="https://www.kilowattebanane.it" style={styles.link}>
               kilowattebanane.it
             </Link>

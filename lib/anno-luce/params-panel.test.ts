@@ -57,7 +57,7 @@ describe("parameters panel copy", () => {
     assert.equal(variedView.monthSplits.every(Boolean), true);
     assert.match(variedView.sentence, /sotto ogni mese/);
     const copied = annoLuceCopyMarkdown({
-      pageUrl: "https://example.test/anno-luce",
+      pageUrl: "https://example.test/stima-luce",
       forecast: exceptions,
       selectedOffers: [],
     });

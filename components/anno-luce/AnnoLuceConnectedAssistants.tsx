@@ -17,7 +17,7 @@ export function AnnoLuceConnectedAssistants({ assistants }: { assistants: Assist
   async function disconnect(clientId: string) {
     setBusy(clientId);
     setMessage(null);
-    const response = await fetch("/api/anno-luce/oauth/grants", {
+    const response = await fetch("/api/stima-luce/oauth/grants", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ clientId }),

@@ -10,14 +10,15 @@ import {
 import { currentMcpUser } from "@/lib/mcp/oauth-context";
 import { parseForecastParameters, updateForecastParameterFields } from "@/lib/mcp/anno-luce-inputs";
 import type { ForecastParameterPatch } from "@/lib/anno-luce/update-input";
+import { LEGACY_FORECAST_TOOL_ALIASES } from "@/lib/mcp/forecast-tools";
 
 type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
-export const LIST_ANNO_LUCE_TOOL = "list_anno_luce_forecasts";
-export const GET_ANNO_LUCE_TOOL = "get_anno_luce_forecast";
-export const UPDATE_ANNO_LUCE_TOOL = "update_anno_luce_forecast";
-export const DELETE_ANNO_LUCE_TOOL = "delete_anno_luce_forecast";
-export const MANAGE_ANNO_LUCE_NOTIFICATIONS_TOOL = "manage_anno_luce_notifications";
+export const LIST_ANNO_LUCE_TOOL = "list_electricity_forecasts";
+export const GET_ANNO_LUCE_TOOL = "get_electricity_forecast";
+export const UPDATE_ANNO_LUCE_TOOL = "update_electricity_forecast";
+export const DELETE_ANNO_LUCE_TOOL = "delete_electricity_forecast";
+export const MANAGE_ANNO_LUCE_NOTIFICATIONS_TOOL = "manage_electricity_forecast_notifications";
 
 function toolResult(text: string, output: Record<string, unknown>, isError = false) {
   return {
@@ -30,7 +31,7 @@ function toolResult(text: string, output: Record<string, unknown>, isError = fal
 function requireUser() {
   const user = currentMcpUser();
   if (!user) {
-    const output = { ok: false, error: "Sign in to the Anno Luce account. Nothing was changed." };
+    const output = { ok: false, error: "Sign in to the Stima Luce account. Nothing was changed." };
     return { user: null, result: toolResult(output.error, output, true) };
   }
   return { user, result: null };
@@ -84,7 +85,7 @@ function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
   return patch;
 }
 
-const NOTIFICATIONS_DESCRIPTION = `Adds, changes or removes reminders and alerts for one owned Anno Luce forecast. Requires the Anno Luce account. Pass forecast_id when several forecasts exist. The active list is also returned by get_anno_luce_forecast.
+const NOTIFICATIONS_DESCRIPTION = `Adds, changes or removes reminders and alerts for one owned Stima Luce forecast. Requires the Stima Luce account. Pass forecast_id when several forecasts exist. The active list is also returned by get_electricity_forecast.
 
 **Actions and required fields:**
 - add_reminder: date (YYYY-MM-DD, Europe/Rome) and action_text. Optional recurrence: once, weekly, monthly, quarterly.
@@ -105,12 +106,19 @@ const NOTIFICATIONS_DESCRIPTION = `Adds, changes or removes reminders and alerts
 **Delivery:** notices for the same forecast on the same day are grouped into one email and/or one webhook. Email uses the account address. The webhook secret is returned once when a webhook URL is first set.`;
 
 export function registerAnnoLuceAccountTools(server: McpServerLike) {
+  const register = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: unknown, handler: unknown) => {
+    const result = register(name as never, config as never, handler as never);
+    const legacy = Object.entries(LEGACY_FORECAST_TOOL_ALIASES).find(([, canonical]) => canonical === name)?.[0];
+    if (legacy) register(legacy as never, config as never, handler as never);
+    return result;
+  }) as typeof server.registerTool;
   server.registerTool(
     LIST_ANNO_LUCE_TOOL,
     {
-      title: "Elenco stime Anno Luce",
+      title: "Elenco delle stime",
       description:
-        "Lists the signed-in user's private Anno Luce forecasts: forecast_name label, latest estimate in euro, next update date, and the private account link. Requires the Anno Luce account. Does not change sharing or account settings.",
+        "Lists the signed-in user's private Stima Luce forecasts: forecast_name label, latest estimate in euro, next update date, and the private account link. Requires the Stima Luce account. Does not change sharing or account settings.",
       inputSchema: z.strictObject({}),
       outputSchema: z.looseObject({}),
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -132,7 +140,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
                 .join(" ");
         return toolResult(text, output, false);
       } catch (error) {
-        console.error("mcp list_anno_luce_forecasts", error instanceof Error ? error.message : "error");
+        console.error("mcp list_electricity_forecasts", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: "Forecasts are temporarily unavailable." };
         return toolResult(output.error, output, true);
       }
@@ -142,9 +150,9 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
   server.registerTool(
     GET_ANNO_LUCE_TOOL,
     {
-      title: "Leggi una stima Anno Luce",
+      title: "Leggi una stima di Stima Luce",
       description:
-        "Reads one private Anno Luce forecast with the same result fields as forecast_anno_luce, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh is aligned to the current activation window, and parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]. Account forecasts do not expire: expires_at is null. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Anno Luce account. The private_link is the owner's page, not a shareable public page.",
+        "Reads one private Stima Luce forecast with the same result fields as create_electricity_forecast, plus the stored parameters, version history and active reminders and notifications. parameters.monthly_kwh is aligned to the current activation window, and parameters.monthly_kwh_first_month is the calendar month of monthly_kwh[0]. Account forecasts do not expire: expires_at is null. Pass forecast_id when the account has several forecasts. If several exist and none is specified, the tool asks which one. Requires the Stima Luce account. The private_link is the owner's page, not a shareable public page.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
       }),
@@ -165,7 +173,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           false,
         );
       } catch (error) {
-        console.error("mcp get_anno_luce_forecast", error instanceof Error ? error.message : "error");
+        console.error("mcp get_electricity_forecast", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: "The forecast is temporarily unavailable." };
         return toolResult(output.error, output, true);
       }
@@ -175,9 +183,9 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
   server.registerTool(
     UPDATE_ANNO_LUCE_TOOL,
     {
-      title: "Aggiorna una stima Anno Luce",
+      title: "Aggiorna una stima di Stima Luce",
       description:
-        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences (including preferred_price_type, price_type_tolerance_eur, min_fixed_duration_months and avoid_early_termination_fee; pass null to clear one of those), current_offer_id (null clears the current contract), current offer, horizon_months, compared offers, custom offers, platform suggestion count, offer_notes, method_note, estimate_notes and preference_notes. At most 10 Portale Offerte offers, counting platform suggestions and agent-added codes together. Custom offers do not count toward those 10 and are capped at 50; the platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer. The current contract does not count. Agent-added offers stay until the agent removes them. The highlighted contract is chosen automatically. chosen_offer_code is ignored. If an agent-added offer left the market it is flagged, not dropped. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. After the update, review offer_notes with the user. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
+        "Updates one owned Stima Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as create_electricity_forecast can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences (including preferred_price_type, price_type_tolerance_eur, min_fixed_duration_months and avoid_early_termination_fee; pass null to clear one of those), current_offer_id (null clears the current contract), current offer, horizon_months, compared offers, custom offers, platform suggestion count, offer_notes, method_note, estimate_notes and preference_notes. At most 10 Portale Offerte offers, counting platform suggestions and agent-added codes together. Custom offers do not count toward those 10 and are capped at 50; the platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer. The current contract does not count. Agent-added offers stay until the agent removes them. The highlighted contract is chosen automatically. chosen_offer_code is ignored. If an agent-added offer left the market it is flagged, not dropped. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. After the update, review offer_notes with the user. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Stima Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_electricity_forecast_notifications. Validation errors from the estimate engine are returned as-is.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         last_month_kwh: z
@@ -224,7 +232,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
         );
       } catch (error) {
         const message = error instanceof Error ? error.message : "The forecast could not be updated.";
-        console.error("mcp update_anno_luce_forecast", error instanceof Error ? error.message : "error");
+        console.error("mcp update_electricity_forecast", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: `${message} Nothing was changed.` };
         return toolResult(output.error, output, true);
       }
@@ -234,9 +242,9 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
   server.registerTool(
     DELETE_ANNO_LUCE_TOOL,
     {
-      title: "Elimina una stima Anno Luce",
+      title: "Elimina una stima di Stima Luce",
       description:
-        "Deletes one owned Anno Luce forecast, including its reminders, followed offers and version history. Pass confirm true only after the person explicitly asks to delete it. Pass forecast_id when several forecasts exist. Requires the Anno Luce account.",
+        "Deletes one owned Stima Luce forecast, including its reminders, followed offers and version history. Pass confirm true only after the person explicitly asks to delete it. Pass forecast_id when several forecasts exist. Requires the Stima Luce account.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         confirm: z.boolean().describe("Must be true. Ask the person to confirm before deleting."),
@@ -256,7 +264,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
         if (!result.ok) return toolResult(result.error, result as Record<string, unknown>, true);
         return toolResult("Forecast deleted.", result as Record<string, unknown>, false);
       } catch (error) {
-        console.error("mcp delete_anno_luce_forecast", error instanceof Error ? error.message : "error");
+        console.error("mcp delete_electricity_forecast", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: "The forecast could not be deleted. Nothing was changed." };
         return toolResult(output.error, output, true);
       }
@@ -266,7 +274,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
   server.registerTool(
     MANAGE_ANNO_LUCE_NOTIFICATIONS_TOOL,
     {
-      title: "Gestisci aggiornamenti e notifiche Anno Luce",
+      title: "Gestisci aggiornamenti e notifiche",
       description: NOTIFICATIONS_DESCRIPTION,
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
@@ -284,7 +292,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
           .describe(
             "add_reminder needs date and action_text. update_reminder and remove_reminder need reminder_id. follow_offer and unfollow_offer need offer_code. set_variation_threshold needs variation_threshold_pct. set_delivery uses notify_email and/or webhook_url.",
           ),
-        reminder_id: z.string().uuid().optional().describe("Reminder id from get_anno_luce_forecast. Required to update or remove a reminder."),
+        reminder_id: z.string().uuid().optional().describe("Reminder id from get_electricity_forecast. Required to update or remove a reminder."),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Reminder day, YYYY-MM-DD, Europe/Rome. Required for add_reminder."),
         action_text: z.string().min(1).max(120).optional().describe("What the person should do, in plain Italian. Required for add_reminder."),
         recurrence: z.enum(["once", "weekly", "monthly", "quarterly"]).optional().describe("once, weekly, monthly or quarterly. Default for a new reminder is once."),
@@ -326,10 +334,11 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
         if (!result.ok) return toolResult(result.error, result as Record<string, unknown>, true);
         return toolResult("Aggiornamenti e notifiche salvati.", result as Record<string, unknown>, false);
       } catch (error) {
-        console.error("mcp manage_anno_luce_notifications", error instanceof Error ? error.message : "error");
+        console.error("mcp manage_electricity_forecast_notifications", error instanceof Error ? error.message : "error");
         const output = { ok: false, error: "Notifications could not be changed. Nothing was changed." };
         return toolResult(output.error, output, true);
       }
     },
   );
+  server.registerTool = register;
 }
