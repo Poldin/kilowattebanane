@@ -12,7 +12,7 @@ import { annoLuceOwnedCopyInstructions } from "@/lib/mcp/connect-prompt";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
-import { monthCardIt } from "@/lib/anno-luce/window";
+import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
 import {
@@ -122,7 +122,7 @@ export function AnnoLuceStudio({
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodTitle =
-    firstMonth && lastMonth ? `da ${monthCardIt(firstMonth.start)} a ${monthCardIt(lastMonth.start)}` : forecast.window.label;
+    firstMonth && lastMonth ? headingPeriodLabel(firstMonth.start, lastMonth.start) : forecast.window.label;
 
   const copyText = annoLuceCopyMarkdown({
     pageUrl:
@@ -218,7 +218,7 @@ export function AnnoLuceStudio({
           <span>
             Stima <AnnoLuceBrand className="text-[0.86em] leading-none" />
           </span>
-          <span className="mt-1 block">{periodTitle}</span>
+          <span className="mt-1 block text-2xl font-normal tracking-tight">{periodTitle}</span>
         </h1>
       </header>
 
@@ -239,23 +239,6 @@ export function AnnoLuceStudio({
 
       {detailsOpen ? (
         <div className="mt-3 space-y-3">
-          <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
-            <h2 className="text-sm font-semibold">Consumi stimati mese per mese</h2>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {forecast.window.months.map((month, index) => (
-                <div key={month.start} className="rounded-lg border border-neutral-100 bg-neutral-50 px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900">
-                  <p className="text-xs text-neutral-500">{monthCardIt(month.start)}</p>
-                  <p className="text-sm font-medium tabular-nums">{kwhHero(forecast.profile.kwhByMonth[index] ?? 0)} kWh</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-              Totale {horizon} mesi: {kwhHero(forecast.profile.annualKwh)} kWh
-              {forecast.profile.consumptionSource === "monthly"
-                ? " · consumi mensili inseriti con il tuo agente AI."
-                : "."}
-            </p>
-          </section>
           <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
             <h2 className="text-sm font-semibold">Parametri della stima</h2>
             <div className="mt-2 grid grid-cols-2 gap-2">
