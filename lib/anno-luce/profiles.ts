@@ -1,6 +1,7 @@
 import { STANDARD_MONTH_WEIGHT } from "@/lib/offerte/consumo-profile";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
 import type {
+  AnnoLuceInput,
   AnnoLuceMonthKwh,
   AnnoLuceProfile,
   AnnoLuceWindowMonth,
@@ -23,7 +24,11 @@ export const ANNO_LUCE_PROFILE_LABEL: Record<AnnoLuceProfile, string> = {
   auto_elettrica: "auto elettrica",
 };
 
-function asMonthKwh(value: number | AnnoLuceMonthKwh): AnnoLuceMonthKwh {
+export type FasciaShares = { f1: number; f2: number; f3: number };
+
+const BAND_KEYS = ["f1", "f2", "f3"] as const;
+
+function asMonthRow(value: number | AnnoLuceMonthKwh): AnnoLuceMonthKwh {
   if (typeof value === "number") return { kwh: value };
   return value;
 }
@@ -41,6 +46,185 @@ export function parseHouseholdProfile(raw: string | null | undefined): AnnoLuceP
   return "standard";
 }
 
+function bandCount(row: { f1?: number; f2?: number; f3?: number }) {
+  return BAND_KEYS.filter((key) => row[key] != null).length;
+}
+
+function hasCompleteBands(row: { f1?: number; f2?: number; f3?: number }) {
+  return bandCount(row) === 3;
+}
+
+function monthKwhOf(value: number | AnnoLuceMonthKwh) {
+  return typeof value === "number" ? value : value.kwh;
+}
+
+function monthlyKwhHasTotals(monthly: Array<number | AnnoLuceMonthKwh>) {
+  return monthly.some((item) => {
+    const kwh = monthKwhOf(item);
+    return typeof kwh === "number" && Number.isFinite(kwh);
+  });
+}
+
+function bandSumTolerance(kwh: number) {
+  return Math.max(0.05, Math.abs(kwh) * 0.005);
+}
+
+function sharesClose(a: FasciaShares, b: FasciaShares) {
+  return Math.abs(a.f1 - b.f1) <= 0.005 && Math.abs(a.f2 - b.f2) <= 0.005 && Math.abs(a.f3 - b.f3) <= 0.005;
+}
+
+export function fasciaSharesVary(sharesByMonth: FasciaShares[] | undefined) {
+  if (!sharesByMonth || sharesByMonth.length < 2) return false;
+  const first = sharesByMonth[0]!;
+  return sharesByMonth.some((shares) => !sharesClose(shares, first));
+}
+
+export function weightedFasciaShares(kwhByMonth: number[], sharesByMonth: FasciaShares[]): FasciaShares {
+  let f1 = 0;
+  let f2 = 0;
+  let f3 = 0;
+  let total = 0;
+  for (let i = 0; i < sharesByMonth.length; i++) {
+    const kwh = Math.max(0, kwhByMonth[i] ?? 0);
+    const shares = sharesByMonth[i] ?? DEFAULT_FASCIA_SHARES;
+    f1 += kwh * shares.f1;
+    f2 += kwh * shares.f2;
+    f3 += kwh * shares.f3;
+    total += kwh;
+  }
+  if (!(total > 0)) return { ...(sharesByMonth[0] ?? DEFAULT_FASCIA_SHARES) };
+  return { f1: f1 / total, f2: f2 / total, f3: f3 / total };
+}
+
+function fallbackShares(consumptionByBand?: { f1: number; f2: number; f3: number }): FasciaShares {
+  return consumptionByBand ? normalizeFasciaShares(consumptionByBand) : { ...DEFAULT_FASCIA_SHARES };
+}
+
+function sharesFromBands(row: { f1?: number; f2?: number; f3?: number }, fallback: FasciaShares): FasciaShares {
+  if (!hasCompleteBands(row)) return fallback;
+  return normalizeFasciaShares({ f1: row.f1, f2: row.f2, f3: row.f3 });
+}
+
+function mapMonthlyRows(
+  monthly: Array<number | AnnoLuceMonthKwh>,
+  window: AnnoLuceWindowMonth[],
+): AnnoLuceMonthKwh[] {
+  const horizon = window.length;
+  if (monthly.length !== 12 && monthly.length !== horizon) {
+    throw new Error(
+      `monthly_kwh deve avere 12 valori di calendario oppure ${horizon} valori, uno per mese della finestra.`,
+    );
+  }
+  const sourceRows = monthly.map(asMonthRow);
+  const byCalendar = new Map<number, AnnoLuceMonthKwh>();
+  if (monthly.length === 12 && horizon !== 12) {
+    const firstWindowMonth = Number(window[0]?.start.slice(5, 7));
+    if (firstWindowMonth === 1) {
+      sourceRows.forEach((row, index) => byCalendar.set(index + 1, row));
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const month = Number(window[i]?.start.slice(5, 7));
+        if (month >= 1 && month <= 12) byCalendar.set(month, sourceRows[i]!);
+      }
+    }
+  }
+  if (monthly.length === horizon) return sourceRows;
+  return window.map((month) => {
+    const calendar = Number(month.start.slice(5, 7));
+    const found = byCalendar.get(calendar);
+    if (!found) throw new Error("monthly_kwh is missing a calendar month.");
+    return found;
+  });
+}
+
+function annualKwhByMonth(window: AnnoLuceWindowMonth[], yearlyKwh: number, householdProfile: AnnoLuceProfile) {
+  const calendarShares = calendarSharesFromWeights(ANNO_LUCE_MONTH_WEIGHT[householdProfile]);
+  const kwhByMonth = window.map((month) => {
+    const index = Number(month.start.slice(5, 7)) - 1;
+    return yearlyKwh * (calendarShares[index] ?? 1 / 12);
+  });
+  return { calendarShares, kwhByMonth };
+}
+
+function calendarSharesFromWindow(window: AnnoLuceWindowMonth[], kwhByMonth: number[]) {
+  const calendarShares = Array.from({ length: 12 }, () => 0);
+  const firstYearKwh = kwhByMonth.slice(0, Math.min(12, kwhByMonth.length)).reduce((sum, value) => sum + value, 0);
+  for (let i = 0; i < Math.min(12, window.length); i++) {
+    const month = Number(window[i]?.start.slice(5, 7));
+    if (month >= 1 && month <= 12 && firstYearKwh > 0) {
+      calendarShares[month - 1] = kwhByMonth[i]! / firstYearKwh;
+    }
+  }
+  return calendarShares;
+}
+
+/**
+ * Strict checks for a new estimate or a consumption patch.
+ * Stored estimates skip this and keep computing: incomplete bands fall back.
+ */
+export function consumptionInputError(input: {
+  monthly_kwh?: Array<number | AnnoLuceMonthKwh>;
+  consumption_by_band?: { f1: number; f2: number; f3: number };
+  annual_consumption_kwh?: number;
+}): string | null {
+  const bands = input.consumption_by_band;
+  if (bands) {
+    const present = bandCount(bands);
+    if (present > 0 && present < 3) {
+      return "consumption_by_band deve indicare F1, F2 e F3 insieme.";
+    }
+    if (![bands.f1, bands.f2, bands.f3].every((value) => Number.isFinite(value) && value >= 0)) {
+      return "consumption_by_band contiene valori non validi.";
+    }
+    if (!(bands.f1 + bands.f2 + bands.f3 > 0)) {
+      return "consumption_by_band deve avere un totale positivo.";
+    }
+  }
+
+  const monthly = input.monthly_kwh;
+  if (!monthly?.length) return null;
+
+  const hasTotals = monthlyKwhHasTotals(monthly);
+  const missingTotals = monthly.some((item) => {
+    const kwh = monthKwhOf(item);
+    return !(typeof kwh === "number" && Number.isFinite(kwh));
+  });
+  if (hasTotals && missingTotals) {
+    return "monthly_kwh deve indicare i kWh di ogni mese, oppure solo le fasce F1/F2/F3 quando il consumo arriva dal totale annuo.";
+  }
+  if (!hasTotals && input.annual_consumption_kwh == null) {
+    // Default 2,700 kWh is allowed: shares-only months still apply on top of the default profile.
+  }
+
+  for (let index = 0; index < monthly.length; index++) {
+    const item = monthly[index]!;
+    const row = asMonthRow(item);
+    const present = bandCount(row);
+    if (present > 0 && present < 3) {
+      return `monthly_kwh: il mese ${index + 1} ha solo alcune fasce F1/F2/F3. Indica tutte e tre, oppure nessuna.`;
+    }
+    if (present === 3) {
+      if (![row.f1, row.f2, row.f3].every((value) => Number.isFinite(value) && (value ?? 0) >= 0)) {
+        return `monthly_kwh: il mese ${index + 1} ha fasce non valide.`;
+      }
+      const sum = (row.f1 ?? 0) + (row.f2 ?? 0) + (row.f3 ?? 0);
+      if (!(sum > 0)) {
+        return `monthly_kwh: il mese ${index + 1} ha fasce F1/F2/F3 con totale zero.`;
+      }
+      if (hasTotals) {
+        const kwh = row.kwh ?? 0;
+        if (Math.abs(sum - kwh) > bandSumTolerance(kwh)) {
+          return `monthly_kwh: nel mese ${index + 1}, F1+F2+F3 (${sum}) non coincide con i kWh del mese (${kwh}).`;
+        }
+      }
+    }
+    if (hasTotals && (!(typeof row.kwh === "number") || !Number.isFinite(row.kwh) || row.kwh < 0)) {
+      return "monthly_kwh contiene valori non validi.";
+    }
+  }
+  return null;
+}
+
 export function distributeConsumption(options: {
   window: AnnoLuceWindowMonth[];
   annualKwh?: number;
@@ -51,92 +235,62 @@ export function distributeConsumption(options: {
   annualKwh: number;
   kwhByMonth: number[];
   calendarShares: number[];
-  fasciaShares: { f1: number; f2: number; f3: number };
+  fasciaShares: FasciaShares;
+  fasciaSharesByMonth: FasciaShares[];
   consumptionSource: "monthly" | "annual" | "default";
 } {
-  const fasciaFromBands = options.consumptionByBand
-    ? normalizeFasciaShares(options.consumptionByBand)
-    : { ...DEFAULT_FASCIA_SHARES };
+  const fallback = fallbackShares(options.consumptionByBand);
 
-  if (options.monthlyKwh) {
-    const horizon = options.window.length;
-    const source = options.monthlyKwh;
-    if (source.length !== 12 && source.length !== horizon) {
-      throw new Error(
-        `monthly_kwh deve avere 12 valori di calendario oppure ${horizon} valori, uno per mese della finestra.`,
-      );
-    }
-    const sourceRows = source.map(asMonthKwh);
-    if (sourceRows.some((row) => !Number.isFinite(row.kwh) || row.kwh < 0)) {
+  if (options.monthlyKwh && monthlyKwhHasTotals(options.monthlyKwh)) {
+    const rows = mapMonthlyRows(options.monthlyKwh, options.window);
+    if (rows.some((row) => !Number.isFinite(row.kwh) || (row.kwh ?? 0) < 0)) {
       throw new Error("monthly_kwh contiene valori non validi.");
     }
-    const byCalendar = new Map<number, AnnoLuceMonthKwh>();
-    if (source.length === 12 && horizon !== 12) {
-      // 12 calendar values: index 0 is January when the caller passed a calendar year,
-      // otherwise they follow the first 12 window months and then repeat by calendar month.
-      const firstWindowMonth = Number(options.window[0]?.start.slice(5, 7));
-      if (firstWindowMonth === 1) {
-        sourceRows.forEach((row, index) => byCalendar.set(index + 1, row));
-      } else {
-        for (let i = 0; i < 12; i++) {
-          const month = Number(options.window[i]?.start.slice(5, 7));
-          if (month >= 1 && month <= 12) byCalendar.set(month, sourceRows[i]!);
-        }
-      }
-    }
-    const rows =
-      source.length === horizon
-        ? sourceRows
-        : options.window.map((month) => {
-            const calendar = Number(month.start.slice(5, 7));
-            const found = byCalendar.get(calendar);
-            if (!found) throw new Error("monthly_kwh is missing a calendar month.");
-            return found;
-          });
-    const kwhByMonth = rows.map((row) => row.kwh);
+    const kwhByMonth = rows.map((row) => row.kwh ?? 0);
     const annualKwh = kwhByMonth.reduce((sum, value) => sum + value, 0);
     if (!(annualKwh > 0)) throw new Error("monthly_kwh deve avere un totale positivo.");
 
-    const calendarShares = Array.from({ length: 12 }, () => 0);
-    const firstYearKwh = kwhByMonth.slice(0, Math.min(12, kwhByMonth.length)).reduce((sum, value) => sum + value, 0);
-    for (let i = 0; i < Math.min(12, options.window.length); i++) {
-      const month = Number(options.window[i]?.start.slice(5, 7));
-      if (month >= 1 && month <= 12 && firstYearKwh > 0) {
-        calendarShares[month - 1] = kwhByMonth[i]! / firstYearKwh;
-      }
-    }
-
-    const banded = rows.every((row) => row.f1 != null || row.f2 != null || row.f3 != null);
-    let fasciaShares = fasciaFromBands;
-    if (banded) {
-      const f1 = rows.reduce((sum, row) => sum + (row.f1 ?? 0), 0);
-      const f2 = rows.reduce((sum, row) => sum + (row.f2 ?? 0), 0);
-      const f3 = rows.reduce((sum, row) => sum + (row.f3 ?? 0), 0);
-      fasciaShares = normalizeFasciaShares({ f1, f2, f3 });
-    }
-
+    const fasciaSharesByMonth = rows.map((row) => sharesFromBands(row, fallback));
     return {
       annualKwh,
       kwhByMonth,
-      calendarShares,
-      fasciaShares,
+      calendarShares: calendarSharesFromWindow(options.window, kwhByMonth),
+      fasciaShares: weightedFasciaShares(kwhByMonth, fasciaSharesByMonth),
+      fasciaSharesByMonth,
       consumptionSource: "monthly",
     };
   }
 
   const yearlyKwh = options.annualKwh ?? 2700;
   const consumptionSource = options.annualKwh != null ? "annual" : "default";
-  const calendarShares = calendarSharesFromWeights(ANNO_LUCE_MONTH_WEIGHT[options.householdProfile]);
-  const kwhByMonth = options.window.map((month) => {
-    const index = Number(month.start.slice(5, 7)) - 1;
-    return yearlyKwh * (calendarShares[index] ?? 1 / 12);
-  });
+  const { calendarShares, kwhByMonth } = annualKwhByMonth(options.window, yearlyKwh, options.householdProfile);
   const annualKwh = kwhByMonth.reduce((sum, value) => sum + value, 0);
+
+  let fasciaSharesByMonth = options.window.map(() => fallback);
+  if (options.monthlyKwh?.length) {
+    const rows = mapMonthlyRows(options.monthlyKwh, options.window);
+    fasciaSharesByMonth = rows.map((row) => sharesFromBands(row, fallback));
+  }
+
   return {
     annualKwh,
     kwhByMonth,
     calendarShares,
-    fasciaShares: fasciaFromBands,
+    fasciaShares: weightedFasciaShares(kwhByMonth, fasciaSharesByMonth),
+    fasciaSharesByMonth,
     consumptionSource,
   };
+}
+
+export function consumptionFromInput(
+  input: Pick<AnnoLuceInput, "annual_consumption_kwh" | "monthly_kwh" | "household_profile" | "consumption_by_band">,
+  window: AnnoLuceWindowMonth[],
+) {
+  return distributeConsumption({
+    window,
+    annualKwh: input.annual_consumption_kwh,
+    monthlyKwh: input.monthly_kwh,
+    householdProfile: parseHouseholdProfile(input.household_profile),
+    consumptionByBand: input.consumption_by_band,
+  });
 }

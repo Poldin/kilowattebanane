@@ -1,4 +1,5 @@
 import { comparedOfferState, prepareComparedOfferInput, storedComparedOfferFields } from "@/lib/anno-luce/compared-offers";
+import { designatedCurrentId, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
 import {
@@ -324,7 +325,7 @@ async function comparedBundlesFor(
   profile: { consumoKwh: number; potenzaKw: number },
   window: ReturnType<typeof buildWindowMonths>,
 ): Promise<{ bundles: AnnoLuceOfferBundle[]; platformCodes: string[]; requestedPlatformCount: number }> {
-  const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
+  const currentCode = designatedCurrentId(input);
   const state = comparedOfferState(input);
   const excluded = new Set([
     ...state.excludedOfferCodes,
@@ -367,14 +368,18 @@ async function comparedBundlesFor(
 
   const agentBundles = (
     await Promise.all(
-      state.agentOfferCodes.map(async (code) => {
+      state.agentOfferCodes
+        .filter((code) => code !== (currentCode ?? ""))
+        .map(async (code) => {
         const bundle = await bundleFromCode(code, "compared");
         return bundle ? { ...bundle, addedBy: "agent" as const } : null;
       }),
     )
   ).filter((bundle): bundle is NonNullable<typeof bundle> => bundle != null);
 
-  const customBundles: AnnoLuceOfferBundle[] = state.customOffers.map((offer) => ({
+  const customBundles: AnnoLuceOfferBundle[] = state.customOffers
+    .filter((offer) => (offer.id ?? "") !== (currentCode ?? ""))
+    .map((offer) => ({
     kernel: { ...kernelFromCurrentOffer(offer), codOfferta: offer.id ?? "CUSTOM" },
     sconti: currentOfferSconti(offer, window),
     name: offer.name,
@@ -445,7 +450,7 @@ export async function runAnnoLuceForecast(
   );
   const rankedHits = rankScannedHits(scan.hits);
   const feeIds = feeIdsFromDataset(scan.dataset);
-  const resolvedInput = prepareComparedOfferInput(input);
+  const resolvedInput = syncCurrentOfferFromDesignation(prepareComparedOfferInput(input));
   const compared = await comparedBundlesFor(resolvedInput, rankedHits, feeIds, scan.dataset, {
     consumoKwh: yearKwh,
     potenzaKw: powerKw,
@@ -462,9 +467,25 @@ export async function runAnnoLuceForecast(
     null;
 
   let currentBundle: AnnoLuceOfferBundle | null = null;
-  const currentCode = input.current_offer?.offer_code?.trim();
-  const manualCurrent = currentOfferHasManualPrices(input.current_offer);
-  if (currentCode) {
+  const currentId = designatedCurrentId(resolvedInput);
+  const currentCustom = (resolvedInput.custom_offers ?? []).find((offer) => offer.id === currentId);
+  const currentCode = currentCustom ? undefined : resolvedInput.current_offer?.offer_code?.trim() || currentId || undefined;
+  const manualCurrent = currentOfferHasManualPrices(resolvedInput.current_offer);
+  if (currentCustom) {
+    currentBundle = {
+      kernel: { ...kernelFromCurrentOffer(currentCustom), codOfferta: currentCustom.id ?? "CUSTOM" },
+      sconti: currentOfferSconti(currentCustom, window),
+      name: currentCustom.name,
+      seller: currentCustom.seller ?? null,
+      url: null,
+      highlights: [],
+      discountNotes: currentCustom.discount_eur ? ["Sconto indicato dall'agente"] : [],
+      role: "current",
+      addedBy: "agent",
+      custom: true,
+      priced: true,
+    };
+  } else if (currentCode) {
     try {
       currentBundle = await bundleFromCode(currentCode, "current");
     } catch {

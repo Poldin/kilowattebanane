@@ -95,7 +95,11 @@ export function offerKey(offer: AnnoLuceOfferForecast) {
 }
 
 export function offerLabel(offer: AnnoLuceOfferForecast) {
-  if (offer.role === "current") return "Contratto attuale";
+  if (offer.role === "current") {
+    return offer.custom && offer.name && offer.name !== "Contratto attuale"
+      ? `${offer.name} · attuale`
+      : "Contratto attuale";
+  }
   return offer.name;
 }
 

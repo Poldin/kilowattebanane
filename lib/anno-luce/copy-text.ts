@@ -93,6 +93,21 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     const band = input.consumption_by_band;
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
+  const monthShares = forecast.profile.fasciaSharesByMonth;
+  if (monthShares && monthShares.some((shares, index) => index > 0 && (
+    Math.abs(shares.f1 - monthShares[0]!.f1) > 0.005 ||
+    Math.abs(shares.f2 - monthShares[0]!.f2) > 0.005 ||
+    Math.abs(shares.f3 - monthShares[0]!.f3) > 0.005
+  ))) {
+    lines.push(
+      `- Fasce F1/F2/F3 per mese: ${forecast.window.months
+        .map((month, index) => {
+          const shares = monthShares[index] ?? forecast.profile.fasciaShares;
+          return `${month.label} ${Math.round(shares.f1 * 100)}/${Math.round(shares.f2 * 100)}/${Math.round(shares.f3 * 100)}`;
+        })
+        .join(", ")}`,
+    );
+  }
   if (input.price_type === "fixed" || input.price_type === "variable") {
     lines.push(`- Prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
   } else if (input.preferred_price_type === "fixed" || input.preferred_price_type === "variable") {
@@ -116,15 +131,18 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     if (input.estimate_notes) lines.push(`- Note sui consumi: ${input.estimate_notes}`);
     if (input.preference_notes) lines.push(`- Note sulle preferenze: ${input.preference_notes}`);
   }
-  if (input.current_offer) {
-    const offer = input.current_offer;
+  if (input.current_offer_id || input.current_offer) {
+    const custom = (input.custom_offers ?? []).find((offer) => offer.id && offer.id === input.current_offer_id);
+    const offer = custom ?? input.current_offer;
     const bits = [
-      offer.offer_code ? `codice ${offer.offer_code}` : null,
-      offer.price_type ? offer.price_type : null,
-      offer.energy_eur_kwh != null ? `energia ${offer.energy_eur_kwh} €/kWh` : null,
-      offer.spread_eur_kwh != null ? `spread ${offer.spread_eur_kwh} €/kWh` : null,
-      offer.pcv_eur_year != null ? `PCV ${offer.pcv_eur_year} €/anno` : null,
-      offer.pcv_eur_month != null ? `PCV ${offer.pcv_eur_month} €/mese` : null,
+      custom?.name ? custom.name : null,
+      custom?.seller ? custom.seller : null,
+      offer?.offer_code ? `codice ${offer.offer_code}` : input.current_offer_id ? `codice ${input.current_offer_id}` : null,
+      offer?.price_type ? offer.price_type : null,
+      offer?.energy_eur_kwh != null ? `energia ${offer.energy_eur_kwh} €/kWh` : null,
+      offer?.spread_eur_kwh != null ? `spread ${offer.spread_eur_kwh} €/kWh` : null,
+      offer?.pcv_eur_year != null ? `PCV ${offer.pcv_eur_year} €/anno` : null,
+      offer?.pcv_eur_month != null ? `PCV ${offer.pcv_eur_month} €/mese` : null,
     ].filter(Boolean);
     lines.push(`- Offerta attuale: ${bits.join(", ") || "indicata"}`);
   }

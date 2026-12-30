@@ -92,7 +92,7 @@ describe("parameters panel copy", () => {
     assert.match(rows.find((row) => row.label === "Prezzo energia")?.value ?? "", /F1 .*F2 .*F3/);
   });
 
-  it("treats monthly bands as provided only when every month has them", () => {
+  it("treats monthly bands as provided when at least one month has them", () => {
     const forecast = fixtureForecast();
     forecast.input = {
       monthly_kwh: [
@@ -100,7 +100,7 @@ describe("parameters panel copy", () => {
         { kwh: 100 },
       ],
     };
-    assert.equal(fasciaProvided(forecast), false);
+    assert.equal(fasciaProvided(forecast), true);
   });
 });
 

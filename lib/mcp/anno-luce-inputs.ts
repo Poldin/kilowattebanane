@@ -52,7 +52,7 @@ export const PRICE_TYPE_ALIASES = {
 export const monthlyItem = z.union([
   z.number().min(0),
   z.strictObject({
-    kwh: z.number().min(0),
+    kwh: z.number().min(0).optional(),
     f1: z.number().min(0).optional(),
     f2: z.number().min(0).optional(),
     f3: z.number().min(0).optional(),
@@ -91,7 +91,7 @@ const consumptionAndPreferenceFields = {
     .min(12)
     .max(24)
     .optional()
-    .describe("Monthly kWh in window order (first = activation month), or 12 calendar-month values that repeat on longer horizons. Each item can be a number or {kwh, f1, f2, f3}."),
+    .describe("Monthly kWh in window order (first = activation month), or 12 calendar-month values that repeat on longer horizons. Each item can be a number, {kwh, f1, f2, f3} with band kWh that sum to that month, or {f1, f2, f3} shares when kWh come from annual_consumption_kwh. A month without bands uses consumption_by_band or the 33/31/36 default."),
   horizon_months: z
     .number()
     .int()
@@ -176,7 +176,8 @@ const consumptionAndPreferenceFields = {
       f2: z.number().min(0),
       f3: z.number().min(0),
     })
-    .optional(),
+    .optional()
+    .describe("One F1/F2/F3 split for every month that has no own split. Values can be kWh or shares."),
   household_profile: z
     .preprocess(aliasEnum(PROFILE_ALIASES), z.enum(ANNO_LUCE_PROFILES))
     .optional()
@@ -216,7 +217,13 @@ const consumptionAndPreferenceFields = {
   band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica", "any"]).optional(),
   market: z.enum(["free", "placet", "any"]).optional(),
   green_only: z.boolean().optional(),
-  current_offer: currentOfferSchema.optional(),
+  current_offer: currentOfferSchema.optional().describe("Legacy current-contract input. Prefer current_offer_id to designate an offer already in the list."),
+  current_offer_id: z
+    .string()
+    .max(40)
+    .nullable()
+    .optional()
+    .describe("Portale Offerte code or custom offer id to treat as the current contract. The offer can already be in the list or be added in the same call. Null clears the designation. The current contract does not count toward the 10 compared offers."),
 };
 
 export const forecastParameterFields = {
@@ -271,6 +278,12 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     market: args.market as AnnoLuceInput["market"],
     green_only: typeof args.green_only === "boolean" ? args.green_only : undefined,
     current_offer: args.current_offer as AnnoLuceInput["current_offer"],
+    current_offer_id:
+      args.current_offer_id === null
+        ? null
+        : typeof args.current_offer_id === "string"
+          ? args.current_offer_id
+          : undefined,
     horizon_months: typeof args.horizon_months === "number" ? args.horizon_months : undefined,
     offer_selection: args.offer_selection === "listed" || args.offer_selection === "default" ? args.offer_selection : undefined,
     add_offer_codes: Array.isArray(args.add_offer_codes) ? (args.add_offer_codes as string[]) : undefined,
@@ -478,6 +491,7 @@ export function storedParameters(
     annual_consumption_kwh: aligned.annual_consumption_kwh ?? null,
     monthly_kwh: aligned.monthly_kwh ?? null,
     consumption_by_band: input.consumption_by_band ?? null,
+    current_offer_id: input.current_offer_id ?? input.current_offer?.offer_code ?? null,
     household_profile: input.household_profile ?? null,
     contracted_power_kw: input.contracted_power_kw ?? null,
     resident: input.resident ?? null,

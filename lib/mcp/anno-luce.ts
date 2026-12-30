@@ -1,6 +1,9 @@
 import type { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { publicSiteUrl } from "@/lib/app-url";
+import { applyComparedOfferPatch } from "@/lib/anno-luce/compared-offers";
+import { applyCurrentDesignation } from "@/lib/anno-luce/current-designation";
+import { consumptionInputError } from "@/lib/anno-luce/profiles";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import { saveAnnoLuceSnapshot, annoLucePath } from "@/lib/anno-luce/snapshot";
 import { startAnnoLuceSubscription, updateAnnoLuceSubscription } from "@/lib/anno-luce/subscription";
@@ -34,8 +37,8 @@ const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (â
 **Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
 
 **How to collect inputs** (from conversation or a pasted bill), then call the tool:
-1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). Optional F1/F2/F3. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
-2. Current offer if known: offer_code, or price_type + energy_eur_kwh / spread_eur_kwh + PCV (pcv_eur_month or pcv_eur_year) + optional discount and expiry month.
+1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). F1/F2/F3 can be one split for the estimate (consumption_by_band), a split on each monthly_kwh item, or omitted (33/31/36). A month without its own split uses the constant split or the default. Band kWh must match that month's total; partial bands are rejected. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
+2. Current contract: add offers by Portale code or as custom offers, then set current_offer_id to one of them (or to a code/custom offer supplied in the same call). Null clears it. The previous current contract moves into the compared list when there is room. current_offer is still accepted. The highlighted contract stays automatic.
 3. contracted_power_kw, resident, CAP (optional: without CAP only national offers).
 4. Preferences only if the user has them: price_type is a hard filter (Solo fisso / Solo variabile). preferred_price_type is a soft preference and still compares the other type; it is ignored when price_type is a hard filter. Changing these preferences on a default selection re-selects the automatic offers. price_type_tolerance_eur means switch to the other type only if the saving over the estimate period is at least that many euro; ranking uses that adjusted cost, displayed totals stay the real bill. min_fixed_duration_months keeps fixed offers whose published conditions last at least that long. avoid_early_termination_fee drops offers that publish tipologia 05; absence of that condition is not proof there is no charge. Also band_structure, market, green_only.
 5. start_month YYYY-MM only if the user already knows the activation month.
@@ -153,6 +156,11 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         estimate_notes: parsed.estimate_notes || undefined,
         preference_notes: parsed.preference_notes || undefined,
       };
+      const consumptionError = consumptionInputError(parsed);
+      if (consumptionError) {
+        const output = { ok: false, error: `${consumptionError} Nothing was estimated.` };
+        return toolResult(output.error, output, true);
+      }
       const forecastName = typeof args.forecast_name === "string" ? args.forecast_name.trim() : "";
 
       const updateToken = typeof args.update_token === "string" ? args.update_token.trim() : "";
@@ -281,7 +289,16 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         const saveToAccount =
           Boolean(signedIn) && args.one_off !== true && !linkCode && !updateToken;
 
-        const forecast = await runAnnoLuceForecast(input);
+        const prepared = applyComparedOfferPatch(input, input);
+        const designated =
+          args.current_offer_id !== undefined || parsed.current_offer
+            ? applyCurrentDesignation(
+                prepared,
+                args.current_offer_id === null ? null : parsed.current_offer_id,
+                parsed.current_offer,
+              )
+            : prepared;
+        const forecast = await runAnnoLuceForecast(designated);
         const saved = await saveAnnoLuceSnapshot(forecast);
         let pageUrl = `${publicSiteUrl()}${annoLucePath(saved.id)}`;
         const extra: Record<string, unknown> = {};

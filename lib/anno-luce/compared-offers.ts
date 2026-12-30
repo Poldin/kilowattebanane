@@ -172,12 +172,19 @@ export function comparedOfferState(input: AnnoLuceInput): ComparedOfferState {
   };
 }
 
-export function comparedOfferCount(state: ComparedOfferState, platformCount = state.platformOfferCount) {
-  return platformCount + state.agentOfferCodes.length + state.customOffers.length;
+export function comparedOfferCount(
+  state: ComparedOfferState,
+  platformCount = state.platformOfferCount,
+  currentId?: string | null,
+) {
+  const current = currentId ?? null;
+  const agent = state.agentOfferCodes.filter((code) => code !== current).length;
+  const custom = state.customOffers.filter((offer) => offer.id !== current).length;
+  return platformCount + agent + custom;
 }
 
-function assertCapacity(state: ComparedOfferState) {
-  if (comparedOfferCount(state) > ANNO_LUCE_MAX_OFFERS) {
+function assertCapacity(state: ComparedOfferState, currentId?: string | null) {
+  if (comparedOfferCount(state, state.platformOfferCount, currentId) > ANNO_LUCE_MAX_OFFERS) {
     throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
   }
 }
@@ -199,7 +206,10 @@ export function applyComparedOfferPatch(
 },
 ): AnnoLuceInput {
   const next: AnnoLuceInput = { ...stored };
-  const currentCode = normalizeOfferCode(next.current_offer?.offer_code);
+  const currentCode =
+    next.current_offer_id === null
+      ? null
+      : normalizeOfferCode(next.current_offer_id ?? undefined) ?? normalizeOfferCode(next.current_offer?.offer_code);
   let state = comparedOfferState(stored);
 
   if (patch.offer_selection === "default") {
@@ -268,7 +278,9 @@ export function applyComparedOfferPatch(
     state.customOffers = state.customOffers.filter((offer) => !ids.has(offer.id ?? ""));
   }
 
-  const reserved = state.agentOfferCodes.length + state.customOffers.length;
+  const reserved =
+    state.agentOfferCodes.filter((code) => code !== currentCode).length +
+    state.customOffers.filter((offer) => offer.id !== currentCode).length;
   const freeSlots = Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved - state.platformOfferCount);
   if (typeof patch.add_platform_offers === "number" && Number.isFinite(patch.add_platform_offers)) {
     const extra = Math.max(0, Math.round(patch.add_platform_offers));
@@ -280,7 +292,7 @@ export function applyComparedOfferPatch(
   if (state.platformOfferCount > Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved)) {
     throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
   }
-  assertCapacity(state);
+  assertCapacity(state, currentCode);
 
   next.platform_offer_count = state.platformOfferCount;
   next.agent_offer_codes = state.agentOfferCodes;

@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { applyComparedOfferPatch, prepareComparedOfferInput } from "@/lib/anno-luce/compared-offers";
+import { applyCurrentDesignation, designatedCurrentId, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
+import { applyForecastParameterUpdate } from "@/lib/anno-luce/update-input";
+import { notesForOffer } from "@/lib/anno-luce/selection";
+import { currentTariffRows } from "@/lib/anno-luce/params-panel";
+import { fixtureForecast } from "@/lib/anno-luce/fixture";
+import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
+import type { OfferKernel } from "@/lib/offerte/kernel";
+import type { RegulatedStack } from "@/lib/offerte/regulated";
+import { buildWindowMonths } from "@/lib/anno-luce/window";
+
+const regulated: RegulatedStack = {
+  reteFixedEurYear: 20,
+  retePerKwYear: 20,
+  retePerKwh: 0.01,
+  oneriFixedEurYear: 0,
+  oneriPerKwYear: 0,
+  oneriPerKwh: 0.03,
+  accisaPerKwh: 0.0227,
+  accisaExemptKwhMonth: 150,
+  accisaRecoveryAboveKwhMonth: 220,
+  ivaRate: 0.1,
+  lambda: 0.1,
+  pcvEurYear: 0,
+  dispbtEurYear: 0,
+  cdispPerKwh: 0.01,
+  bta: null,
+};
+
+function kernel(): OfferKernel {
+  return {
+    source: "ml",
+    offerId: 1,
+    cliente: "domestico",
+    plan: "monoraria",
+    idxPrezzo: null,
+    coefficiente: 1,
+    needsForward: false,
+    variabile: false,
+    codOfferta: "FIX1",
+    eurYearFixed: 96,
+    eurKwYear: 0,
+    spreadF0: null,
+    spreadF1: null,
+    spreadF2: null,
+    spreadF3: null,
+    spreadF23: null,
+    energyFissoF0: 0.12,
+    energyFissoF1: null,
+    energyFissoF2: null,
+    energyFissoF3: null,
+    energyFissoF23: null,
+    punCoeff: 1,
+    applyLambdaOnForward: true,
+    scontoEurYear: 0,
+    scontoEurKwh: 0,
+    scontoEurKw: 0,
+    scontoIva: true,
+    dispacciamentoEurKwh: 0,
+  };
+}
+
+describe("current contract designation", () => {
+  it("designates a compared code, keeps it out of the 10 slots, and moves the previous current into the list", () => {
+    const created = applyComparedOfferPatch(
+      { current_offer: { offer_code: "OLDCODE1" }, current_offer_id: "OLDCODE1" },
+      { add_offer_codes: ["NEWCODE1", "OTHER001"], platform_offer_count: 0 },
+    );
+    const designated = applyCurrentDesignation(created, "NEWCODE1");
+    assert.equal(designated.current_offer_id, "NEWCODE1");
+    assert.equal(designated.current_offer?.offer_code, "NEWCODE1");
+    assert.equal(designated.agent_offer_codes?.includes("NEWCODE1"), false);
+    assert.equal(designated.agent_offer_codes?.includes("OLDCODE1"), true);
+    assert.match(designated.current_offer_notice ?? "", /spostato|resta/);
+  });
+
+  it("designates a custom offer supplied in the same call and keeps its name", () => {
+    const created = applyComparedOfferPatch(
+      {},
+      {
+        platform_offer_count: 0,
+        add_custom_offers: [
+          { id: "CUSTOM_HOME", name: "Casa mia", seller: "Venditore", price_type: "fixed", energy_eur_kwh: 0.14, pcv_eur_year: 90 },
+        ],
+      },
+    );
+    const designated = applyCurrentDesignation(created, "CUSTOM_HOME");
+    assert.equal(designatedCurrentId(designated), "CUSTOM_HOME");
+    assert.equal(designated.custom_offers?.[0]?.name, "Casa mia");
+    const synced = syncCurrentOfferFromDesignation(designated);
+    const again = syncCurrentOfferFromDesignation(synced);
+    assert.deepEqual(again.current_offer, synced.current_offer);
+    assert.equal(again.current_offer_id, "CUSTOM_HOME");
+  });
+
+  it("clears the designation and still accepts legacy current_offer", () => {
+    const stored = applyCurrentDesignation(
+      { current_offer: { offer_code: "OLDCODE1" }, agent_offer_codes: [], platform_offer_count: 0 },
+      undefined,
+      { offer_code: "OLDCODE1" },
+    );
+    assert.equal(stored.current_offer?.offer_code, "OLDCODE1");
+    const cleared = applyForecastParameterUpdate(stored, { current_offer_id: null }, {
+      now: new Date("2027-01-10T10:00:00+01:00"),
+      snapshotStartMonth: "2027-01",
+    });
+    assert.equal(cleared.current_offer_id, null);
+    assert.equal(cleared.current_offer, undefined);
+  });
+
+  it("keeps current notes and shows a custom current contract in the tariff panel", () => {
+    const notes = notesForOffer(
+      { current: ["Prezzo bloccato."], CUSTOM_HOME: ["Nome in bolletta."] },
+      { role: "current", offerCode: "CUSTOM_HOME" },
+    );
+    assert.deepEqual(notes, ["Nome in bolletta."]);
+    const fallback = notesForOffer({ current: ["Prezzo bloccato."] }, { role: "current", offerCode: "CUSTOM_HOME" });
+    assert.deepEqual(fallback, ["Prezzo bloccato."]);
+
+    const forecast = fixtureForecast();
+    forecast.input = {
+      current_offer_id: "CUSTOM_HOME",
+      custom_offers: [
+        {
+          id: "CUSTOM_HOME",
+          name: "Casa mia",
+          seller: "Venditore",
+          price_type: "fixed",
+          energy_eur_kwh: 0.14,
+          pcv_eur_year: 90,
+        },
+      ],
+    };
+    forecast.current = forecast.current
+      ? { ...forecast.current, name: "Casa mia", seller: "Venditore", offerCode: "CUSTOM_HOME", custom: true }
+      : null;
+    const rows = currentTariffRows(forecast);
+    assert.equal(rows.find((row) => row.label === "Offerta")?.value, "Casa mia");
+    assert.equal(rows.find((row) => row.label === "Venditore")?.value, "Venditore");
+    assert.equal(rows.find((row) => row.label === "Id")?.value, "CUSTOM_HOME");
+  });
+
+  it("prices a designated custom offer as the current contract", () => {
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-01",
+        annual_consumption_kwh: 2700,
+        current_offer_id: "CUSTOM_HOME",
+        custom_offers: [
+          {
+            id: "CUSTOM_HOME",
+            name: "Casa mia",
+            seller: "Venditore",
+            price_type: "fixed",
+            energy_eur_kwh: 0.18,
+            pcv_eur_year: 144,
+          },
+        ],
+        current_offer: {
+          offer_code: "CUSTOM_HOME",
+          price_type: "fixed",
+          energy_eur_kwh: 0.18,
+          pcv_eur_year: 144,
+        },
+      },
+      regulated,
+      forward: {
+        asOf: "2026-12-20",
+        source: "test",
+        punEurMwh: 120,
+        punEurKwh: 0.12,
+        quarters: [],
+        months: buildWindowMonths("2027-01").map((month) => ({
+          start: month.start,
+          punEurMwh: 120,
+          punEurKwh: 0.12,
+        })),
+      },
+      shape: null,
+      comparedBundles: [{ kernel: kernel(), name: "Fisso", seller: null, url: null, role: "compared" }],
+    });
+    assert.equal(forecast.current?.name, "Casa mia");
+    assert.equal(forecast.current?.seller, "Venditore");
+    assert.equal(forecast.current?.offerCode, "CUSTOM_HOME");
+    assert.equal(forecast.offers?.some((offer) => offer.role !== "current" && offer.offerCode === "CUSTOM_HOME"), false);
+  });
+
+  it("recomputes stored compared offers twice without changing the designated current contract", () => {
+    const created = applyComparedOfferPatch({}, { add_offer_codes: ["AAA11111"], platform_offer_count: 0 });
+    const designated = applyCurrentDesignation(created, "AAA11111");
+    const stored = {
+      ...designated,
+      platform_offer_codes: [],
+      agent_offer_codes: designated.agent_offer_codes,
+    };
+    const first = syncCurrentOfferFromDesignation(prepareComparedOfferInput(stored));
+    const second = syncCurrentOfferFromDesignation(prepareComparedOfferInput(first));
+    assert.equal(first.current_offer_id, "AAA11111");
+    assert.equal(second.current_offer_id, "AAA11111");
+    assert.deepEqual(second.agent_offer_codes, first.agent_offer_codes);
+  });
+});
