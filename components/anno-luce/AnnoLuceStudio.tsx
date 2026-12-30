@@ -4,8 +4,8 @@ import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AnnoLuceOfferSheet } from "@/components/anno-luce/AnnoLuceOfferSheet";
 import { canOpenOfferSheet } from "@/lib/anno-luce/offer-sheet";
-import { useRouter } from "next/navigation";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
+import { AnnoLuceParamsPanel } from "@/components/anno-luce/AnnoLuceParamsPanel";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
@@ -14,23 +14,17 @@ import { annoLuceOwnedCopyInstructions } from "@/lib/mcp/connect-prompt";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
-import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
-import {
-  ANNO_LUCE_PROFILES,
-  type AnnoLuceForecast,
-  type AnnoLuceInput,
-  type AnnoLuceMonthBreakdown,
-  type AnnoLuceOfferForecast,
-} from "@/lib/anno-luce/types";
+import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 const euro2 = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
+const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1, useGrouping: true });
 
 function euroHero(value: number) {
   return `€${euro0.format(Math.round(value))}`;
@@ -86,23 +80,14 @@ export function AnnoLuceStudio({
   forecastId?: string | null;
   publicShareUrl?: string | null;
 }) {
-  const [forecast, setForecast] = useState(initialForecast);
-  const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
+  const forecast = initialForecast;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [openOfferKey, setOpenOfferKey] = useState<string | null>(null);
   const [sheetOffer, setSheetOffer] = useState<AnnoLuceOfferForecast | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const horizon = forecast.horizonMonths ?? forecast.window.months.length;
-  const [useMonthly, setUseMonthly] = useState(
-    Boolean(draft.monthly_kwh?.length === 12 || draft.monthly_kwh?.length === horizon),
-  );
-  const router = useRouter();
   const showNotes = mode === "owner" || mode === "history";
-  const canEdit = mode === "anonymous" || mode === "owner";
   const chosen = chosenOffer(forecast);
   const others = offers
     .filter((offer) => !chosen || offerKey(offer) !== offerKey(chosen))
@@ -135,54 +120,11 @@ export function AnnoLuceStudio({
           : window.location.href,
     forecast,
     selectedOffers: offers,
-    editedInput: {
-      ...draft,
-      monthly_kwh: useMonthly ? draft.monthly_kwh : undefined,
-      annual_consumption_kwh: useMonthly ? undefined : draft.annual_consumption_kwh,
-    },
+    editedInput: inputFromForecast(forecast),
     nextUpdateAt,
     mcpInstructions: mode === "owner" && forecastId ? annoLuceOwnedCopyInstructions(forecastId) : null,
     includeNotes: showNotes,
   });
-
-  async function recalculate() {
-    setBusy(true);
-    setError(null);
-    const input: AnnoLuceInput = {
-      ...draft,
-      monthly_kwh: useMonthly ? draft.monthly_kwh : undefined,
-      annual_consumption_kwh: useMonthly ? undefined : draft.annual_consumption_kwh,
-    };
-    try {
-      const response = await fetch("/api/anno-luce/recalculate", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(forecastId ? { forecastId, input } : { id: snapshotId, input }),
-      });
-      const data = (await response.json()) as {
-        ok?: boolean;
-        error?: string;
-        forecast?: AnnoLuceForecast;
-        id?: string;
-      };
-      if (!response.ok || !data.forecast) {
-        setError(data.error ?? "Ricalcolo non riuscito.");
-        return;
-      }
-      setForecast(data.forecast);
-      setDraft(inputFromForecast(data.forecast));
-      if (!forecastId && data.id && data.id !== snapshotId) {
-        router.replace(`/anno-luce/${data.id}`);
-        router.refresh();
-      } else if (forecastId) {
-        router.refresh();
-      }
-    } catch {
-      setError("Ricalcolo non riuscito.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   const savings =
     chosen && forecast.current && offerKey(chosen) !== offerKey(forecast.current)
@@ -241,69 +183,8 @@ export function AnnoLuceStudio({
       </div>
 
       {detailsOpen ? (
-        <div className="mt-3 space-y-3">
-          <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
-            <h2 className="text-sm font-semibold">Parametri della stima</h2>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Param label="CAP" value={forecast.profile.cap ?? "non indicato"} />
-              <Param label="Potenza impegnata" value={`${forecast.profile.powerKw} kW`} />
-              <Param
-                label="Cliente"
-                value={
-                  forecast.profile.customerType === "business"
-                    ? "Non domestico"
-                    : forecast.profile.resident
-                      ? "Domestico residente"
-                      : "Domestico non residente"
-                }
-              />
-              <Param label="Periodo" value={forecast.window.label} />
-              <Param
-                label="Contratto attuale"
-                value={
-                  forecast.current
-                    ? `${forecast.current.priceType === "variable" ? "Variabile" : "Fisso"}, ${forecast.current.plan ?? "monoraria"}`
-                    : "non indicato"
-                }
-              />
-              <Param
-                label="Prezzo attuale"
-                value={
-                  forecast.current?.priceType === "variable"
-                    ? forecast.current.spreadEurKwh == null
-                      ? "—"
-                      : `${forecast.current.spreadEurKwh.toLocaleString("it-IT")} €/kWh`
-                    : forecast.current?.energyEurKwh == null
-                      ? "—"
-                      : `${forecast.current.energyEurKwh.toLocaleString("it-IT")} €/kWh`
-                }
-              />
-              <Param
-                label="Quota fissa attuale"
-                value={forecast.current?.pcvEurYear == null ? "—" : `${euro0.format(Math.round(forecast.current.pcvEurYear))} €/anno`}
-              />
-              <Param label="Offerte confrontate" value={`${offers.length}`} />
-            </div>
-            {canEdit ? (
-              <div className="mt-4">
-                <ParamsForm
-                  draft={draft}
-                  setDraft={setDraft}
-                  useMonthly={useMonthly}
-                  setUseMonthly={setUseMonthly}
-                  busy={busy}
-                  error={error}
-                  horizon={horizon}
-                  windowMonths={forecast.window.months.map((month) => monthCardIt(month.start))}
-                  onSubmit={recalculate}
-                />
-              </div>
-            ) : (
-              <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-                Per cambiare consumi o parametri, usa «Copia per l&apos;AI» e chiedilo al tuo agente.
-              </p>
-            )}
-          </section>
+        <div className="mt-3">
+          <AnnoLuceParamsPanel forecast={forecast} showNotes={showNotes} />
         </div>
       ) : null}
 
@@ -452,7 +333,7 @@ export function AnnoLuceStudio({
                 <tbody>
                   <tr className="border-t border-neutral-100 dark:border-neutral-900">
                     <td className="px-1.5 py-1.5 font-semibold">Totale</td>
-                    <td className="px-1.5 py-1.5 tabular-nums">{kwhHero(forecast.profile.annualKwh)}</td>
+                    <td className="px-1.5 py-1.5 tabular-nums">{formatEstimateKwh(forecast.profile.annualKwh)}</td>
                     {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => (
                       <td key={offerKey(offer)} className="px-1.5 py-1.5 tabular-nums">
                         {euroHero(offer.annualEur)}
@@ -465,7 +346,7 @@ export function AnnoLuceStudio({
                     return (
                       <tr key={month.start} className="border-t border-neutral-100 dark:border-neutral-900">
                         <td className="whitespace-nowrap px-1.5 py-1.5">{monthCardIt(month.start)}</td>
-                        <td className="px-1.5 py-1.5 tabular-nums">{kwh0.format(forecast.profile.kwhByMonth[index] ?? 0)}</td>
+                        <td className="px-1.5 py-1.5 tabular-nums">{formatEstimateKwh(forecast.profile.kwhByMonth[index] ?? 0)}</td>
                         {columns.map((offer) => {
                           const win = cheapest && offerKey(offer) === offerKey(cheapest);
                           return (
@@ -515,15 +396,6 @@ export function AnnoLuceStudio({
       </section>
       {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
     </article>
-  );
-}
-
-function Param({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border border-neutral-100 bg-neutral-50 px-2.5 py-2 dark:border-neutral-800 dark:bg-neutral-900">
-      <p className="text-xs text-neutral-500">{label}</p>
-      <p className="mt-0.5 text-[15px] font-medium">{value}</p>
-    </div>
   );
 }
 
@@ -669,267 +541,5 @@ function MonthBreakdownList({ breakdown }: { breakdown: AnnoLuceMonthBreakdown }
         </div>
       ))}
     </dl>
-  );
-}
-
-function ParamsForm({
-  draft,
-  setDraft,
-  useMonthly,
-  setUseMonthly,
-  busy,
-  error,
-  horizon,
-  windowMonths,
-  onSubmit,
-}: {
-  draft: AnnoLuceInput;
-  setDraft: (next: AnnoLuceInput) => void;
-  useMonthly: boolean;
-  setUseMonthly: (value: boolean) => void;
-  busy: boolean;
-  error: string | null;
-  horizon: number;
-  windowMonths: string[];
-  onSubmit: () => void;
-}) {
-  const monthCount = draft.monthly_kwh?.length && draft.monthly_kwh.length !== 12 ? draft.monthly_kwh.length : horizon;
-  const monthly = Array.from({ length: monthCount }, (_, index) => {
-    const value = draft.monthly_kwh?.[index];
-    return typeof value === "number" ? value : (value?.kwh ?? 0);
-  });
-  const current = draft.current_offer ?? {};
-
-  function patch(partial: Partial<AnnoLuceInput>) {
-    setDraft({ ...draft, ...partial });
-  }
-
-  return (
-    <form
-      className="grid gap-3 sm:grid-cols-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      <label className="text-sm">
-        Mese di inizio
-        <input
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.start_month ?? ""}
-          onChange={(event) => patch({ start_month: event.target.value })}
-          placeholder="AAAA-MM"
-        />
-      </label>
-      <label className="text-sm">
-        Mesi della stima
-        <input
-          type="number"
-          min={12}
-          max={24}
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.horizon_months ?? horizon}
-          onChange={(event) => patch({ horizon_months: Number(event.target.value) })}
-        />
-      </label>
-      <label className="text-sm">
-        Profilo
-        <select
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.household_profile ?? "standard"}
-          onChange={(event) => patch({ household_profile: event.target.value as AnnoLuceInput["household_profile"] })}
-        >
-          {ANNO_LUCE_PROFILES.map((profile) => (
-            <option key={profile} value={profile}>
-              {ANNO_LUCE_PROFILE_LABEL[profile]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex items-center gap-2 text-sm sm:col-span-2">
-        <input type="checkbox" checked={useMonthly} onChange={(event) => setUseMonthly(event.target.checked)} />
-        Usa i kWh mensili
-      </label>
-      {useMonthly ? (
-        <div className="grid grid-cols-3 gap-2 sm:col-span-2 sm:grid-cols-6">
-          {monthly.map((value, index) => (
-            <label key={index} className="text-xs text-neutral-500">
-              {windowMonths[index] ?? `M${index + 1}`}
-              <input
-                type="number"
-                min={0}
-                className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1 text-sm text-foreground dark:border-neutral-700"
-                value={value}
-                onChange={(event) => {
-                  const next = [...monthly];
-                  next[index] = Number(event.target.value);
-                  patch({ monthly_kwh: next });
-                }}
-              />
-            </label>
-          ))}
-        </div>
-      ) : (
-        <label className="text-sm">
-          kWh annui
-          <input
-            type="number"
-            className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-            value={draft.annual_consumption_kwh ?? ""}
-            onChange={(event) => patch({ annual_consumption_kwh: Number(event.target.value) })}
-          />
-        </label>
-      )}
-      <label className="text-sm">
-        CAP
-        <input
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.cap ?? ""}
-          onChange={(event) => patch({ cap: event.target.value })}
-        />
-      </label>
-      <label className="text-sm">
-        Potenza kW
-        <input
-          type="number"
-          step="0.5"
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.contracted_power_kw ?? ""}
-          onChange={(event) => patch({ contracted_power_kw: Number(event.target.value) })}
-        />
-      </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={draft.resident !== false}
-          onChange={(event) => patch({ resident: event.target.checked })}
-        />
-        Residente
-      </label>
-      <label className="text-sm">
-        Preferenza prezzo
-        <select
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.price_type ?? "any"}
-          onChange={(event) => patch({ price_type: event.target.value as AnnoLuceInput["price_type"] })}
-        >
-          <option value="any">qualsiasi</option>
-          <option value="fixed">fisso</option>
-          <option value="variable">variabile</option>
-        </select>
-      </label>
-      <label className="text-sm">
-        Fasce
-        <select
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={draft.band_structure ?? "any"}
-          onChange={(event) => patch({ band_structure: event.target.value as AnnoLuceInput["band_structure"] })}
-        >
-          <option value="any">qualsiasi</option>
-          <option value="monoraria">monoraria</option>
-          <option value="bioraria">bioraria</option>
-          <option value="fasce">fasce</option>
-          <option value="dinamica">dinamica</option>
-        </select>
-      </label>
-      <label className="text-sm">
-        Contratto attuale: tipo
-        <select
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.price_type ?? ""}
-          onChange={(event) =>
-            patch({
-              current_offer: {
-                ...current,
-                price_type: (event.target.value || undefined) as "fixed" | "variable" | undefined,
-              },
-            })
-          }
-        >
-          <option value="">non indicato</option>
-          <option value="fixed">fisso</option>
-          <option value="variable">variabile</option>
-        </select>
-      </label>
-      <label className="text-sm">
-        Codice offerta attuale
-        <input
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.offer_code ?? ""}
-          onChange={(event) => patch({ current_offer: { ...current, offer_code: event.target.value } })}
-        />
-      </label>
-      <label className="text-sm">
-        Prezzo o spread €/kWh
-        <input
-          type="number"
-          step="0.001"
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.price_type === "variable" ? (current.spread_eur_kwh ?? "") : (current.energy_eur_kwh ?? "")}
-          onChange={(event) => {
-            const n = event.target.value === "" ? undefined : Number(event.target.value);
-            patch({
-              current_offer:
-                current.price_type === "variable"
-                  ? { ...current, spread_eur_kwh: n }
-                  : { ...current, energy_eur_kwh: n },
-            });
-          }}
-        />
-      </label>
-      <label className="text-sm">
-        PCV €/anno
-        <input
-          type="number"
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.pcv_eur_year ?? ""}
-          onChange={(event) =>
-            patch({
-              current_offer: {
-                ...current,
-                pcv_eur_year: event.target.value === "" ? undefined : Number(event.target.value),
-              },
-            })
-          }
-        />
-      </label>
-      <label className="text-sm">
-        Sconto €
-        <input
-          type="number"
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.discount_eur ?? ""}
-          onChange={(event) =>
-            patch({
-              current_offer: {
-                ...current,
-                discount_eur: event.target.value === "" ? undefined : Number(event.target.value),
-              },
-            })
-          }
-        />
-      </label>
-      <label className="text-sm">
-        Scadenza sconto
-        <input
-          className="mt-1 w-full rounded-md border border-neutral-300 bg-transparent px-2 py-1.5 dark:border-neutral-700"
-          value={current.discount_expires_month ?? ""}
-          onChange={(event) =>
-            patch({ current_offer: { ...current, discount_expires_month: event.target.value } })
-          }
-          placeholder="AAAA-MM"
-        />
-      </label>
-      <div className="sm:col-span-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-yellow-50 disabled:opacity-60 dark:bg-neutral-100 dark:text-neutral-900"
-        >
-          {busy ? "Ricalcolo…" : "Ricalcola"}
-        </button>
-        {error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null}
-      </div>
-    </form>
   );
 }

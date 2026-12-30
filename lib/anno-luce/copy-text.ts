@@ -27,7 +27,7 @@ export function annoLuceCopyMarkdown(options: {
   lines.push(
     "",
     "## Parametri",
-    ...parameterLines(input, options.forecast),
+    ...parameterLines(input, options.forecast, options.includeNotes === true),
     "",
     "## Periodo",
     options.forecast.window.label,
@@ -72,7 +72,7 @@ export function annoLuceCopyMarkdown(options: {
   return lines.join("\n").trim() + "\n";
 }
 
-function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
+function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includeNotes: boolean) {
   const monthly = input.monthly_kwh;
   const lines = [
     monthly?.length
@@ -91,6 +91,11 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast) {
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
   if (input.price_type) lines.push(`- Preferenza prezzo: ${input.price_type}`);
+  if (includeNotes) {
+    if (input.method_note) lines.push(`- Modalità di calcolo: ${input.method_note}`);
+    if (input.estimate_notes) lines.push(`- Note sui consumi: ${input.estimate_notes}`);
+    if (input.preference_notes) lines.push(`- Note sulle preferenze: ${input.preference_notes}`);
+  }
   if (input.current_offer) {
     const offer = input.current_offer;
     const bits = [

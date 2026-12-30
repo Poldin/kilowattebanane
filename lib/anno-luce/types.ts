@@ -74,6 +74,17 @@ export type AnnoLuceInput = {
   chosen_offer_code?: string;
   /** Short "Tieni presente che" notes keyed by offer code or `current`. */
   offer_notes?: Record<string, string[]>;
+  /** Short agent explanation of the consumption source or method. Private, like offer notes. */
+  method_note?: string;
+  /** Short notes on the estimate itself. Private, like offer notes. */
+  estimate_notes?: string;
+  /** Short notes on filters and preferences. Private, like offer notes. */
+  preference_notes?: string;
+  /**
+   * Set when a monthly update replaced an annual or default profile.
+   * Cleared when the agent later supplies a full monthly_kwh series.
+   */
+  consumption_from_profile?: "annual" | "default";
   /** Transient MCP patch. Not stored. */
   add_offer_codes?: string[];
   remove_offer_codes?: string[];

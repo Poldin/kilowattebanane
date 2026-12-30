@@ -37,6 +37,15 @@ export function sanitizeNoteText(raw: string) {
   return raw.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, ANNO_LUCE_NOTE_MAX_LENGTH);
 }
 
+export const ANNO_LUCE_METHOD_NOTE_MAX = 240;
+export const ANNO_LUCE_ESTIMATE_NOTE_MAX = 180;
+
+export function sanitizeEstimateText(raw: unknown, max: number) {
+  if (typeof raw !== "string") return undefined;
+  const text = raw.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+  return text || undefined;
+}
+
 export function sanitizeOfferNotes(raw: unknown): Record<string, string[]> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const notes: Record<string, string[]> = {};
@@ -235,7 +244,15 @@ export function chosenOffer(forecast: AnnoLuceForecast): AnnoLuceOfferForecast |
 export function stripOfferNotesFromForecast(forecast: AnnoLuceForecast): AnnoLuceForecast {
   const stripOffer = (offer: AnnoLuceOfferForecast | null | undefined) =>
     offer ? { ...offer, notes: undefined } : offer ?? null;
-  const input = forecast.input ? { ...forecast.input, offer_notes: undefined } : forecast.input;
+  const input = forecast.input
+    ? {
+        ...forecast.input,
+        offer_notes: undefined,
+        method_note: undefined,
+        estimate_notes: undefined,
+        preference_notes: undefined,
+      }
+    : forecast.input;
   return {
     ...forecast,
     input,

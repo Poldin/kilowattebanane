@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  ANNO_LUCE_ESTIMATE_NOTE_MAX,
+  ANNO_LUCE_METHOD_NOTE_MAX,
+  sanitizeEstimateText,
+} from "@/lib/anno-luce/selection";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno-luce/update-input";
 import { resolveActivation } from "@/lib/anno-luce/window";
@@ -108,6 +113,21 @@ const consumptionAndPreferenceFields = {
     .record(z.string(), z.array(z.string().max(180)).max(5))
     .optional()
     .describe("Short plain-text notes for each offer, keyed by offer code or `current`. Review them with the user after every update."),
+  method_note: z
+    .string()
+    .max(ANNO_LUCE_METHOD_NOTE_MAX)
+    .optional()
+    .describe("Optional short explanation of where the consumption figures come from or how they were prepared. Shown only on the private estimate page."),
+  estimate_notes: z
+    .string()
+    .max(ANNO_LUCE_ESTIMATE_NOTE_MAX)
+    .optional()
+    .describe("Optional short notes on the consumption estimate. Shown only on the private estimate page."),
+  preference_notes: z
+    .string()
+    .max(ANNO_LUCE_ESTIMATE_NOTE_MAX)
+    .optional()
+    .describe("Optional short notes on filters and preferences. Shown only on the private estimate page."),
   consumption_by_band: z
     .strictObject({
       f1: z.number().min(0),
@@ -187,6 +207,13 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
       args.offer_notes && typeof args.offer_notes === "object"
         ? (args.offer_notes as Record<string, string[]>)
         : undefined,
+    method_note: typeof args.method_note === "string" ? (sanitizeEstimateText(args.method_note, ANNO_LUCE_METHOD_NOTE_MAX) ?? "") : undefined,
+    estimate_notes:
+      typeof args.estimate_notes === "string" ? (sanitizeEstimateText(args.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX) ?? "") : undefined,
+    preference_notes:
+      typeof args.preference_notes === "string"
+        ? (sanitizeEstimateText(args.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX) ?? "")
+        : undefined,
   };
 }
 
@@ -245,6 +272,9 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     chosen_offer_code: forecast.chosenOfferCode ?? null,
     horizon_months: forecast.horizonMonths ?? forecast.window.months.length,
     offer_notes: forecast.input?.offer_notes ?? {},
+    method_note: forecast.input?.method_note ?? null,
+    estimate_notes: forecast.input?.estimate_notes ?? null,
+    preference_notes: forecast.input?.preference_notes ?? null,
     ...(Object.values(forecast.input?.offer_notes ?? {}).some((notes) => notes.length > 0)
       ? {
           review_offer_notes:
@@ -277,6 +307,9 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     chosen_offer_code: string | null;
     horizon_months: number;
     offer_notes: Record<string, string[]>;
+    method_note: string | null;
+    estimate_notes: string | null;
+    preference_notes: string | null;
     review_offer_notes?: string;
     assumptions: string[];
     caveats: string[];
@@ -344,5 +377,8 @@ export function storedParameters(
     compared_offer_codes: input.compared_offer_codes ?? null,
     chosen_offer_code: input.chosen_offer_code ?? null,
     offer_notes: input.offer_notes ?? null,
+    method_note: input.method_note ?? null,
+    estimate_notes: input.estimate_notes ?? null,
+    preference_notes: input.preference_notes ?? null,
   };
 }

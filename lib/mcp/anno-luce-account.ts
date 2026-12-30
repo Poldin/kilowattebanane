@@ -62,6 +62,9 @@ function parameterPatch(args: Record<string, unknown>): ForecastParameterPatch {
     patch.chosen_offer_code = typeof args.chosen_offer_code === "string" ? args.chosen_offer_code : null;
   }
   if (parsed.offer_notes) patch.offer_notes = parsed.offer_notes;
+  if (parsed.method_note !== undefined) patch.method_note = parsed.method_note;
+  if (parsed.estimate_notes !== undefined) patch.estimate_notes = parsed.estimate_notes;
+  if (parsed.preference_notes !== undefined) patch.preference_notes = parsed.preference_notes;
   return patch;
 }
 
@@ -158,7 +161,7 @@ export function registerAnnoLuceAccountTools(server: McpServerLike) {
     {
       title: "Aggiorna una stima Anno Luce",
       description:
-        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences, current offer, horizon_months, compared offers, chosen contract and offer_notes. Compared offers and the chosen contract persist across later recomputes. If a chosen offer left the market it is flagged, not dropped. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. After the update, review offer_notes with the user. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
+        "Updates one owned Anno Luce forecast. last_month_kwh replaces the previous calendar month (Europe/Rome) and leaves the other months on their calendar months. The same forecast parameters as forecast_anno_luce can also change, except start_month: monthly or annual consumption, household profile, contracted power, CAP, resident, customer_type, preferences, current offer, horizon_months, compared offers, chosen contract, offer_notes, method_note, estimate_notes and preference_notes. Compared offers and the chosen contract persist across later recomputes. If a chosen offer left the market it is flagged, not dropped. The estimate is always recomputed on the current activation window, and monthly_kwh stay attached to their calendar months. last_month_kwh is optional when another change is given. An empty update is rejected. After the update, review offer_notes with the user. forecast_name renames the forecast label. The new estimate becomes the current version and earlier versions stay in the history. Pass forecast_id when several forecasts exist. Always checks ownership. Requires the Anno Luce account. Reminders, followed offers, the variation threshold, email and webhooks are managed with manage_anno_luce_notifications. Validation errors from the estimate engine are returned as-is.",
       inputSchema: z.strictObject({
         forecast_id: z.string().uuid().optional().describe("Owned forecast id. Omit only when the account has exactly one forecast."),
         last_month_kwh: z

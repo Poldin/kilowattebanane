@@ -1,6 +1,9 @@
 import {
+  ANNO_LUCE_ESTIMATE_NOTE_MAX,
+  ANNO_LUCE_METHOD_NOTE_MAX,
   normalizeOfferCodes,
   parseHorizonMonths,
+  sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
 import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
@@ -109,5 +112,14 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
     input.chosen_offer_code = value.chosen_offer_code.trim();
   }
   if (value.offer_notes) input.offer_notes = sanitizeOfferNotes(value.offer_notes);
+  const methodNote = sanitizeEstimateText(value.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
+  const estimateNotes = sanitizeEstimateText(value.estimate_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
+  const preferenceNotes = sanitizeEstimateText(value.preference_notes, ANNO_LUCE_ESTIMATE_NOTE_MAX);
+  if (methodNote) input.method_note = methodNote;
+  if (estimateNotes) input.estimate_notes = estimateNotes;
+  if (preferenceNotes) input.preference_notes = preferenceNotes;
+  if (value.consumption_from_profile === "annual" || value.consumption_from_profile === "default") {
+    input.consumption_from_profile = value.consumption_from_profile;
+  }
   return input;
 }
