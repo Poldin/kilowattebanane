@@ -61,7 +61,7 @@ export function currentOfferSconti(
   const kind = input.discount_kind ?? "year";
   return [
     {
-      nome: "Sconto contratto attuale",
+      nome: "Sconto",
       valore: amount,
       iva_sconto: "01",
       norm: {

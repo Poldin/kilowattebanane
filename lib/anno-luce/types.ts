@@ -17,6 +17,7 @@ export type AnnoLucePriceType = "fixed" | "variable";
 export type AnnoLuceBand = "monoraria" | "bioraria" | "fasce" | "dinamica";
 export type AnnoLuceMarket = "free" | "placet" | "any";
 export type AnnoLucePricePref = "fixed" | "variable" | "any";
+export type AnnoLucePreferredPriceType = "fixed" | "variable";
 
 export type AnnoLuceMonthKwh = {
   kwh: number;
@@ -46,6 +47,12 @@ export type AnnoLuceCurrentOfferInput = {
   discount_expires_month?: string;
 };
 
+export type AnnoLuceCustomOfferInput = AnnoLuceCurrentOfferInput & {
+  id?: string;
+  name: string;
+  seller?: string;
+};
+
 export type AnnoLuceInput = {
   start_month?: string;
   annual_consumption_kwh?: number;
@@ -56,7 +63,23 @@ export type AnnoLuceInput = {
   resident?: boolean;
   customer_type?: AnnoLuceCustomerType;
   cap?: string;
+  /** Hard filter: keep only this price type. `any` or omitted compares both. */
   price_type?: AnnoLucePricePref;
+  /** Soft preference: still compare the other type. Ignored when `price_type` is a hard filter. */
+  preferred_price_type?: AnnoLucePreferredPriceType;
+  /**
+   * Euro tolerance over the estimate period. With a preferred type, the other type
+   * is chosen only if it saves at least this amount. Ranking uses the adjusted cost;
+   * displayed totals stay the real bill.
+   */
+  price_type_tolerance_eur?: number;
+  /** Hard filter for fixed offers: keep only those whose published conditions last at least this many months. */
+  min_fixed_duration_months?: number;
+  /**
+   * Hard filter: drop offers that publish the coded early-termination fee (tipologia 05).
+   * Absence of that condition is not proof there is no charge.
+   */
+  avoid_early_termination_fee?: boolean;
   band_structure?: AnnoLuceBand | "any";
   market?: AnnoLuceMarket;
   green_only?: boolean;
@@ -70,8 +93,18 @@ export type AnnoLuceInput = {
   compared_offer_codes?: string[];
   /** `listed` means compared_offer_codes is the full market set, not the default cheapest 3. */
   offer_selection?: "default" | "listed";
-  /** Chosen contract: a compared offer code, or `current`. Omitted: cheapest available offer. */
+  /** Ignored. The highlighted contract is always chosen automatically. Kept so old snapshots still parse. */
   chosen_offer_code?: string;
+  /** How many platform-suggested offers to keep. Default 3. 0 means agent offers only. */
+  platform_offer_count?: number;
+  /** Portale Offerte codes added by the agent. */
+  agent_offer_codes?: string[];
+  /** Offers entered by the agent, priced like a manual current contract. */
+  custom_offers?: AnnoLuceCustomOfferInput[];
+  /** Codes the agent removed. The platform does not suggest them again. */
+  excluded_offer_codes?: string[];
+  /** Platform suggestion codes from the last compute. Not an agent list. */
+  platform_offer_codes?: string[];
   /** Short "Tieni presente che" notes keyed by offer code or `current`. */
   offer_notes?: Record<string, string[]>;
   /** Short agent explanation of the consumption source or method. Private, like offer notes. */
@@ -88,6 +121,10 @@ export type AnnoLuceInput = {
   /** Transient MCP patch. Not stored. */
   add_offer_codes?: string[];
   remove_offer_codes?: string[];
+  add_custom_offers?: AnnoLuceCustomOfferInput[];
+  update_custom_offers?: AnnoLuceCustomOfferInput[];
+  remove_custom_offer_ids?: string[];
+  add_platform_offers?: number;
 };
 
 export type AnnoLuceWindowMonth = {
@@ -127,7 +164,7 @@ export type AnnoLuceCashMonth = {
 
 export type AnnoLuceOfferForecast = {
   role: "current" | "best" | "best_fixed" | "best_variable" | "compared";
-  source: "current" | "placet" | "ml";
+  source: "current" | "placet" | "ml" | "custom";
   offerCode: string | null;
   name: string;
   seller: string | null;
@@ -150,6 +187,18 @@ export type AnnoLuceOfferForecast = {
   priced?: boolean;
   notes?: string[];
   chosen?: boolean;
+  /** Months the economic conditions last, from Portale Offerte DURATA. PLACET = 12. Null = not stated or indeterminata. */
+  conditionsDurationMonths?: number | null;
+  /** True when a published duration is shorter than the estimate horizon. */
+  conditionsEndBeforeHorizon?: boolean;
+  /** True when Portale Offerte publishes tipologia 05. False is not proof there is no charge. */
+  publishedEarlyTerminationFee?: boolean;
+  /** Short Italian flags for duration, listed-offer constraint misses, and published fees. */
+  constraintFlags?: string[];
+  /** Who put this compared offer on the list. Absent on older snapshots. */
+  addedBy?: "platform" | "agent";
+  /** True when the agent entered prices by hand. */
+  custom?: boolean;
 };
 
 export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
@@ -195,6 +244,12 @@ export type AnnoLuceForecast = {
   offers?: AnnoLuceOfferForecast[];
   chosenOfferCode?: string | null;
   horizonMonths?: number;
+  /** Cheapest fixed vs cheapest variable among compared market offers. Absent on older snapshots. */
+  priceTypeGap?: {
+    cheapestFixedEur: number | null;
+    cheapestVariableEur: number | null;
+    differenceEur: number | null;
+  };
   verdict: AnnoLuceVerdict;
   assumptions: string[];
   caveats: string[];
@@ -213,6 +268,10 @@ export type AnnoLuceOfferBundle = {
   unavailable?: boolean;
   unavailableReason?: string | null;
   priced?: boolean;
+  conditionsDurationMonths?: number | null;
+  publishedEarlyTerminationFee?: boolean;
+  addedBy?: "platform" | "agent";
+  custom?: boolean;
 };
 
 export type AnnoLuceSnapshotRow = {

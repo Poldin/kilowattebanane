@@ -38,19 +38,14 @@ describe("horizon and notes", () => {
 });
 
 describe("offer selection", () => {
-  it("adds and removes compared offers and refuses more than 10 in total", () => {
+  it("adds an agent offer without turning the platform suggestions off", () => {
     const next = applyOfferSelectionPatch(
-      { current_offer: { offer_code: "CURRENT01" }, compared_offer_codes: ["AAA11111"], offer_selection: "listed" },
-      { add_offer_codes: ["BBB22222"], chosen_offer_code: "BBB22222" },
+      { current_offer: { offer_code: "CURRENT01" }, platform_offer_count: 3, agent_offer_codes: ["AAA11111"] },
+      { add_offer_codes: ["BBB22222"] },
     );
-    assert.deepEqual(next.compared_offer_codes, ["AAA11111", "BBB22222"]);
-    assert.equal(next.chosen_offer_code, "BBB22222");
-    assert.throws(() =>
-      applyOfferSelectionPatch(
-        { current_offer: { price_type: "fixed" } },
-        { compared_offer_codes: Array.from({ length: 10 }, (_, i) => `OFFER${String(i).padStart(4, "0")}`) },
-      ),
-    );
+    assert.deepEqual(next.agent_offer_codes, ["AAA11111", "BBB22222"]);
+    assert.equal(next.platform_offer_count, 3);
+    assert.equal(next.chosen_offer_code, undefined);
   });
 });
 

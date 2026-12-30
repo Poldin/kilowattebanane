@@ -29,7 +29,7 @@ type McpServerLike = Parameters<Parameters<typeof createMcpHandler>[0]>[0];
 
 export const ANNO_LUCE_TOOL = "forecast_anno_luce";
 
-const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. By default the page compares the current contract with the 3 cheapest offers, and later recomputes keep refreshing those 3 until the selection is customized. After the result, an account forecast can add or remove offers, choose a contract and save notes with update_anno_luce_forecast. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
+const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (€) forecast for an Italian electricity supply. Recommend 12 months; horizon_months can be 12-24. If the user switches now, the contract starts in the first real activation month (Europe/Rome). Returns a one-shot verdict (spend X € vs Y €, save Z €, or "Sei già messo bene, non conviene cambiare") plus the month-by-month timeline. The compared-offer list belongs to the agent. By default the platform fills 3 suggestion slots using the preferences. The agent can set platform_offer_count to 0 and compare only its own offers, add N more suggestions with add_platform_offers, add Portale Offerte codes, or add custom offers with prices entered by hand. At most 10 compared offers; the current contract does not count and is never replaced. Agent-added offers stay until the agent removes them. Preferences never block an offer the agent adds: those offers stay and are flagged. A removed offer is not suggested again. The highlighted contract is always the cheapest after the soft fixed/variable tolerance. chosen_offer_code is ignored if an old client still sends it. Optional method_note, estimate_notes and preference_notes are short private texts shown only on the owner and history pages. Do not ask for notes on an anonymous one-off estimate: they are hidden on the public page.
 
 **Main path:** the Anno Luce account. When the caller is signed in, a new forecast is saved privately on that account with the default monthly reminder, unless one_off is true. The private page is https://kilowattebanane.it/anno-luce/f/<forecast_id>. After it is saved, reminders and alerts can be set up with manage_anno_luce_notifications. Later updates use update_anno_luce_forecast. Pass forecast_name to label the saved forecast.
 
@@ -37,14 +37,14 @@ const DESCRIPTION = `**Purpose:** Anno Luce: an energy flow (kWh) + cash flow (�
 1. Consumption: monthly kWh (monthly_kwh, window order starting at activation; 12 values stay attached to calendar months on longer horizons) OR annual kWh + household_profile (standard, pompa_di_calore, climatizzatore, fotovoltaico, auto_elettrica). Optional F1/F2/F3. Bill or Portale Consumi (${PORTALE_CONSUMI_URL}). Ask which period to estimate: recommend 12 months, never more than 24.
 2. Current offer if known: offer_code, or price_type + energy_eur_kwh / spread_eur_kwh + PCV (pcv_eur_month or pcv_eur_year) + optional discount and expiry month.
 3. contracted_power_kw, resident, CAP (optional: without CAP only national offers).
-4. Preferences only if the user has them: price_type, band_structure, market, green_only.
+4. Preferences only if the user has them: price_type is a hard filter (Solo fisso / Solo variabile). preferred_price_type is a soft preference and still compares the other type; it is ignored when price_type is a hard filter. Changing these preferences on a default selection re-selects the automatic offers. price_type_tolerance_eur means switch to the other type only if the saving over the estimate period is at least that many euro; ranking uses that adjusted cost, displayed totals stay the real bill. min_fixed_duration_months keeps fixed offers whose published conditions last at least that long. avoid_early_termination_fee drops offers that publish tipologia 05; absence of that condition is not proof there is no charge. Also band_structure, market, green_only.
 5. start_month YYYY-MM only if the user already knows the activation month.
 
 **NOT for:** ranking today's cheapest offers without a 12-month view (use find_best_electricity_offers). Hourly wholesale prices. Gas. Signing a contract. Never pass the person's name, POD or street address.
 
 **Anonymous / legacy path (secondary):** without login this tool still creates a one-shot anonymous forecast and a shareable page https://kilowattebanane.it/anno-luce/<id>. The older email reminder still works: pass email only if the user wants that reminder, then later refresh with update_token + last_month_kwh. Keep the token private. Pass save_to_account true only when a signed-out user explicitly asks to save on their account; that call needs login. Do not invent link_code or update_code.
 
-**Returns:** verdict, window, current vs best fixed/variable totals, the full offers list, chosen_offer_code, horizon_months, offer_notes, method_note, estimate_notes, preference_notes, savings, variability range for indexed offers, monthly kWh and €, page_url. If a listed offer left the market it stays in offers with unavailable true. Months beyond quoted futures reuse the last available PUN and the assumption is written in assumptions. Account saves also return forecast_id and next_update_at. A legacy monthly subscription also returns next_update_at and update_token once at setup. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. The public snapshot stays anonymous. One-shot links expire after 30 days.
+**Returns:** verdict, window, current vs best fixed/variable totals, the full offers list with added_by and custom, horizon_months, platform_offer_count, agent_offer_codes, custom_offers, price_type_gap (cheapest fixed vs cheapest variable), per-offer conditions_duration_months, conditions_end_before_horizon and constraint_flags, offer_notes, method_note, estimate_notes, preference_notes, savings, variability range for indexed offers, monthly kWh and €, page_url. If a listed offer left the market it stays in offers with unavailable true. Months beyond quoted futures reuse the last available PUN and the assumption is written in assumptions. Account saves also return forecast_id and next_update_at. A legacy monthly subscription also returns next_update_at and update_token once at setup. Variable totals are a forecast on the GME/CME futures curve with a low/high range, never a fixed promise. The public snapshot stays anonymous. One-shot links expire after 30 days.
 
 **When to use:**
 - "If I switch now, how much will I spend over the next year?"
@@ -142,8 +142,12 @@ export function registerAnnoLuceTool(server: McpServerLike) {
         green_only: parsed.green_only === true,
         horizon_months: parsed.horizon_months ?? 12,
         compared_offer_codes: parsed.compared_offer_codes,
-        offer_selection: parsed.compared_offer_codes || parsed.offer_selection === "listed" ? "listed" : "default",
-        chosen_offer_code: parsed.chosen_offer_code,
+        offer_selection: parsed.offer_selection,
+        platform_offer_count: parsed.platform_offer_count,
+        add_offer_codes: parsed.add_offer_codes,
+        remove_offer_codes: parsed.remove_offer_codes,
+        add_custom_offers: parsed.add_custom_offers,
+        add_platform_offers: parsed.add_platform_offers,
         offer_notes: parsed.offer_notes,
         method_note: parsed.method_note || undefined,
         estimate_notes: parsed.estimate_notes || undefined,

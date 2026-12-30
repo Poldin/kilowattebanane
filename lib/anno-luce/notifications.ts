@@ -4,7 +4,7 @@ import { offerExpiry } from "@/lib/mcp/offer-expiry";
 
 export const DEFAULT_REMINDER_ACTION = "Aggiorna la stima con i nuovi consumi";
 export const MAX_REMINDERS_PER_FORECAST = 20;
-export const MAX_OFFER_WATCHES_PER_FORECAST = 10;
+export const MAX_OFFER_WATCHES_PER_FORECAST = 11;
 export const MIN_VARIATION_PCT = 1;
 export const MAX_VARIATION_PCT = 80;
 

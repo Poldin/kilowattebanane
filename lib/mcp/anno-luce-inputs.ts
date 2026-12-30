@@ -4,6 +4,11 @@ import {
   ANNO_LUCE_METHOD_NOTE_MAX,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
+import {
+  parseMinFixedDurationMonths,
+  parsePreferredPriceType,
+  parseToleranceEur,
+} from "@/lib/anno-luce/preferences";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno-luce/update-input";
 import { resolveActivation } from "@/lib/anno-luce/window";
@@ -97,18 +102,55 @@ const consumptionAndPreferenceFields = {
   offer_selection: z
     .enum(["default", "listed"])
     .optional()
-    .describe("default keeps refreshing the 3 cheapest offers. listed uses compared_offer_codes. Pass default to go back to the cheapest offers."),
+    .describe("default restores 3 platform suggestions. listed with compared_offer_codes sets the agent-owned market list. Old listed estimates stay agent-owned."),
   compared_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Compare only these Portale Offerte codes. Maximum 10 offers in total, including the current contract."),
+    .describe("Replace the agent-owned Portale Offerte codes. Platform suggestions stay unless platform_offer_count is also set. Pass platform_offer_count 0 to compare only these codes. The current contract does not count toward the 10 compared offers."),
+  platform_offer_count: z
+    .number()
+    .int()
+    .min(0)
+    .max(10)
+    .optional()
+    .describe("How many platform suggestions to keep. Default 3. Use 0 to estimate only the agent's own offers."),
+  add_platform_offers: z
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .optional()
+    .describe("Ask the platform to add this many more suggestions, following the same preferences and skipping duplicates."),
+  add_custom_offers: z
+    .array(currentOfferSchema.extend({
+      id: z.string().max(40).optional(),
+      name: z.string().min(1).max(80),
+      seller: z.string().max(80).optional(),
+    }))
+    .max(10)
+    .optional()
+    .describe("Add custom offers priced like a manual current contract. name is required. Do not pass offer_code. Prices must be in a plausible range. Each gets a stable id for notes, edits and removal."),
+  update_custom_offers: z
+    .array(currentOfferSchema.extend({
+      id: z.string().min(1).max(40),
+      name: z.string().min(1).max(80),
+      seller: z.string().max(80).optional(),
+    }))
+    .max(10)
+    .optional()
+    .describe("Update custom offers by id. Omitted fields stay as stored. Do not pass offer_code."),
+  remove_custom_offer_ids: z
+    .array(z.string().min(1).max(40))
+    .max(10)
+    .optional()
+    .describe("Remove custom offers by id."),
   chosen_offer_code: z
     .string()
     .max(40)
     .nullable()
     .optional()
-    .describe("Mark one compared offer as the chosen contract. Use `current` for the current contract. Omit or null to use the cheapest."),
+    .describe("Ignored. The highlighted contract is always the cheapest after the soft fixed/variable tolerance."),
   offer_notes: z
     .record(z.string(), z.array(z.string().max(180)).max(5))
     .optional()
@@ -143,7 +185,34 @@ const consumptionAndPreferenceFields = {
   resident: z.boolean().optional(),
   customer_type: z.preprocess(aliasEnum(CUSTOMER_TYPE_ALIASES), z.enum(["household", "business"])).optional(),
   cap: z.string().max(40).optional().describe("5-digit CAP of the supply. Omit for national offers only."),
-  price_type: z.preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"])).optional(),
+  price_type: z
+    .preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"]))
+    .optional()
+    .describe("Hard filter. fixed or variable keeps only that type. any or omitted compares both. Prefer preferred_price_type for a soft preference."),
+  preferred_price_type: z
+    .preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable"]).nullable())
+    .optional()
+    .describe("Soft preference: prefer fixed or variable but still compare the other type. Null clears it. Ignored when price_type is a hard filter."),
+  price_type_tolerance_eur: z
+    .number()
+    .min(0)
+    .max(5000)
+    .nullable()
+    .optional()
+    .describe("With preferred_price_type, switch to the other type only if it saves at least this many euro over the estimate period. Ranking uses the adjusted cost; displayed totals stay the real bill. Null clears it."),
+  min_fixed_duration_months: z
+    .number()
+    .int()
+    .min(1)
+    .max(120)
+    .nullable()
+    .optional()
+    .describe("Hard filter for fixed offers: keep only those whose published economic-condition duration is at least this many months. Unknown duration does not pass. Variable offers are not filtered. Null clears it."),
+  avoid_early_termination_fee: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe("Hard filter: drop offers that publish the coded early-termination fee (tipologia 05). Absence of that condition is not proof there is no charge. Null clears it."),
   band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica", "any"]).optional(),
   market: z.enum(["free", "placet", "any"]).optional(),
   green_only: z.boolean().optional(),
@@ -156,19 +225,21 @@ export const forecastParameterFields = {
     .optional()
     .describe("Optional activation month YYYY-MM. Omit to compute it from today in Europe/Rome."),
   ...consumptionAndPreferenceFields,
-};
-
-const offerEditFields = {
   add_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Add these Portale Offerte codes to the comparison."),
+    .describe("Add these Portale Offerte codes as agent-owned offers."),
   remove_offer_codes: z
     .array(z.string().min(4).max(40))
     .max(10)
     .optional()
-    .describe("Remove these Portale Offerte codes from the comparison."),
+    .describe("Remove these compared offers. A removed platform suggestion is not offered again."),
+};
+
+const offerEditFields = {
+  add_offer_codes: forecastParameterFields.add_offer_codes,
+  remove_offer_codes: forecastParameterFields.remove_offer_codes,
 };
 
 /** Update inputs reuse forecast_anno_luce validation, without start_month: updates always use the current activation window. */
@@ -191,6 +262,11 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     customer_type: args.customer_type === "business" ? "business" : args.customer_type === "household" ? "household" : undefined,
     cap: capRaw.length === 5 ? capRaw : undefined,
     price_type: args.price_type as AnnoLuceInput["price_type"],
+    preferred_price_type: parsePreferredPriceType(args.preferred_price_type),
+    price_type_tolerance_eur: parseToleranceEur(args.price_type_tolerance_eur),
+    min_fixed_duration_months: parseMinFixedDurationMonths(args.min_fixed_duration_months),
+    avoid_early_termination_fee:
+      typeof args.avoid_early_termination_fee === "boolean" ? args.avoid_early_termination_fee : undefined,
     band_structure: args.band_structure as AnnoLuceInput["band_structure"],
     market: args.market as AnnoLuceInput["market"],
     green_only: typeof args.green_only === "boolean" ? args.green_only : undefined,
@@ -202,7 +278,17 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     compared_offer_codes: Array.isArray(args.compared_offer_codes)
       ? (args.compared_offer_codes as string[])
       : undefined,
-    chosen_offer_code: typeof args.chosen_offer_code === "string" ? args.chosen_offer_code : undefined,
+    platform_offer_count: typeof args.platform_offer_count === "number" ? args.platform_offer_count : undefined,
+    add_platform_offers: typeof args.add_platform_offers === "number" ? args.add_platform_offers : undefined,
+    add_custom_offers: Array.isArray(args.add_custom_offers)
+      ? (args.add_custom_offers as AnnoLuceInput["custom_offers"])
+      : undefined,
+    update_custom_offers: Array.isArray(args.update_custom_offers)
+      ? (args.update_custom_offers as AnnoLuceInput["custom_offers"])
+      : undefined,
+    remove_custom_offer_ids: Array.isArray(args.remove_custom_offer_ids)
+      ? (args.remove_custom_offer_ids as string[])
+      : undefined,
     offer_notes:
       args.offer_notes && typeof args.offer_notes === "object"
         ? (args.offer_notes as Record<string, string[]>)
@@ -235,6 +321,12 @@ export function compactOffer(offer: AnnoLuceForecast["recommended"]) {
     priced: offer.priced !== false,
     unavailable_reason: offer.unavailableReason ?? null,
     chosen: offer.chosen === true,
+    added_by: offer.addedBy ?? null,
+    custom: offer.custom === true,
+    conditions_duration_months: offer.conditionsDurationMonths ?? null,
+    conditions_end_before_horizon: offer.conditionsEndBeforeHorizon === true,
+    published_early_termination_fee: offer.publishedEarlyTerminationFee === true,
+    constraint_flags: offer.constraintFlags ?? [],
     months: offer.months.map((month) => ({
       month: month.start.slice(0, 7),
       kwh: month.kwh,
@@ -271,6 +363,17 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     offers: (forecast.offers ?? []).map((offer) => compactOffer(offer)),
     chosen_offer_code: forecast.chosenOfferCode ?? null,
     horizon_months: forecast.horizonMonths ?? forecast.window.months.length,
+    preferred_price_type: forecast.input?.preferred_price_type ?? null,
+    price_type_tolerance_eur: forecast.input?.price_type_tolerance_eur ?? null,
+    min_fixed_duration_months: forecast.input?.min_fixed_duration_months ?? null,
+    avoid_early_termination_fee: forecast.input?.avoid_early_termination_fee ?? null,
+    price_type_gap: forecast.priceTypeGap
+      ? {
+          cheapest_fixed_eur: forecast.priceTypeGap.cheapestFixedEur,
+          cheapest_variable_eur: forecast.priceTypeGap.cheapestVariableEur,
+          difference_eur: forecast.priceTypeGap.differenceEur,
+        }
+      : null,
     offer_notes: forecast.input?.offer_notes ?? {},
     method_note: forecast.input?.method_note ?? null,
     estimate_notes: forecast.input?.estimate_notes ?? null,
@@ -306,6 +409,15 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     offers: Array<NonNullable<ReturnType<typeof compactOffer>>>;
     chosen_offer_code: string | null;
     horizon_months: number;
+    preferred_price_type: "fixed" | "variable" | null;
+    price_type_tolerance_eur: number | null;
+    min_fixed_duration_months: number | null;
+    avoid_early_termination_fee: boolean | null;
+    price_type_gap: {
+      cheapest_fixed_eur: number | null;
+      cheapest_variable_eur: number | null;
+      difference_eur: number | null;
+    } | null;
     offer_notes: Record<string, string[]>;
     method_note: string | null;
     estimate_notes: string | null;
@@ -333,6 +445,9 @@ export function summaryText(
     `Window ${forecast.window.label}.`,
     rec
       ? `Chosen offer ${rec.name}: ${Math.round(rec.annualEur)} € / ${forecast.horizonMonths ?? forecast.window.months.length} months.${range}`
+      : "",
+    forecast.priceTypeGap?.differenceEur != null
+      ? `Cheapest fixed ${Math.round(forecast.priceTypeGap.cheapestFixedEur ?? 0)} € vs cheapest variable ${Math.round(forecast.priceTypeGap.cheapestVariableEur ?? 0)} €.`
       : "",
     forecast.current ? `Current: ${Math.round(forecast.current.annualEur)} €.` : "",
     pageKind === "private" ? `Private page: ${pageUrl}` : `Shareable page: ${pageUrl}`,
@@ -369,13 +484,20 @@ export function storedParameters(
     customer_type: input.customer_type ?? null,
     cap: input.cap ?? null,
     price_type: input.price_type ?? null,
+    preferred_price_type: input.preferred_price_type ?? null,
+    price_type_tolerance_eur: input.price_type_tolerance_eur ?? null,
+    min_fixed_duration_months: input.min_fixed_duration_months ?? null,
+    avoid_early_termination_fee: input.avoid_early_termination_fee ?? null,
     band_structure: input.band_structure ?? null,
     market: input.market ?? null,
     green_only: input.green_only ?? null,
     current_offer: input.current_offer ?? null,
     horizon_months: input.horizon_months ?? 12,
     compared_offer_codes: input.compared_offer_codes ?? null,
-    chosen_offer_code: input.chosen_offer_code ?? null,
+    platform_offer_count: input.platform_offer_count ?? null,
+    agent_offer_codes: input.agent_offer_codes ?? null,
+    custom_offers: input.custom_offers ?? null,
+    excluded_offer_codes: input.excluded_offer_codes ?? null,
     offer_notes: input.offer_notes ?? null,
     method_note: input.method_note ?? null,
     estimate_notes: input.estimate_notes ?? null,

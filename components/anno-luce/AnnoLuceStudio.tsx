@@ -17,6 +17,7 @@ import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
+import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
@@ -199,6 +200,16 @@ export function AnnoLuceStudio({
               {chosen.unavailableReason ?? "Questa offerta non è più sul mercato."}
             </p>
           ) : null}
+          {softPricePreferenceActive(forecast.input ?? {}) && priceTypeGapSentence(forecast.priceTypeGap) ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">{priceTypeGapSentence(forecast.priceTypeGap)}</p>
+          ) : null}
+          {forecast.input?.avoid_early_termination_fee === true ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
+          ) : null}
+          {chosen.custom ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">Inserita dall&apos;agente</p>
+          ) : null}
+          <OfferConstraintFlags offer={chosen} />
           {savings != null && forecast.current ? (
             <p className="mt-2 inline-block rounded-lg bg-[#f4f7f5] px-2.5 py-1.5 text-sm leading-snug text-[#165b44]">
               <b className="font-semibold">
@@ -234,7 +245,11 @@ export function AnnoLuceStudio({
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
-                        {offer.role === "current" ? currentSubtitle(offer) : (offer.seller ?? "Venditore")}
+                        {offer.role === "current"
+                          ? currentSubtitle(offer)
+                          : [offer.seller, offer.custom ? (offer.seller ? "inserita dall'agente" : "Inserita dall'agente") : null]
+                              .filter(Boolean)
+                              .join(" · ")}
                         {offer.unavailable ? " · non più sul mercato" : ""}
                       </span>
                     </span>
@@ -250,10 +265,11 @@ export function AnnoLuceStudio({
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
                         </p>
                       ) : null}
+                      <OfferConstraintFlags offer={offer} />
                       <OfferNotes offer={offer} showNotes={showNotes} onOpenSheet={() => setSheetOffer(offer)} />
                       {(!showNotes || !(offer.notes ?? []).length) && !canOpenOfferSheet(offer) ? (
                         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                          {offer.role === "current"
+                          {offer.role === "current" || offer.custom
                             ? currentSubtitle(offer)
                             : `${offer.priceType === "variable" ? "Prezzo variabile" : "Prezzo fisso"}${offer.seller ? ` · ${offer.seller}` : ""}`}
                         </p>
@@ -396,6 +412,18 @@ export function AnnoLuceStudio({
       </section>
       {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
     </article>
+  );
+}
+
+function OfferConstraintFlags({ offer }: { offer: AnnoLuceOfferForecast }) {
+  const flags = offer.constraintFlags ?? [];
+  if (flags.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-1 text-sm leading-snug text-neutral-500">
+      {flags.map((flag) => (
+        <li key={flag}>{flag}</li>
+      ))}
+    </ul>
   );
 }
 

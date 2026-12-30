@@ -747,9 +747,10 @@ export async function applyOwnedForecastUpdate(options: {
   let stored = owned.forecast_input;
   if (needsShownComparedCodes(stored, parameters)) {
     const snapshot = await loadAnnoLuceSnapshot(owned.latest_snapshot_id);
-    if (snapshot.status === "ok") {
-      stored = withShownComparedCodes(stored, shownComparedCodes(snapshot.row.payload));
+    if (snapshot.status !== "ok") {
+      return { ok: false as const, error: "Non riesco a leggere le offerte confrontate di questa stima. Nothing was estimated." };
     }
+    stored = withShownComparedCodes(stored, shownComparedCodes(snapshot.row.payload));
   }
   const input = applyForecastParameterUpdate(stored, parameters, {
     lastMonthKwh: options.lastMonthKwh,

@@ -44,6 +44,9 @@ export function annoLuceCopyMarkdown(options: {
     lines.push(`### ${offerTitle(offer)}`);
     lines.push(`- Totale ${options.forecast.window.months.length} mesi: ${euro2.format(offer.annualEur)} €`);
     if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
+    if (offer.custom) lines.push("- Inserita dall'agente");
+    else if (offer.addedBy === "agent") lines.push("- Aggiunta dall'agente");
+    else if (offer.addedBy === "platform") lines.push("- Suggerita dalla piattaforma");
     if (offer.unavailable) lines.push(`- Non più sul mercato: ${offer.unavailableReason ?? "sì"}`);
     if (options.includeNotes && offer.notes?.length) {
       lines.push("- Tieni presente che:");
@@ -90,7 +93,24 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     const band = input.consumption_by_band;
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
-  if (input.price_type) lines.push(`- Preferenza prezzo: ${input.price_type}`);
+  if (input.price_type === "fixed" || input.price_type === "variable") {
+    lines.push(`- Prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
+  } else if (input.preferred_price_type === "fixed" || input.preferred_price_type === "variable") {
+    const kind = input.preferred_price_type === "fixed" ? "fisso" : "variabile";
+    lines.push(
+      input.price_type_tolerance_eur != null
+        ? `- Prezzo: ${kind}, fino a ${input.price_type_tolerance_eur} € in più`
+        : `- Prezzo: preferibilmente ${kind}`,
+    );
+  } else {
+    lines.push("- Prezzo: indifferente");
+  }
+  if (input.min_fixed_duration_months != null) {
+    lines.push(`- Durata minima fisso: ${input.min_fixed_duration_months} mesi`);
+  }
+  if (input.avoid_early_termination_fee === true) {
+    lines.push("- Oneri di recesso: esclusi se dichiarati");
+  }
   if (includeNotes) {
     if (input.method_note) lines.push(`- Modalità di calcolo: ${input.method_note}`);
     if (input.estimate_notes) lines.push(`- Note sui consumi: ${input.estimate_notes}`);

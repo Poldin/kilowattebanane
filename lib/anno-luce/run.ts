@@ -1,11 +1,16 @@
-import { currentOfferHasManualPrices } from "@/lib/anno-luce/current-offer";
+import { comparedOfferState, prepareComparedOfferInput, storedComparedOfferFields } from "@/lib/anno-luce/compared-offers";
+import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { buildAnnoLuceForecast } from "@/lib/anno-luce/engine";
+import {
+  hasPublishedEarlyTerminationFee,
+  hitPriceType,
+  offerMeetsMarketConstraints,
+  pickDefaultComparedCodes,
+} from "@/lib/anno-luce/preferences";
 import { distributeConsumption, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import {
-  ANNO_LUCE_DEFAULT_COMPARED,
   maxOffersForInput,
   normalizeOfferCode,
-  normalizeOfferCodes,
   parseHorizonMonths,
   yearlyConsumptionKwh,
 } from "@/lib/anno-luce/selection";
@@ -18,13 +23,20 @@ import { buildWindowMonths, resolveActivation } from "@/lib/anno-luce/window";
 import { offerteReadClient } from "@/lib/offerte/db";
 import { loadPunForwardBlend } from "@/lib/offerte/forward";
 import { kernelFromRow, type OfferKernel } from "@/lib/offerte/kernel";
+import { compareOfferFacts } from "@/lib/offerte/metrics";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { loadParametriMap, regulatedStack } from "@/lib/offerte/regulated";
-import { searchOfferte, type OfferteSearchHit, type OfferteSearchQuery } from "@/lib/offerte/search";
+import {
+  enrichScanHitsWithSconti,
+  scanOffers,
+  vendorLabel,
+  type OfferteSearchHit,
+  type OfferteSearchQuery,
+  type ScannedOffer,
+  type SearchDataset,
+} from "@/lib/offerte/search";
 import { loadLatestPunShape } from "@/lib/offerte/shape";
 import type { ScontoInput } from "@/lib/offerte/sconto";
-
-const SEARCH_LIMIT = 20;
 
 function queryFor(
   input: AnnoLuceInput,
@@ -58,9 +70,48 @@ function queryFor(
     shareF3: fascia.f3,
     monthShares: calendarShares,
     verde: input.green_only === true ? true : undefined,
-    offset: 0,
-    limit: SEARCH_LIMIT,
     ...extra,
+  };
+}
+
+function rankScannedHits(hits: ScannedOffer[]) {
+  return [...hits].sort((a, b) => {
+    if (a.annualEur != null && b.annualEur != null && a.annualEur !== b.annualEur) {
+      return a.annualEur - b.annualEur;
+    }
+    if (a.annualEur != null && b.annualEur == null) return -1;
+    if (a.annualEur == null && b.annualEur != null) return 1;
+    const byFacts = compareOfferFacts(a, b);
+    if (byFacts !== 0) return byFacts;
+    return a.nome.localeCompare(b.nome, "it");
+  });
+}
+
+function feeIdsFromDataset(dataset: SearchDataset | null) {
+  const published = new Set<number>();
+  if (!dataset) return published;
+  for (const [offerId, rows] of dataset.condizioniByOffer) {
+    if (hasPublishedEarlyTerminationFee(rows.map((row) => row.tipologia))) published.add(offerId);
+  }
+  return published;
+}
+
+async function offerHasPublishedFee(offerId: number) {
+  if (!(offerId > 0)) return false;
+  const { data, error } = await offerteReadClient()
+    .from("po_ml_e_condizioni")
+    .select("tipologia")
+    .eq("offer_id", offerId)
+    .in("tipologia", ["05", "5"]);
+  if (error) throw new Error(error.message);
+  return hasPublishedEarlyTerminationFee((data ?? []).map((row) => String((row as { tipologia?: unknown }).tipologia ?? "")));
+}
+
+function factsFromHit(hit: ScannedOffer, feeIds: Set<number>) {
+  return {
+    priceType: hitPriceType(hit.tipoOfferta),
+    conditionsDurationMonths: hit.durataMesi,
+    publishedEarlyTerminationFee: hit.mlOfferId != null && feeIds.has(hit.mlOfferId),
   };
 }
 
@@ -108,13 +159,16 @@ async function loadOfferListing(codOfferta: string): Promise<{
   seller: string | null;
   url: string | null;
   active: boolean;
+  source: "ml" | "placet";
+  offerId: number;
+  conditionsDurationMonths: number | null;
 } | null> {
   const client = offerteReadClient();
   const code = codOfferta.trim();
-  const pick = async (table: string) => {
+  const pick = async (table: string, columns: string) => {
     const { data, error } = await client
       .from(table)
-      .select("nome_offerta, denominazione, url_offerta, is_current, is_listed, valid_from, valid_to")
+      .select(columns)
       .eq("cod_offerta", code)
       .order("is_current", { ascending: false })
       .limit(1)
@@ -122,7 +176,16 @@ async function loadOfferListing(codOfferta: string): Promise<{
     if (error) throw new Error(error.message);
     return data as Record<string, unknown> | null;
   };
-  const row = (await pick("po_ml_offerte_e")) ?? (await pick("po_placet_offerte_e"));
+  const ml = await pick(
+    "po_ml_offerte_e",
+    "id, nome_offerta, p_iva, url_sito_venditore, url_offerta, is_current, is_listed, valid_from, valid_to, durata",
+  );
+  const row =
+    ml ??
+    (await pick(
+      "po_placet_offerte_e",
+      "id, nome_offerta, denominazione, url_offerta, is_current, is_listed, valid_from, valid_to",
+    ));
   if (!row) return null;
   const today = new Date().toISOString().slice(0, 10);
   const active =
@@ -130,17 +193,32 @@ async function loadOfferListing(codOfferta: string): Promise<{
     row.is_listed === true &&
     String(row.valid_from ?? "") <= today &&
     String(row.valid_to ?? "9999-12-31") >= today;
+  const source = ml ? "ml" : "placet";
+  const rawDurata = typeof row.durata === "number" ? row.durata : row.durata == null ? null : Number(row.durata);
+  const conditionsDurationMonths =
+    source === "placet" ? 12 : rawDurata != null && Number.isFinite(rawDurata) && rawDurata > 0 ? rawDurata : null;
+  const seller =
+    source === "ml"
+      ? vendorLabel(
+          String(row.url_sito_venditore ?? "").trim() || null,
+          String(row.p_iva ?? "").trim() || null,
+        )
+      : String(row.denominazione ?? "").trim() || null;
   return {
     name: String(row.nome_offerta ?? "").trim() || code,
-    seller: String(row.denominazione ?? "").trim() || null,
+    seller,
     url: String(row.url_offerta ?? "").trim() || null,
     active,
+    source,
+    offerId: Number(row.id) || 0,
+    conditionsDurationMonths,
   };
 }
 
 async function bundleFromHit(
   hit: OfferteSearchHit,
   role: AnnoLuceOfferBundle["role"],
+  feeIds: Set<number>,
 ): Promise<AnnoLuceOfferBundle | null> {
   const kernel = await loadKernelByCode(hit.codOfferta);
   if (!kernel) return null;
@@ -149,6 +227,7 @@ async function bundleFromHit(
     .filter((sconto) => sconto.conteggiato)
     .slice(0, 3)
     .map((sconto) => sconto.nome);
+  const scanned = hit as ScannedOffer;
   return {
     kernel,
     sconti,
@@ -158,6 +237,8 @@ async function bundleFromHit(
     highlights,
     discountNotes,
     role,
+    conditionsDurationMonths: hit.durataMesi,
+    publishedEarlyTerminationFee: scanned.mlOfferId != null && feeIds.has(scanned.mlOfferId),
   };
 }
 
@@ -213,7 +294,11 @@ async function bundleFromCode(
       priced: false,
     };
   }
-  const [sconti, highlights] = await Promise.all([loadSconti(kernel), loadHighlights(kernel.codOfferta)]);
+  const [sconti, highlights, publishedFee] = await Promise.all([
+    loadSconti(kernel),
+    loadHighlights(kernel.codOfferta),
+    listing?.source === "ml" ? offerHasPublishedFee(listing.offerId) : Promise.resolve(false),
+  ]);
   const unavailable = role !== "current" && listing != null && !listing.active;
   return {
     kernel,
@@ -226,60 +311,88 @@ async function bundleFromCode(
     unavailable,
     unavailableReason: unavailable ? "Questa offerta non è più sul mercato." : null,
     priced: true,
+    conditionsDurationMonths: listing?.conditionsDurationMonths ?? null,
+    publishedEarlyTerminationFee: publishedFee,
   };
 }
 
 async function comparedBundlesFor(
   input: AnnoLuceInput,
-  searchHits: OfferteSearchHit[],
-): Promise<AnnoLuceOfferBundle[]> {
+  searchHits: ScannedOffer[],
+  feeIds: Set<number>,
+  dataset: SearchDataset | null,
+  profile: { consumoKwh: number; potenzaKw: number },
+  window: ReturnType<typeof buildWindowMonths>,
+): Promise<{ bundles: AnnoLuceOfferBundle[]; platformCodes: string[]; requestedPlatformCount: number }> {
   const currentCode = normalizeOfferCode(input.current_offer?.offer_code);
-  const limit = maxOffersForInput(input);
-  const priced = searchHits.filter((hit) => hit.annualEur != null && normalizeOfferCode(hit.codOfferta) !== currentCode);
-  const defaultCodes = priced
-    .slice(0, Math.min(ANNO_LUCE_DEFAULT_COMPARED, limit))
-    .map((hit) => normalizeOfferCode(hit.codOfferta)!)
-    .filter(Boolean);
-
-  let codes =
-    input.offer_selection === "listed"
-      ? normalizeOfferCodes(input.compared_offer_codes).filter((code) => code !== currentCode)
-      : defaultCodes;
-  if (input.add_offer_codes?.length || input.remove_offer_codes?.length) {
-    if (input.offer_selection !== "listed") codes = [...defaultCodes];
-    for (const code of normalizeOfferCodes(input.add_offer_codes)) {
-      if (code !== currentCode && !codes.includes(code)) codes.push(code);
-    }
-    const remove = new Set(normalizeOfferCodes(input.remove_offer_codes));
-    codes = codes.filter((code) => !remove.has(code));
-  }
-
-  const chosen = normalizeOfferCode(input.chosen_offer_code);
-  const removedChosen = new Set(normalizeOfferCodes(input.remove_offer_codes));
-  if (
-    chosen &&
-    chosen !== currentCode &&
-    input.chosen_offer_code?.trim().toLowerCase() !== "current" &&
-    !codes.includes(chosen) &&
-    !removedChosen.has(chosen)
-  ) {
-    codes.push(chosen);
-  }
-  if (codes.length > limit) {
-    throw new Error("Si possono confrontare al massimo 10 offerte in totale.");
-  }
-
-  const byCode = new Map(searchHits.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
-  const bundles = await Promise.all(
-    codes.map(async (code) => {
-      const hit = byCode.get(code);
-      if (hit && input.offer_selection !== "listed" && !input.add_offer_codes?.length) {
-        return bundleFromHit(hit, "compared");
-      }
-      return bundleFromCode(code, "compared");
-    }),
+  const state = comparedOfferState(input);
+  const excluded = new Set([
+    ...state.excludedOfferCodes,
+    ...state.agentOfferCodes,
+    ...state.customOffers.map((offer) => offer.id ?? ""),
+    currentCode ?? "",
+  ]);
+  const priced = searchHits.filter((hit) => {
+    const code = normalizeOfferCode(hit.codOfferta);
+    if (hit.annualEur == null || !code || excluded.has(code)) return false;
+    return offerMeetsMarketConstraints(factsFromHit(hit, feeIds), input);
+  });
+  const platformCodes = pickDefaultComparedCodes(
+    priced
+      .map((hit) => ({
+        code: normalizeOfferCode(hit.codOfferta)!,
+        priceType: hitPriceType(hit.tipoOfferta),
+        annualEur: hit.annualEur!,
+      }))
+      .filter((item) => item.code),
+    input,
+    maxOffersForInput(),
+    state.platformOfferCount,
   );
-  return bundles.filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
+
+  const selectedHits = platformCodes
+    .map((code) => searchHits.find((hit) => normalizeOfferCode(hit.codOfferta) === code))
+    .filter((hit): hit is ScannedOffer => Boolean(hit));
+  const enriched = dataset ? enrichScanHitsWithSconti(selectedHits, dataset, profile) : selectedHits;
+  const byCode = new Map(enriched.map((hit) => [normalizeOfferCode(hit.codOfferta), hit]));
+  const platformBundles = (
+    await Promise.all(
+      platformCodes.map(async (code) => {
+        const hit = byCode.get(code);
+        const bundle = hit ? await bundleFromHit(hit, "compared", feeIds) : await bundleFromCode(code, "compared");
+        return bundle ? { ...bundle, addedBy: "platform" as const } : null;
+      }),
+    )
+  ).filter((bundle): bundle is NonNullable<typeof bundle> => bundle != null);
+
+  const agentBundles = (
+    await Promise.all(
+      state.agentOfferCodes.map(async (code) => {
+        const bundle = await bundleFromCode(code, "compared");
+        return bundle ? { ...bundle, addedBy: "agent" as const } : null;
+      }),
+    )
+  ).filter((bundle): bundle is NonNullable<typeof bundle> => bundle != null);
+
+  const customBundles: AnnoLuceOfferBundle[] = state.customOffers.map((offer) => ({
+    kernel: { ...kernelFromCurrentOffer(offer), codOfferta: offer.id ?? "CUSTOM" },
+    sconti: currentOfferSconti(offer, window),
+    name: offer.name,
+    seller: offer.seller ?? null,
+    url: null,
+    highlights: [],
+    discountNotes: offer.discount_eur ? ["Sconto indicato dall'agente"] : [],
+    role: "compared",
+    addedBy: "agent",
+    custom: true,
+    priced: true,
+  }));
+
+  return {
+    bundles: [...platformBundles, ...agentBundles, ...customBundles],
+    platformCodes,
+    requestedPlatformCount: state.platformOfferCount,
+  };
 }
 
 export async function runAnnoLuceForecast(
@@ -327,10 +440,17 @@ export async function runAnnoLuceForecast(
     potenzaKw: powerKw,
   });
 
-  const search = await searchOfferte(
+  const scan = await scanOffers(
     queryFor(input, yearKwh, powerKw, consumption.calendarShares, consumption.fasciaShares),
   );
-  const comparedBundles = await comparedBundlesFor(input, search.hits);
+  const rankedHits = rankScannedHits(scan.hits);
+  const feeIds = feeIdsFromDataset(scan.dataset);
+  const resolvedInput = prepareComparedOfferInput(input);
+  const compared = await comparedBundlesFor(resolvedInput, rankedHits, feeIds, scan.dataset, {
+    consumoKwh: yearKwh,
+    potenzaKw: powerKw,
+  }, window);
+  const comparedBundles = compared.bundles;
   const comparedPriced = comparedBundles;
   const bestFixed =
     comparedPriced.find((bundle) => !bundle.kernel.variabile && !bundle.unavailable) ??
@@ -360,7 +480,11 @@ export async function runAnnoLuceForecast(
   }
 
   const forecast = buildAnnoLuceForecast({
-    input: { ...input, horizon_months: horizonMonths },
+    input: {
+      ...resolvedInput,
+      horizon_months: horizonMonths,
+      ...storedComparedOfferFields(comparedOfferState(resolvedInput), compared.platformCodes),
+    },
     now,
     regulated,
     forward,
@@ -370,6 +494,21 @@ export async function runAnnoLuceForecast(
     bestVariable: bestVariable ? { ...bestVariable, role: "best_variable" } : null,
     comparedBundles,
   });
+
+  if (compared.platformCodes.length < compared.requestedPlatformCount) {
+    forecast.caveats = [
+      ...forecast.caveats,
+      `La piattaforma ha trovato solo ${compared.platformCodes.length} suggerimenti, non ${compared.requestedPlatformCount}.`,
+    ];
+  }
+  if (
+    input.add_platform_offers != null &&
+    compared.platformCodes.length < compared.requestedPlatformCount
+  ) {
+    throw new Error(
+      `La piattaforma ha trovato solo ${compared.platformCodes.length} suggerimenti, non ${compared.requestedPlatformCount}.`,
+    );
+  }
 
   return forecast;
 }

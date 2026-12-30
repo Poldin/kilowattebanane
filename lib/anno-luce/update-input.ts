@@ -21,6 +21,10 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     customer_type: input.customer_type,
     cap: input.cap,
     price_type: input.price_type,
+    preferred_price_type: input.preferred_price_type,
+    price_type_tolerance_eur: input.price_type_tolerance_eur,
+    min_fixed_duration_months: input.min_fixed_duration_months,
+    avoid_early_termination_fee: input.avoid_early_termination_fee,
     band_structure: input.band_structure,
     market: input.market,
     green_only: input.green_only,
@@ -28,7 +32,11 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     horizon_months: input.horizon_months,
     compared_offer_codes: input.compared_offer_codes,
     offer_selection: input.offer_selection,
-    chosen_offer_code: input.chosen_offer_code,
+    platform_offer_count: input.platform_offer_count,
+    agent_offer_codes: input.agent_offer_codes,
+    custom_offers: input.custom_offers,
+    excluded_offer_codes: input.excluded_offer_codes,
+    platform_offer_codes: input.platform_offer_codes,
     offer_notes: input.offer_notes,
     method_note: input.method_note,
     estimate_notes: input.estimate_notes,
@@ -224,6 +232,10 @@ export type ForecastParameterPatch = {
   customer_type?: AnnoLuceInput["customer_type"];
   cap?: string;
   price_type?: AnnoLuceInput["price_type"];
+  preferred_price_type?: AnnoLuceInput["preferred_price_type"] | null;
+  price_type_tolerance_eur?: number | null;
+  min_fixed_duration_months?: number | null;
+  avoid_early_termination_fee?: boolean | null;
   band_structure?: AnnoLuceInput["band_structure"];
   market?: AnnoLuceInput["market"];
   green_only?: boolean;
@@ -233,6 +245,11 @@ export type ForecastParameterPatch = {
   add_offer_codes?: string[];
   remove_offer_codes?: string[];
   chosen_offer_code?: string | null;
+  add_custom_offers?: AnnoLuceInput["custom_offers"];
+  update_custom_offers?: AnnoLuceInput["custom_offers"];
+  remove_custom_offer_ids?: string[];
+  add_platform_offers?: number;
+  platform_offer_count?: number;
   offer_notes?: Record<string, string[]>;
   offer_selection?: "default" | "listed";
   method_note?: string;
@@ -286,6 +303,24 @@ export function applyForecastParameterUpdate(
   if (patch.customer_type) next.customer_type = patch.customer_type;
   if (patch.cap) next.cap = patch.cap;
   if (patch.price_type) next.price_type = patch.price_type;
+  if (patch.preferred_price_type !== undefined) {
+    if (patch.preferred_price_type == null) {
+      delete next.preferred_price_type;
+      delete next.price_type_tolerance_eur;
+    } else next.preferred_price_type = patch.preferred_price_type;
+  }
+  if (patch.price_type_tolerance_eur !== undefined) {
+    if (patch.price_type_tolerance_eur == null) delete next.price_type_tolerance_eur;
+    else next.price_type_tolerance_eur = patch.price_type_tolerance_eur;
+  }
+  if (patch.min_fixed_duration_months !== undefined) {
+    if (patch.min_fixed_duration_months == null) delete next.min_fixed_duration_months;
+    else next.min_fixed_duration_months = patch.min_fixed_duration_months;
+  }
+  if (patch.avoid_early_termination_fee !== undefined) {
+    if (patch.avoid_early_termination_fee == null) delete next.avoid_early_termination_fee;
+    else next.avoid_early_termination_fee = patch.avoid_early_termination_fee;
+  }
   if (patch.band_structure) next.band_structure = patch.band_structure;
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;

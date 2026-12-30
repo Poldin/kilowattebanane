@@ -193,10 +193,37 @@ export function preferenceRows(forecast: AnnoLuceForecast): ParamsRow[] {
     rows.push({ label: "Potenza", value: `${power.toLocaleString("it-IT", { maximumFractionDigits: 1 })} kW` });
   }
   const price = input?.price_type;
-  rows.push({
-    label: "Prezzo preferito",
-    value: price === "fixed" ? "Fisso" : price === "variable" ? "Variabile" : "Indifferente",
-  });
+  const preferred = input?.preferred_price_type;
+  if (price === "fixed" || price === "variable") {
+    rows.push({
+      label: "Prezzo",
+      value: price === "fixed" ? "Solo fisso" : "Solo variabile",
+    });
+  } else if (preferred === "fixed" || preferred === "variable") {
+    const kind = preferred === "fixed" ? "Fisso" : "Variabile";
+    const tolerance = input?.price_type_tolerance_eur;
+    rows.push({
+      label: "Prezzo",
+      value:
+        tolerance != null
+          ? `${kind}, fino a ${tolerance.toLocaleString("it-IT", { maximumFractionDigits: 2 })} € in più`
+          : `Preferibilmente ${kind.toLowerCase()}`,
+    });
+  } else {
+    rows.push({ label: "Prezzo", value: "Indifferente" });
+  }
+  if (input?.min_fixed_duration_months != null) {
+    rows.push({
+      label: "Durata minima fisso",
+      value: `${input.min_fixed_duration_months} mesi`,
+    });
+  }
+  if (input?.avoid_early_termination_fee === true) {
+    rows.push({
+      label: "Oneri di recesso",
+      value: "Esclusi se dichiarati",
+    });
+  }
   if (input?.band_structure && input.band_structure !== "any") {
     const labels = { monoraria: "Monoraria", bioraria: "Bioraria", fasce: "Fasce", dinamica: "Dinamica" } as const;
     rows.push({ label: "Fasce", value: labels[input.band_structure] });

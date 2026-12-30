@@ -156,6 +156,9 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     spreadEurKwh: null,
     notes,
     chosen: role !== "current" && name === bestName,
+    conditionsDurationMonths: 12,
+    conditionsEndBeforeHorizon: false,
+    publishedEarlyTerminationFee: false,
   });
   const chosen = makeOffer(
     "best_fixed",
@@ -185,7 +188,25 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     ],
     ["Prezzo fisso 12 mesi."],
   );
-  const nen = makeOffer("compared", "NeN Dieci Luce", "NeN", "NENDIECI01", 1271, 1271 / 1225, [], ["Prezzo fisso."]);
+  const variabile = {
+    ...makeOffer("compared", "Flex Casa", "Octopus Energy", "FLEXCASA01", 1180, 1180 / 1225, [], ["Prezzo variabile."]),
+    priceType: "variable" as const,
+    energyEurKwh: null,
+    spreadEurKwh: 0.012,
+    annualEurLow: 1100,
+    annualEurHigh: 1280,
+    conditionsDurationMonths: 12,
+  };
+  const custom = {
+    ...makeOffer("compared", "Luce Casa Fissa", "", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, [], []),
+    source: "custom" as const,
+    custom: true,
+    addedBy: "agent" as const,
+    conditionsDurationMonths: null,
+    energyEurKwh: 0.12,
+    pcvEurYear: 96,
+    seller: null,
+  };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
     version: 1,
@@ -198,11 +219,23 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
       contracted_power_kw: 5,
       resident: true,
       customer_type: "household",
-      price_type: "fixed",
+      price_type: "any",
+      preferred_price_type: "fixed",
+      price_type_tolerance_eur: 50,
+      min_fixed_duration_months: 12,
       green_only: true,
       horizon_months: 12,
-      compared_offer_codes: ["DOLOMITI120", "MARTELIUS20", "NENDIECI01"],
-      chosen_offer_code: "DOLOMITI120",
+      compared_offer_codes: ["DOLOMITI120", "FLEXCASA01", "MARTELIUS20"],
+      platform_offer_count: 3,
+      custom_offers: [
+        {
+          id: "CUSTOM_FIXTURE01",
+          name: "Luce Casa Fissa",
+          price_type: "fixed",
+          energy_eur_kwh: 0.12,
+          pcv_eur_year: 96,
+        },
+      ],
       offer_notes: {
         DOLOMITI120: chosen.notes,
         MARTELIUS20: martelius.notes,
@@ -248,8 +281,13 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     current,
     recommended: chosen,
     bestFixed: chosen,
-    bestVariable: null,
-    offers: [current, chosen, martelius, nen],
+    bestVariable: variabile,
+    offers: [current, chosen, variabile, martelius, custom],
+    priceTypeGap: {
+      cheapestFixedEur: bestAnnual,
+      cheapestVariableEur: 1180,
+      differenceEur: bestAnnual - 1180,
+    },
     chosenOfferCode: "DOLOMITI120",
     horizonMonths: 12,
     verdict: { kind: "switch", title: "Cambia", summary: "Conviene.", savingsEur: 100, savingsPct: 7.5 },

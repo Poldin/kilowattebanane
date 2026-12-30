@@ -6,6 +6,12 @@ import {
   sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
+import { parsePlatformOfferCount, sanitizeCustomOffers } from "@/lib/anno-luce/compared-offers";
+import {
+  parseMinFixedDurationMonths,
+  parsePreferredPriceType,
+  parseToleranceEur,
+} from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
 
 function yearlyFromPeriod(periodKwh: number, months: number) {
@@ -85,6 +91,15 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (value.price_type === "fixed" || value.price_type === "variable" || value.price_type === "any") {
     input.price_type = value.price_type;
   }
+  const preferred = parsePreferredPriceType(value.preferred_price_type);
+  if (preferred) input.preferred_price_type = preferred;
+  const tolerance = parseToleranceEur(value.price_type_tolerance_eur);
+  if (tolerance != null) input.price_type_tolerance_eur = tolerance;
+  const minDuration = parseMinFixedDurationMonths(value.min_fixed_duration_months);
+  if (minDuration != null) input.min_fixed_duration_months = minDuration;
+  if (typeof value.avoid_early_termination_fee === "boolean") {
+    input.avoid_early_termination_fee = value.avoid_early_termination_fee;
+  }
   if (
     value.band_structure === "monoraria" ||
     value.band_structure === "bioraria" ||
@@ -108,8 +123,22 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (value.offer_selection === "default" || value.offer_selection === "listed") {
     input.offer_selection = value.offer_selection;
   }
-  if (typeof value.chosen_offer_code === "string" && value.chosen_offer_code.trim()) {
-    input.chosen_offer_code = value.chosen_offer_code.trim();
+  const platformCount = parsePlatformOfferCount(value.platform_offer_count);
+  if (platformCount != null) input.platform_offer_count = platformCount;
+  if (Array.isArray(value.agent_offer_codes)) input.agent_offer_codes = normalizeOfferCodes(value.agent_offer_codes);
+  if (Array.isArray(value.custom_offers)) input.custom_offers = sanitizeCustomOffers(value.custom_offers);
+  if (Array.isArray(value.excluded_offer_codes)) input.excluded_offer_codes = normalizeOfferCodes(value.excluded_offer_codes);
+  if (Array.isArray(value.platform_offer_codes)) input.platform_offer_codes = normalizeOfferCodes(value.platform_offer_codes);
+  if (Array.isArray(value.add_offer_codes)) input.add_offer_codes = normalizeOfferCodes(value.add_offer_codes);
+  if (Array.isArray(value.remove_offer_codes)) input.remove_offer_codes = normalizeOfferCodes(value.remove_offer_codes);
+  if (Array.isArray(value.add_custom_offers)) input.add_custom_offers = value.add_custom_offers as AnnoLuceInput["add_custom_offers"];
+  if (Array.isArray(value.update_custom_offers)) input.update_custom_offers = value.update_custom_offers as AnnoLuceInput["update_custom_offers"];
+  if (Array.isArray(value.remove_custom_offer_ids)) {
+    input.remove_custom_offer_ids = value.remove_custom_offer_ids.filter((item): item is string => typeof item === "string");
+  }
+  if (typeof value.add_platform_offers === "number") input.add_platform_offers = value.add_platform_offers;
+  if (typeof value.platform_offer_count === "number" && platformCount == null) {
+    input.platform_offer_count = parsePlatformOfferCount(value.platform_offer_count);
   }
   if (value.offer_notes) input.offer_notes = sanitizeOfferNotes(value.offer_notes);
   const methodNote = sanitizeEstimateText(value.method_note, ANNO_LUCE_METHOD_NOTE_MAX);
