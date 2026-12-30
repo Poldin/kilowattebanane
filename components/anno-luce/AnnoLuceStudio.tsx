@@ -16,7 +16,16 @@ import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-l
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
-import { chartSeriesOffers, chosenOffer, collectForecastOffers, previewOfferList } from "@/lib/anno-luce/selection";
+import {
+  chartSeriesNote,
+  chartSeriesOffers,
+  chosenOffer,
+  collectForecastOffers,
+  comparedOfferTotal,
+  hiddenComparedCount,
+  moreOffersLabel,
+  previewComparedOffers,
+} from "@/lib/anno-luce/selection";
 import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
@@ -109,16 +118,18 @@ export function AnnoLuceStudio({
     if (a.unavailable !== b.unavailable) return a.unavailable ? 1 : -1;
     return a.annualEur - b.annualEur;
   });
-  const visibleOthers = previewOfferList(others, moreOffersOpen);
-  const hiddenOthers = Math.max(0, others.length - visibleOthers.length);
+  const annualCost = (offer: AnnoLuceOfferForecast) => offer.annualEur;
+  const visibleOthers = previewComparedOffers(others, moreOffersOpen, annualCost);
+  const hiddenOthers = hiddenComparedCount(others, visibleOthers);
   const chartOffers = chartSeriesOffers(pricedOffers);
-  const chartLimited = chartOffers.length < pricedOffers.length;
-  const visibleRanked = previewOfferList(ranked, moreTableOpen);
-  const hiddenRanked = Math.max(0, ranked.length - visibleRanked.length);
-  const tableColumns = previewOfferList(
+  const visibleRanked = previewComparedOffers(ranked, moreTableOpen, annualCost);
+  const hiddenRanked = hiddenComparedCount(ranked, visibleRanked);
+  const tableColumns = previewComparedOffers(
     pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur),
     moreTableOpen,
+    annualCost,
   );
+  const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodTitle =
@@ -293,14 +304,14 @@ export function AnnoLuceStudio({
               );
             })}
           </div>
-          {others.length > 10 ? (
+          {comparedOfferTotal(others) > 10 ? (
             <button
               type="button"
               onClick={() => setMoreOffersOpen((open) => !open)}
               aria-expanded={moreOffersOpen}
               className="mt-3 text-sm text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
             >
-              {moreOffersOpen ? "Mostra meno offerte" : `Mostra altre ${hiddenOthers} offerte`}
+              {moreOffersOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenOthers)}
             </button>
           ) : null}
         </section>
@@ -324,7 +335,7 @@ export function AnnoLuceStudio({
                 bestMonth={bestMonthOffer?.months[index] ?? null}
                 otherOffers={pricedOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
                 offers={pricedOffers}
-                collapseOthers={pricedOffers.length > 10}
+                collapseOthers={collapseCompared}
               />
             );
           })}
@@ -338,7 +349,7 @@ export function AnnoLuceStudio({
           kwhByMonth={forecast.profile.kwhByMonth}
           offers={chartOffers}
           colorOffers={pricedOffers}
-          note={chartLimited ? "Il grafico mostra i 10 contratti più convenienti." : null}
+          note={chartSeriesNote(pricedOffers, chartOffers)}
         />
       </section>
 
@@ -433,14 +444,14 @@ export function AnnoLuceStudio({
               </table>
             )}
           </div>
-          {ranked.length > 10 ? (
+          {comparedOfferTotal(ranked) > 10 ? (
             <button
               type="button"
               onClick={() => setMoreTableOpen((open) => !open)}
               aria-expanded={moreTableOpen}
               className="block w-full border-t border-neutral-100 px-3.5 py-2 text-left text-sm text-neutral-600 dark:border-neutral-900 dark:text-neutral-300"
             >
-              {moreTableOpen ? "Mostra meno offerte" : `Mostra altre ${hiddenRanked} offerte`}
+              {moreTableOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenRanked)}
             </button>
           ) : null}
         </div>
@@ -526,7 +537,10 @@ function MonthCashCard({
 }) {
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const visibleOthers = collapseOthers ? previewOfferList(otherOffers, moreOpen, 8) : otherOffers;
+  const visibleOthers = collapseOthers
+    ? previewComparedOffers(otherOffers, moreOpen, (offer) => offer.months[cardIndex]?.eur ?? Number.POSITIVE_INFINITY)
+    : otherOffers;
+  const hiddenOthers = hiddenComparedCount(otherOffers, visibleOthers);
   const bestEur = bestMonth?.eur ?? null;
   const breakdown = bestMonth?.breakdown;
 
@@ -584,14 +598,14 @@ function MonthCashCard({
             </div>
           );
         })}
-        {collapseOthers && otherOffers.length > 8 ? (
+        {collapseOthers && comparedOfferTotal(otherOffers) > 10 ? (
           <button
             type="button"
             onClick={() => setMoreOpen((current) => !current)}
             aria-expanded={moreOpen}
             className="mt-1 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
           >
-            {moreOpen ? "Mostra meno" : `Mostra altre ${otherOffers.length - visibleOthers.length}`}
+            {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
           </button>
         ) : null}
       </div>

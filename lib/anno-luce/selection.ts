@@ -77,18 +77,50 @@ export function sanitizeOfferNotes(raw: unknown): Record<string, string[]> {
   return Object.fromEntries(kept.slice(0, maxKeys).map((key) => [key, notes[key]!]));
 }
 
-export function previewOfferList<T>(offers: T[], expanded: boolean, limit = ANNO_LUCE_UI_PREVIEW) {
-  if (expanded || offers.length <= limit) return offers;
-  return offers.slice(0, limit);
+export function comparedOfferTotal(offers: Array<{ role?: string }>) {
+  return offers.filter((offer) => offer.role !== "current").length;
+}
+
+export function previewComparedOffers<T extends { role?: string }>(
+  offers: T[],
+  expanded: boolean,
+  cost: (offer: T) => number,
+  limit = ANNO_LUCE_UI_PREVIEW,
+) {
+  if (expanded || comparedOfferTotal(offers) <= limit) return offers;
+  const keep = new Set(
+    offers
+      .filter((offer) => offer.role !== "current")
+      .toSorted((a, b) => cost(a) - cost(b))
+      .slice(0, limit),
+  );
+  return offers.filter((offer) => offer.role === "current" || keep.has(offer));
 }
 
 export function chartSeriesOffers(offers: AnnoLuceOfferForecast[], limit = ANNO_LUCE_UI_PREVIEW) {
-  if (offers.length <= limit) return offers;
-  const current = offers.filter((offer) => offer.role === "current");
-  const rest = offers
-    .filter((offer) => offer.role !== "current")
-    .toSorted((a, b) => a.annualEur - b.annualEur);
-  return [...current, ...rest].slice(0, limit);
+  return previewComparedOffers(offers, false, (offer) => offer.annualEur, limit);
+}
+
+export function chartSeriesNote(offers: AnnoLuceOfferForecast[], shown: AnnoLuceOfferForecast[]) {
+  if (shown.length === offers.length) return null;
+  const compared = comparedOfferTotal(shown);
+  if (shown.some((offer) => offer.role === "current")) {
+    return compared === 1
+      ? "Il grafico mostra il contratto attuale e il contratto confrontato più conveniente."
+      : `Il grafico mostra il contratto attuale e i ${compared} contratti confrontati più convenienti.`;
+  }
+  return compared === 1
+    ? "Il grafico mostra il contratto più conveniente."
+    : `Il grafico mostra i ${compared} contratti più convenienti.`;
+}
+
+export function hiddenComparedCount(offers: Array<{ role?: string }>, visible: Array<{ role?: string }>) {
+  return Math.max(0, comparedOfferTotal(offers) - comparedOfferTotal(visible));
+}
+
+export function moreOffersLabel(hidden: number, short = false) {
+  if (hidden === 1) return short ? "Mostra l'altra" : "Mostra l'altra offerta";
+  return short ? `Mostra altre ${hidden}` : `Mostra altre ${hidden} offerte`;
 }
 
 export function mergeOfferNotes(

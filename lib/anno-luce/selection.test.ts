@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   applyOfferSelectionPatch,
+  chartSeriesNote,
   chartSeriesOffers,
+  moreOffersLabel,
   parseHorizonMonths,
-  previewOfferList,
+  previewComparedOffers,
   sanitizeOfferNotes,
   stripOfferNotesFromForecast,
 } from "@/lib/anno-luce/selection";
@@ -40,20 +42,45 @@ describe("horizon and notes", () => {
     assert.equal(Object.keys(notes).length, 62);
   });
 
-  it("leaves short offer lists unchanged and limits a long chart to the cheapest series", () => {
-    const offers = Array.from({ length: 12 }, (_, i) => ({
+  it("keeps the current contract visible and counts only compared offers toward the preview", () => {
+    const tenCompared = Array.from({ length: 11 }, (_, i) => ({
       role: i === 0 ? "current" : "compared",
       name: `Offerta ${i}`,
       offerCode: i === 0 ? null : `CODE${i}`,
-      annualEur: 1000 - i,
+      annualEur: 900 + i,
       months: [],
     })) as unknown as AnnoLuceOfferForecast[];
-    assert.deepEqual(previewOfferList(offers, false), offers.slice(0, 10));
-    assert.equal(previewOfferList(offers.slice(0, 10), false).length, 10);
-    const series = chartSeriesOffers(offers);
-    assert.equal(series.length, 10);
-    assert.equal(series[0]?.role, "current");
-    assert.equal(series.some((offer) => offer.name === "Offerta 1"), false);
+    assert.deepEqual(
+      previewComparedOffers(tenCompared, false, (offer) => offer.annualEur),
+      tenCompared,
+    );
+
+    const long = Array.from({ length: 13 }, (_, i) => ({
+      role: i === 0 ? "current" : "compared",
+      name: `Offerta ${i}`,
+      offerCode: i === 0 ? null : `CODE${i}`,
+      annualEur: i === 0 ? 2000 : 1000 + i,
+      months: [],
+    })) as unknown as AnnoLuceOfferForecast[];
+    const preview = previewComparedOffers(long, false, (offer) => offer.annualEur);
+    assert.equal(preview.some((offer) => offer.role === "current"), true);
+    assert.equal(preview.filter((offer) => offer.role !== "current").length, 10);
+    assert.equal(preview.some((offer) => offer.name === "Offerta 11"), false);
+    assert.equal(preview.some((offer) => offer.name === "Offerta 12"), false);
+    assert.deepEqual(
+      preview.map((offer) => offer.name),
+      long.filter((offer) => preview.includes(offer)).map((offer) => offer.name),
+    );
+
+    const series = chartSeriesOffers(long);
+    assert.equal(series.some((offer) => offer.role === "current"), true);
+    assert.equal(series.filter((offer) => offer.role !== "current").length, 10);
+    assert.equal(
+      chartSeriesNote(long, series),
+      "Il grafico mostra il contratto attuale e i 10 contratti confrontati più convenienti.",
+    );
+    assert.equal(moreOffersLabel(1), "Mostra l'altra offerta");
+    assert.equal(moreOffersLabel(1, true), "Mostra l'altra");
   });
 
   it("strips user notes from a public forecast", () => {
