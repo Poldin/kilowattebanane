@@ -5,10 +5,12 @@ import {
   calculationSentence,
   currentTariffRows,
   fasciaProvided,
+  fasciaDisplay,
   fasciaSentence,
   formatEstimateKwh,
   preferenceRows,
 } from "@/lib/anno-luce/params-panel";
+import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
 import { stripOfferNotesFromForecast } from "@/lib/anno-luce/selection";
 import { applyForecastParameterUpdate } from "@/lib/anno-luce/update-input";
 import { parseForecastParameters } from "@/lib/mcp/anno-luce-inputs";
@@ -34,6 +36,34 @@ describe("parameters panel copy", () => {
     annual.input = { annual_consumption_kwh: 3892, household_profile: "pompa_di_calore" };
     assert.match(calculationSentence(annual), /^Consumo annuo distribuito con il modello pompa di calore/);
     assert.match(fasciaSentence(annual), /^Ripartizione standard:/);
+
+    const exceptions = fixtureForecast();
+    exceptions.profile.fasciaSharesByMonth = exceptions.window.months.map((_, index) =>
+      index >= 5 && index <= 7 ? { f1: 0.22, f2: 0.28, f3: 0.5 } : { f1: 0.42, f2: 0.3, f3: 0.28 },
+    );
+    const exceptionView = fasciaDisplay(exceptions);
+    assert.equal(exceptionView.mode, "exceptions");
+    assert.match(exceptionView.sentence, /Le eccezioni sono nella tabella, in ordine F1\/F2\/F3 %/);
+    assert.equal(exceptionView.monthSplits.filter(Boolean).length, 3);
+    assert.equal(exceptionView.monthSplits[5], "22/28/50");
+    assert.equal(exceptionView.monthSplits[0], null);
+
+    const varied = fixtureForecast();
+    varied.profile.fasciaSharesByMonth = varied.window.months.map((_, index) =>
+      index % 2 === 0 ? { f1: 0.5, f2: 0.25, f3: 0.25 } : { f1: 0.2, f2: 0.3, f3: 0.5 },
+    );
+    const variedView = fasciaDisplay(varied);
+    assert.equal(variedView.mode, "varied");
+    assert.equal(variedView.monthSplits.every(Boolean), true);
+    assert.match(variedView.sentence, /sotto ogni mese/);
+    const copied = annoLuceCopyMarkdown({
+      pageUrl: "https://example.test/anno-luce",
+      forecast: exceptions,
+      selectedOffers: [],
+    });
+    assert.match(copied, /Le eccezioni sono nella tabella/);
+    assert.match(copied, /giu 22\/28\/50/);
+    assert.doesNotMatch(copied, /gen 42\/30\/28/);
 
     const fallback = fixtureForecast();
     fallback.profile.consumptionSource = "default";

@@ -62,26 +62,53 @@ export function calculationSentence(forecast: AnnoLuceForecast) {
   return `Consumo annuo predefinito di 2.700 kWh, distribuito con il modello ${profile}.`;
 }
 
-export function fasciaSentence(forecast: AnnoLuceForecast) {
-  const shares = forecast.profile.fasciaShares;
+export function fasciaSplitLabel(shares: { f1: number; f2: number; f3: number }) {
+  return `${Math.round(shares.f1 * 100)}/${Math.round(shares.f2 * 100)}/${Math.round(shares.f3 * 100)}`;
+}
+
+/**
+ * Exceptions stay in the kWh table when one split covers more than half the months
+ * and the other months are at most one third of the horizon.
+ */
+export function fasciaDisplay(forecast: AnnoLuceForecast) {
+  const sharesByMonth = fasciaSharesByMonth(forecast);
+  const labels = sharesByMonth.map((shares) => fasciaSplitLabel(shares));
   const kind = fasciaProvided(forecast) ? "Ripartizione fornita" : "Ripartizione standard";
-  if (fasciaVaries(forecast)) {
-    return `${kind} per mese, F1/F2/F3 in %: media F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+  const counts = new Map<string, number>();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  let prevailing = labels[0] ?? fasciaSplitLabel(forecast.profile.fasciaShares);
+  let prevailingCount = 0;
+  for (const [label, count] of counts) {
+    if (count > prevailingCount) {
+      prevailing = label;
+      prevailingCount = count;
+    }
   }
-  return `${kind}: F1 ${pct(shares.f1)}, F2 ${pct(shares.f2)}, F3 ${pct(shares.f3)}.`;
+  const exceptions = labels.length - prevailingCount;
+  const exceptionLimit = Math.max(1, Math.floor(labels.length / 3));
+  const mode =
+    exceptions === 0 ? "constant" : prevailingCount > labels.length / 2 && exceptions <= exceptionLimit ? "exceptions" : "varied";
+  const prevailingShares =
+    sharesByMonth[labels.findIndex((label) => label === prevailing)] ?? forecast.profile.fasciaShares;
+  const sentence =
+    mode === "constant"
+      ? `${kind}: F1 ${pct(prevailingShares.f1)}, F2 ${pct(prevailingShares.f2)}, F3 ${pct(prevailingShares.f3)}.`
+      : mode === "exceptions"
+        ? `${kind}: F1 ${pct(prevailingShares.f1)}, F2 ${pct(prevailingShares.f2)}, F3 ${pct(prevailingShares.f3)}. Le eccezioni sono nella tabella, in ordine F1/F2/F3 %.`
+        : `${kind}: ripartizione diversa in più mesi, in ordine F1/F2/F3 % sotto ogni mese.`;
+  return {
+    mode,
+    sentence,
+    monthSplits: labels.map((label) => (mode === "varied" || (mode === "exceptions" && label !== prevailing) ? label : null)),
+  };
+}
+
+export function fasciaSentence(forecast: AnnoLuceForecast) {
+  return fasciaDisplay(forecast).sentence;
 }
 
 export function fasciaMonthCells(forecast: AnnoLuceForecast) {
-  if (!fasciaVaries(forecast)) return [];
-  const shares = fasciaSharesByMonth(forecast);
-  return forecast.window.months.map((month, index) => {
-    const row = shares[index] ?? forecast.profile.fasciaShares;
-    return {
-      start: month.start,
-      label: monthGridLabel(month.start, forecast.window.months),
-      value: `${Math.round(row.f1 * 100)}/${Math.round(row.f2 * 100)}/${Math.round(row.f3 * 100)}`,
-    };
-  });
+  return fasciaDisplay(forecast).monthSplits;
 }
 
 export function monthGridLabel(start: string, months: AnnoLuceForecast["window"]["months"]) {

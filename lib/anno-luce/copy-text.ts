@@ -1,4 +1,5 @@
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { fasciaDisplay } from "@/lib/anno-luce/params-panel";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
@@ -99,18 +100,13 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     const band = input.consumption_by_band;
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
-  const monthShares = forecast.profile.fasciaSharesByMonth;
-  if (monthShares && monthShares.some((shares, index) => index > 0 && (
-    Math.abs(shares.f1 - monthShares[0]!.f1) > 0.005 ||
-    Math.abs(shares.f2 - monthShares[0]!.f2) > 0.005 ||
-    Math.abs(shares.f3 - monthShares[0]!.f3) > 0.005
-  ))) {
+  const fascia = fasciaDisplay(forecast);
+  if (fascia.mode !== "constant") {
+    lines.push(`- ${fascia.sentence}`);
     lines.push(
-      `- Fasce F1/F2/F3 per mese: ${forecast.window.months
-        .map((month, index) => {
-          const shares = monthShares[index] ?? forecast.profile.fasciaShares;
-          return `${month.label} ${Math.round(shares.f1 * 100)}/${Math.round(shares.f2 * 100)}/${Math.round(shares.f3 * 100)}`;
-        })
+      `- Fasce per mese: ${forecast.window.months
+        .map((month, index) => (fascia.monthSplits[index] ? `${month.label} ${fascia.monthSplits[index]}` : null))
+        .filter(Boolean)
         .join(", ")}`,
     );
   }
