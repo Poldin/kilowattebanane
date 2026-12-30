@@ -223,8 +223,9 @@ export function AnnoLuceStudio({
       </header>
 
       <div className="mt-5 flex flex-col items-start gap-2">
-        <p className="text-xl font-medium tracking-tight">
-          Consumerai circa <span className="tabular-nums">{kwhHero(forecast.profile.annualKwh)}</span> kWh
+        <p className="text-xl font-normal tracking-tight">
+          Consumerai circa{" "}
+          <span className="font-bold tabular-nums">{kwhHero(forecast.profile.annualKwh)} kWh</span>
         </p>
         <button
           type="button"
