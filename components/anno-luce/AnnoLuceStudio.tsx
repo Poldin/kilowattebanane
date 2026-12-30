@@ -17,6 +17,7 @@ import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
+import { priceTypeGapSentence } from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
@@ -199,6 +200,10 @@ export function AnnoLuceStudio({
               {chosen.unavailableReason ?? "Questa offerta non è più sul mercato."}
             </p>
           ) : null}
+          {priceTypeGapSentence(forecast.priceTypeGap) ? (
+            <p className="mt-2 text-sm leading-snug text-neutral-500">{priceTypeGapSentence(forecast.priceTypeGap)}</p>
+          ) : null}
+          <OfferConstraintFlags offer={chosen} />
           {savings != null && forecast.current ? (
             <p className="mt-2 inline-block rounded-lg bg-[#f4f7f5] px-2.5 py-1.5 text-sm leading-snug text-[#165b44]">
               <b className="font-semibold">
@@ -250,6 +255,7 @@ export function AnnoLuceStudio({
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
                         </p>
                       ) : null}
+                      <OfferConstraintFlags offer={offer} />
                       <OfferNotes offer={offer} showNotes={showNotes} onOpenSheet={() => setSheetOffer(offer)} />
                       {(!showNotes || !(offer.notes ?? []).length) && !canOpenOfferSheet(offer) ? (
                         <p className="text-sm text-neutral-600 dark:text-neutral-400">
@@ -396,6 +402,18 @@ export function AnnoLuceStudio({
       </section>
       {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
     </article>
+  );
+}
+
+function OfferConstraintFlags({ offer }: { offer: AnnoLuceOfferForecast }) {
+  const flags = offer.constraintFlags ?? [];
+  if (flags.length === 0) return null;
+  return (
+    <ul className="mt-2 space-y-1 text-sm leading-snug text-neutral-500">
+      {flags.map((flag) => (
+        <li key={flag}>{flag}</li>
+      ))}
+    </ul>
   );
 }
 

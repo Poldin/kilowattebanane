@@ -6,6 +6,11 @@ import {
   sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
+import {
+  parseMinFixedDurationMonths,
+  parsePreferredPriceType,
+  parseToleranceEur,
+} from "@/lib/anno-luce/preferences";
 import type { AnnoLuceForecast, AnnoLuceInput } from "@/lib/anno-luce/types";
 
 function yearlyFromPeriod(periodKwh: number, months: number) {
@@ -84,6 +89,15 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   }
   if (value.price_type === "fixed" || value.price_type === "variable" || value.price_type === "any") {
     input.price_type = value.price_type;
+  }
+  const preferred = parsePreferredPriceType(value.preferred_price_type);
+  if (preferred) input.preferred_price_type = preferred;
+  const tolerance = parseToleranceEur(value.price_type_tolerance_eur);
+  if (tolerance != null) input.price_type_tolerance_eur = tolerance;
+  const minDuration = parseMinFixedDurationMonths(value.min_fixed_duration_months);
+  if (minDuration != null) input.min_fixed_duration_months = minDuration;
+  if (typeof value.avoid_early_termination_fee === "boolean") {
+    input.avoid_early_termination_fee = value.avoid_early_termination_fee;
   }
   if (
     value.band_structure === "monoraria" ||

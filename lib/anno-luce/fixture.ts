@@ -156,6 +156,9 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     spreadEurKwh: null,
     notes,
     chosen: role !== "current" && name === bestName,
+    conditionsDurationMonths: 12,
+    conditionsEndBeforeHorizon: false,
+    publishedEarlyTerminationFee: false,
   });
   const chosen = makeOffer(
     "best_fixed",
@@ -185,7 +188,18 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     ],
     ["Prezzo fisso 12 mesi."],
   );
-  const nen = makeOffer("compared", "NeN Dieci Luce", "NeN", "NENDIECI01", 1271, 1271 / 1225, [], ["Prezzo fisso."]);
+  const variabile = {
+    ...makeOffer("compared", "Flex Casa", "Venditore V", "FLEXCASA01", 1180, 1180 / 1225, [], ["Prezzo variabile."]),
+    priceType: "variable" as const,
+    energyEurKwh: null,
+    spreadEurKwh: 0.012,
+    annualEurLow: 1100,
+    annualEurHigh: 1280,
+    conditionsDurationMonths: 12,
+    constraintFlags: [
+      "Nessuna condizione di oneri di recesso anticipato è pubblicata. Questo non dimostra che non ci siano oneri.",
+    ],
+  };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
     version: 1,
@@ -198,10 +212,14 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
       contracted_power_kw: 5,
       resident: true,
       customer_type: "household",
-      price_type: "fixed",
+      price_type: "any",
+      preferred_price_type: "fixed",
+      price_type_tolerance_eur: 50,
+      min_fixed_duration_months: 12,
+      avoid_early_termination_fee: true,
       green_only: true,
       horizon_months: 12,
-      compared_offer_codes: ["DOLOMITI120", "MARTELIUS20", "NENDIECI01"],
+      compared_offer_codes: ["DOLOMITI120", "FLEXCASA01", "MARTELIUS20"],
       chosen_offer_code: "DOLOMITI120",
       offer_notes: {
         DOLOMITI120: chosen.notes,
@@ -248,8 +266,13 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     current,
     recommended: chosen,
     bestFixed: chosen,
-    bestVariable: null,
-    offers: [current, chosen, martelius, nen],
+    bestVariable: variabile,
+    offers: [current, chosen, variabile, martelius],
+    priceTypeGap: {
+      cheapestFixedEur: bestAnnual,
+      cheapestVariableEur: 1180,
+      differenceEur: bestAnnual - 1180,
+    },
     chosenOfferCode: "DOLOMITI120",
     horizonMonths: 12,
     verdict: { kind: "switch", title: "Cambia", summary: "Conviene.", savingsEur: 100, savingsPct: 7.5 },

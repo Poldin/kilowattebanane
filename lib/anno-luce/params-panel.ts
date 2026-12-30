@@ -193,10 +193,36 @@ export function preferenceRows(forecast: AnnoLuceForecast): ParamsRow[] {
     rows.push({ label: "Potenza", value: `${power.toLocaleString("it-IT", { maximumFractionDigits: 1 })} kW` });
   }
   const price = input?.price_type;
-  rows.push({
-    label: "Prezzo preferito",
-    value: price === "fixed" ? "Fisso" : price === "variable" ? "Variabile" : "Indifferente",
-  });
+  if (price === "fixed" || price === "variable") {
+    rows.push({
+      label: "Tipo di prezzo",
+      value: price === "fixed" ? "Solo fisso" : "Solo variabile",
+    });
+  }
+  if (input?.preferred_price_type === "fixed" || input?.preferred_price_type === "variable") {
+    rows.push({
+      label: "Preferenza",
+      value: input.preferred_price_type === "fixed" ? "Preferisce fisso" : "Preferisce variabile",
+    });
+  }
+  if (input?.price_type_tolerance_eur != null) {
+    rows.push({
+      label: "Soglia cambio tipo",
+      value: `${input.price_type_tolerance_eur.toLocaleString("it-IT", { maximumFractionDigits: 2 })} €`,
+    });
+  }
+  if (input?.min_fixed_duration_months != null) {
+    rows.push({
+      label: "Durata minima fisso",
+      value: `${input.min_fixed_duration_months} mesi`,
+    });
+  }
+  if (input?.avoid_early_termination_fee === true) {
+    rows.push({
+      label: "Oneri di recesso",
+      value: "Esclude offerte con condizione pubblicata",
+    });
+  }
   if (input?.band_structure && input.band_structure !== "any") {
     const labels = { monoraria: "Monoraria", bioraria: "Bioraria", fasce: "Fasce", dinamica: "Dinamica" } as const;
     rows.push({ label: "Fasce", value: labels[input.band_structure] });

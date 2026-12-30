@@ -4,6 +4,11 @@ import {
   ANNO_LUCE_METHOD_NOTE_MAX,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
+import {
+  parseMinFixedDurationMonths,
+  parsePreferredPriceType,
+  parseToleranceEur,
+} from "@/lib/anno-luce/preferences";
 import { ANNO_LUCE_PROFILES, type AnnoLuceForecast, type AnnoLuceInput } from "@/lib/anno-luce/types";
 import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno-luce/update-input";
 import { resolveActivation } from "@/lib/anno-luce/window";
@@ -143,7 +148,34 @@ const consumptionAndPreferenceFields = {
   resident: z.boolean().optional(),
   customer_type: z.preprocess(aliasEnum(CUSTOMER_TYPE_ALIASES), z.enum(["household", "business"])).optional(),
   cap: z.string().max(40).optional().describe("5-digit CAP of the supply. Omit for national offers only."),
-  price_type: z.preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"])).optional(),
+  price_type: z
+    .preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable", "any"]))
+    .optional()
+    .describe("Hard filter. fixed or variable keeps only that type. any or omitted compares both. Prefer preferred_price_type for a soft preference."),
+  preferred_price_type: z
+    .preprocess(aliasEnum(PRICE_TYPE_ALIASES), z.enum(["fixed", "variable"]).nullable())
+    .optional()
+    .describe("Soft preference: prefer fixed or variable but still compare the other type. Null clears it. Ignored when price_type is a hard filter."),
+  price_type_tolerance_eur: z
+    .number()
+    .min(0)
+    .max(5000)
+    .nullable()
+    .optional()
+    .describe("With preferred_price_type, switch to the other type only if it saves at least this many euro over the estimate period. Ranking uses the adjusted cost; displayed totals stay the real bill. Null clears it."),
+  min_fixed_duration_months: z
+    .number()
+    .int()
+    .min(1)
+    .max(120)
+    .nullable()
+    .optional()
+    .describe("Hard filter for fixed offers: keep only those whose published economic-condition duration is at least this many months. Unknown duration does not pass. Variable offers are not filtered. Null clears it."),
+  avoid_early_termination_fee: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe("Hard filter: drop offers that publish the coded early-termination fee (tipologia 05). Absence of that condition is not proof there is no charge. Null clears it."),
   band_structure: z.enum(["monoraria", "bioraria", "fasce", "dinamica", "any"]).optional(),
   market: z.enum(["free", "placet", "any"]).optional(),
   green_only: z.boolean().optional(),
@@ -191,6 +223,11 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     customer_type: args.customer_type === "business" ? "business" : args.customer_type === "household" ? "household" : undefined,
     cap: capRaw.length === 5 ? capRaw : undefined,
     price_type: args.price_type as AnnoLuceInput["price_type"],
+    preferred_price_type: parsePreferredPriceType(args.preferred_price_type),
+    price_type_tolerance_eur: parseToleranceEur(args.price_type_tolerance_eur),
+    min_fixed_duration_months: parseMinFixedDurationMonths(args.min_fixed_duration_months),
+    avoid_early_termination_fee:
+      typeof args.avoid_early_termination_fee === "boolean" ? args.avoid_early_termination_fee : undefined,
     band_structure: args.band_structure as AnnoLuceInput["band_structure"],
     market: args.market as AnnoLuceInput["market"],
     green_only: typeof args.green_only === "boolean" ? args.green_only : undefined,
@@ -235,6 +272,10 @@ export function compactOffer(offer: AnnoLuceForecast["recommended"]) {
     priced: offer.priced !== false,
     unavailable_reason: offer.unavailableReason ?? null,
     chosen: offer.chosen === true,
+    conditions_duration_months: offer.conditionsDurationMonths ?? null,
+    conditions_end_before_horizon: offer.conditionsEndBeforeHorizon === true,
+    published_early_termination_fee: offer.publishedEarlyTerminationFee === true,
+    constraint_flags: offer.constraintFlags ?? [],
     months: offer.months.map((month) => ({
       month: month.start.slice(0, 7),
       kwh: month.kwh,
@@ -271,6 +312,17 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     offers: (forecast.offers ?? []).map((offer) => compactOffer(offer)),
     chosen_offer_code: forecast.chosenOfferCode ?? null,
     horizon_months: forecast.horizonMonths ?? forecast.window.months.length,
+    preferred_price_type: forecast.input?.preferred_price_type ?? null,
+    price_type_tolerance_eur: forecast.input?.price_type_tolerance_eur ?? null,
+    min_fixed_duration_months: forecast.input?.min_fixed_duration_months ?? null,
+    avoid_early_termination_fee: forecast.input?.avoid_early_termination_fee ?? null,
+    price_type_gap: forecast.priceTypeGap
+      ? {
+          cheapest_fixed_eur: forecast.priceTypeGap.cheapestFixedEur,
+          cheapest_variable_eur: forecast.priceTypeGap.cheapestVariableEur,
+          difference_eur: forecast.priceTypeGap.differenceEur,
+        }
+      : null,
     offer_notes: forecast.input?.offer_notes ?? {},
     method_note: forecast.input?.method_note ?? null,
     estimate_notes: forecast.input?.estimate_notes ?? null,
@@ -306,6 +358,15 @@ export function forecastOutput<T extends Record<string, unknown> = Record<string
     offers: Array<NonNullable<ReturnType<typeof compactOffer>>>;
     chosen_offer_code: string | null;
     horizon_months: number;
+    preferred_price_type: "fixed" | "variable" | null;
+    price_type_tolerance_eur: number | null;
+    min_fixed_duration_months: number | null;
+    avoid_early_termination_fee: boolean | null;
+    price_type_gap: {
+      cheapest_fixed_eur: number | null;
+      cheapest_variable_eur: number | null;
+      difference_eur: number | null;
+    } | null;
     offer_notes: Record<string, string[]>;
     method_note: string | null;
     estimate_notes: string | null;
@@ -333,6 +394,9 @@ export function summaryText(
     `Window ${forecast.window.label}.`,
     rec
       ? `Chosen offer ${rec.name}: ${Math.round(rec.annualEur)} € / ${forecast.horizonMonths ?? forecast.window.months.length} months.${range}`
+      : "",
+    forecast.priceTypeGap?.differenceEur != null
+      ? `Cheapest fixed ${Math.round(forecast.priceTypeGap.cheapestFixedEur ?? 0)} € vs cheapest variable ${Math.round(forecast.priceTypeGap.cheapestVariableEur ?? 0)} €.`
       : "",
     forecast.current ? `Current: ${Math.round(forecast.current.annualEur)} €.` : "",
     pageKind === "private" ? `Private page: ${pageUrl}` : `Shareable page: ${pageUrl}`,
@@ -369,6 +433,10 @@ export function storedParameters(
     customer_type: input.customer_type ?? null,
     cap: input.cap ?? null,
     price_type: input.price_type ?? null,
+    preferred_price_type: input.preferred_price_type ?? null,
+    price_type_tolerance_eur: input.price_type_tolerance_eur ?? null,
+    min_fixed_duration_months: input.min_fixed_duration_months ?? null,
+    avoid_early_termination_fee: input.avoid_early_termination_fee ?? null,
     band_structure: input.band_structure ?? null,
     market: input.market ?? null,
     green_only: input.green_only ?? null,

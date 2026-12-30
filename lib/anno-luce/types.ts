@@ -17,6 +17,7 @@ export type AnnoLucePriceType = "fixed" | "variable";
 export type AnnoLuceBand = "monoraria" | "bioraria" | "fasce" | "dinamica";
 export type AnnoLuceMarket = "free" | "placet" | "any";
 export type AnnoLucePricePref = "fixed" | "variable" | "any";
+export type AnnoLucePreferredPriceType = "fixed" | "variable";
 
 export type AnnoLuceMonthKwh = {
   kwh: number;
@@ -56,7 +57,23 @@ export type AnnoLuceInput = {
   resident?: boolean;
   customer_type?: AnnoLuceCustomerType;
   cap?: string;
+  /** Hard filter: keep only this price type. `any` or omitted compares both. */
   price_type?: AnnoLucePricePref;
+  /** Soft preference: still compare the other type. Ignored when `price_type` is a hard filter. */
+  preferred_price_type?: AnnoLucePreferredPriceType;
+  /**
+   * Euro tolerance over the estimate period. With a preferred type, the other type
+   * is chosen only if it saves at least this amount. Ranking uses the adjusted cost;
+   * displayed totals stay the real bill.
+   */
+  price_type_tolerance_eur?: number;
+  /** Hard filter for fixed offers: keep only those whose published conditions last at least this many months. */
+  min_fixed_duration_months?: number;
+  /**
+   * Hard filter: drop offers that publish the coded early-termination fee (tipologia 05).
+   * Absence of that condition is not proof there is no charge.
+   */
+  avoid_early_termination_fee?: boolean;
   band_structure?: AnnoLuceBand | "any";
   market?: AnnoLuceMarket;
   green_only?: boolean;
@@ -150,6 +167,14 @@ export type AnnoLuceOfferForecast = {
   priced?: boolean;
   notes?: string[];
   chosen?: boolean;
+  /** Months the economic conditions last, from Portale Offerte DURATA. PLACET = 12. Null = not stated or indeterminata. */
+  conditionsDurationMonths?: number | null;
+  /** True when a published duration is shorter than the estimate horizon. */
+  conditionsEndBeforeHorizon?: boolean;
+  /** True when Portale Offerte publishes tipologia 05. False is not proof there is no charge. */
+  publishedEarlyTerminationFee?: boolean;
+  /** Short Italian flags for duration, listed-offer constraint misses, and published fees. */
+  constraintFlags?: string[];
 };
 
 export type AnnoLuceVerdictKind = "switch" | "stay" | "compare_only";
@@ -195,6 +220,12 @@ export type AnnoLuceForecast = {
   offers?: AnnoLuceOfferForecast[];
   chosenOfferCode?: string | null;
   horizonMonths?: number;
+  /** Cheapest fixed vs cheapest variable among compared market offers. Absent on older snapshots. */
+  priceTypeGap?: {
+    cheapestFixedEur: number | null;
+    cheapestVariableEur: number | null;
+    differenceEur: number | null;
+  };
   verdict: AnnoLuceVerdict;
   assumptions: string[];
   caveats: string[];
@@ -213,6 +244,8 @@ export type AnnoLuceOfferBundle = {
   unavailable?: boolean;
   unavailableReason?: string | null;
   priced?: boolean;
+  conditionsDurationMonths?: number | null;
+  publishedEarlyTerminationFee?: boolean;
 };
 
 export type AnnoLuceSnapshotRow = {

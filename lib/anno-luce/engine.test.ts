@@ -414,4 +414,45 @@ describe("buildAnnoLuceForecast", () => {
     const secondYear = twentyFour.current!.months.slice(12).reduce((sum, month) => sum + (month.breakdown?.energyEur ?? 0), 0);
     assert.ok(secondYear > firstYear * 2.5);
   });
+
+  it("keeps the preferred type when the other saves less than the tolerance, and still shows real costs", () => {
+    const forecast = buildAnnoLuceForecast({
+      input: {
+        start_month: "2027-02",
+        annual_consumption_kwh: 2700,
+        preferred_price_type: "fixed",
+        price_type_tolerance_eur: 80,
+      },
+      now: new Date("2026-12-25T12:00:00+01:00"),
+      regulated,
+      forward: forwardFrom("2027-02"),
+      shape: null,
+      comparedBundles: [
+        {
+          kernel: kernel({ variabile: false, codOfferta: "FIXP", energyFissoF0: 0.13, eurYearFixed: 96 }),
+          name: "Fisso preferito",
+          seller: "Venditore A",
+          url: null,
+          role: "compared",
+          conditionsDurationMonths: 12,
+        },
+        {
+          kernel: kernel({ variabile: true, codOfferta: "VARP", spreadF0: 0.004, eurYearFixed: 60 }),
+          name: "Variabile un po' meno cara",
+          seller: "Venditore B",
+          url: null,
+          role: "compared",
+          conditionsDurationMonths: 12,
+        },
+      ],
+    });
+    const fixed = forecast.offers?.find((offer) => offer.offerCode === "FIXP");
+    const variable = forecast.offers?.find((offer) => offer.offerCode === "VARP");
+    assert.ok(fixed && variable);
+    assert.ok(variable!.annualEur < fixed!.annualEur);
+    assert.ok(fixed!.annualEur - variable!.annualEur < 80);
+    assert.equal(forecast.recommended?.offerCode, "FIXP");
+    assert.equal(forecast.recommended?.annualEur, fixed!.annualEur);
+    assert.ok(forecast.priceTypeGap?.differenceEur != null);
+  });
 });

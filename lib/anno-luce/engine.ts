@@ -26,6 +26,13 @@ import {
 } from "@/lib/anno-luce/selection";
 import { clampPotenzaKw } from "@/lib/offerte/potenza";
 import { forwardSourceShortLabel } from "@/lib/offerte/forward-source";
+import {
+  conditionsEndBeforeHorizon,
+  constraintFlagsForOffer,
+  pickChosenByPreference,
+  priceTypeGapFromOffers,
+  priceTypeGapSentence,
+} from "@/lib/anno-luce/preferences";
 
 export const ANNO_LUCE_PUN_LOW = 0.8;
 export const ANNO_LUCE_PUN_HIGH = 1.2;
@@ -161,6 +168,8 @@ function priceOffer(
       unavailable: true,
       unavailableReason: bundle.unavailableReason ?? "Questa offerta non è più sul mercato.",
       priced: false,
+      conditionsDurationMonths: bundle.conditionsDurationMonths ?? null,
+      publishedEarlyTerminationFee: bundle.publishedEarlyTerminationFee === true,
     };
   }
   const yearKwh =
@@ -255,6 +264,45 @@ function priceOffer(
     pcvEurYear: round2(bundle.kernel.eurYearFixed),
     energyEurKwh: firstBand?.fisso ?? null,
     spreadEurKwh: firstBand?.spread ?? null,
+    conditionsDurationMonths: bundle.conditionsDurationMonths ?? null,
+    publishedEarlyTerminationFee: bundle.publishedEarlyTerminationFee === true,
+  };
+}
+
+function withPreferenceFlags(
+  offer: AnnoLuceOfferForecast,
+  input: AnnoLuceInput,
+  horizonMonths: number,
+): AnnoLuceOfferForecast {
+  if (offer.role === "current") {
+    const flags = constraintFlagsForOffer(
+      {
+        priceType: offer.priceType,
+        conditionsDurationMonths: offer.conditionsDurationMonths ?? null,
+        publishedEarlyTerminationFee: offer.publishedEarlyTerminationFee === true,
+      },
+      {},
+      horizonMonths,
+    );
+    return {
+      ...offer,
+      conditionsEndBeforeHorizon: conditionsEndBeforeHorizon(offer.conditionsDurationMonths, horizonMonths),
+      constraintFlags: flags.length > 0 ? flags : undefined,
+    };
+  }
+  const flags = constraintFlagsForOffer(
+    {
+      priceType: offer.priceType,
+      conditionsDurationMonths: offer.conditionsDurationMonths ?? null,
+      publishedEarlyTerminationFee: offer.publishedEarlyTerminationFee === true,
+    },
+    input,
+    horizonMonths,
+  );
+  return {
+    ...offer,
+    conditionsEndBeforeHorizon: conditionsEndBeforeHorizon(offer.conditionsDurationMonths, horizonMonths),
+    constraintFlags: flags.length > 0 ? flags : undefined,
   };
 }
 
@@ -378,7 +426,8 @@ export function buildAnnoLuceForecast(options: {
   const attachNotes = (offer: AnnoLuceOfferForecast | null): AnnoLuceOfferForecast | null =>
     offer ? { ...offer, notes: notesForOffer(notes, offer) } : null;
 
-  const current = attachNotes(currentBundle ? priceOffer({ ...currentBundle, role: "current" }, priceOpts) : null);
+  const currentPriced = currentBundle ? priceOffer({ ...currentBundle, role: "current" }, priceOpts) : null;
+  const current = attachNotes(currentPriced ? withPreferenceFlags(currentPriced, options.input, horizonMonths) : null);
 
   const comparedBundles =
     options.comparedBundles && options.comparedBundles.length > 0
@@ -386,7 +435,10 @@ export function buildAnnoLuceForecast(options: {
       : [options.bestFixed, options.bestVariable].filter((bundle): bundle is AnnoLuceOfferBundle => Boolean(bundle));
 
   const compared = comparedBundles
-    .map((bundle) => attachNotes(priceOffer({ ...bundle, role: bundle.role === "current" ? "compared" : bundle.role }, priceOpts)))
+    .map((bundle) => {
+      const priced = priceOffer({ ...bundle, role: bundle.role === "current" ? "compared" : bundle.role }, priceOpts);
+      return attachNotes(priced ? withPreferenceFlags(priced, options.input, horizonMonths) : null);
+    })
     .filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
 
   const availableCompared = compared.filter((offer) => offer.priced !== false && !offer.unavailable);
@@ -400,10 +452,7 @@ export function buildAnnoLuceForecast(options: {
 
   const pool = [current, ...compared].filter((offer): offer is AnnoLuceOfferForecast => Boolean(offer));
   const availablePool = pool.filter((offer) => offer.priced !== false && !offer.unavailable && offer.months.length > 0);
-  const cheapest =
-    availablePool.length > 0
-      ? availablePool.reduce((best, offer) => (offer.annualEur < best.annualEur ? offer : best))
-      : null;
+  const cheapest = pickChosenByPreference(availablePool, options.input);
 
   const chosenCode = options.input.chosen_offer_code?.trim() || null;
   let chosen: AnnoLuceOfferForecast | null = null;
@@ -449,6 +498,8 @@ export function buildAnnoLuceForecast(options: {
   if (recommended?.priceType === "variable") {
     caveats.push("L'offerta consigliata è variabile: il totale è una previsione con intervallo, non un prezzo bloccato.");
   }
+  const priceTypeGap = priceTypeGapFromOffers(compared);
+  const gapSentence = priceTypeGapSentence(priceTypeGap);
   if (bestFixed && bestVariable) {
     caveats.push(
       `Miglior fisso ${round0(bestFixed.annualEur)} € · miglior variabile ${round0(bestVariable.annualEur)} €` +
@@ -456,6 +507,12 @@ export function buildAnnoLuceForecast(options: {
           ? ` (variabile ${round0(bestVariable.annualEurLow)}–${round0(bestVariable.annualEurHigh)} €)`
           : ""),
     );
+  }
+  if (gapSentence) caveats.push(gapSentence);
+  for (const offer of compared) {
+    for (const flag of offer.constraintFlags ?? []) {
+      caveats.push(`${offer.name}: ${flag}`);
+    }
   }
   if (!options.input.cap) {
     caveats.push("Senza CAP confrontiamo solo le offerte valide in tutta Italia.");
@@ -523,6 +580,7 @@ export function buildAnnoLuceForecast(options: {
         ? ANNO_LUCE_CURRENT_KEY
         : (recommended?.offerCode ?? chosenCode),
     horizonMonths,
+    priceTypeGap,
     verdict: verdictOf(current, recommended, label, horizonMonths),
     assumptions,
     caveats,

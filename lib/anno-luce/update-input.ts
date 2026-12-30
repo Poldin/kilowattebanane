@@ -21,6 +21,10 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     customer_type: input.customer_type,
     cap: input.cap,
     price_type: input.price_type,
+    preferred_price_type: input.preferred_price_type,
+    price_type_tolerance_eur: input.price_type_tolerance_eur,
+    min_fixed_duration_months: input.min_fixed_duration_months,
+    avoid_early_termination_fee: input.avoid_early_termination_fee,
     band_structure: input.band_structure,
     market: input.market,
     green_only: input.green_only,
@@ -224,6 +228,10 @@ export type ForecastParameterPatch = {
   customer_type?: AnnoLuceInput["customer_type"];
   cap?: string;
   price_type?: AnnoLuceInput["price_type"];
+  preferred_price_type?: AnnoLuceInput["preferred_price_type"] | null;
+  price_type_tolerance_eur?: number | null;
+  min_fixed_duration_months?: number | null;
+  avoid_early_termination_fee?: boolean | null;
   band_structure?: AnnoLuceInput["band_structure"];
   market?: AnnoLuceInput["market"];
   green_only?: boolean;
@@ -286,6 +294,22 @@ export function applyForecastParameterUpdate(
   if (patch.customer_type) next.customer_type = patch.customer_type;
   if (patch.cap) next.cap = patch.cap;
   if (patch.price_type) next.price_type = patch.price_type;
+  if (patch.preferred_price_type !== undefined) {
+    if (patch.preferred_price_type == null) delete next.preferred_price_type;
+    else next.preferred_price_type = patch.preferred_price_type;
+  }
+  if (patch.price_type_tolerance_eur !== undefined) {
+    if (patch.price_type_tolerance_eur == null) delete next.price_type_tolerance_eur;
+    else next.price_type_tolerance_eur = patch.price_type_tolerance_eur;
+  }
+  if (patch.min_fixed_duration_months !== undefined) {
+    if (patch.min_fixed_duration_months == null) delete next.min_fixed_duration_months;
+    else next.min_fixed_duration_months = patch.min_fixed_duration_months;
+  }
+  if (patch.avoid_early_termination_fee !== undefined) {
+    if (patch.avoid_early_termination_fee == null) delete next.avoid_early_termination_fee;
+    else next.avoid_early_termination_fee = patch.avoid_early_termination_fee;
+  }
   if (patch.band_structure) next.band_structure = patch.band_structure;
   if (patch.market) next.market = patch.market;
   if (patch.green_only !== undefined) next.green_only = patch.green_only;

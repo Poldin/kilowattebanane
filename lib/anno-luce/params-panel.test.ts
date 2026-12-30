@@ -53,10 +53,28 @@ describe("parameters panel copy", () => {
     assert.equal(currentTariffRows(bare).some((row) => row.label === "Sconto"), false);
   });
 
-  it("shows Indifferente when the price preference is unset", () => {
+  it("hides the hard price filter when it is unset and shows Solo fisso when set", () => {
     const forecast = fixtureForecast();
     forecast.input = { ...forecast.input, price_type: undefined };
-    assert.equal(preferenceRows(forecast).find((row) => row.label === "Prezzo preferito")?.value, "Indifferente");
+    assert.equal(preferenceRows(forecast).some((row) => row.label === "Tipo di prezzo"), false);
+    forecast.input = { ...forecast.input, price_type: "fixed" };
+    assert.equal(preferenceRows(forecast).find((row) => row.label === "Tipo di prezzo")?.value, "Solo fisso");
+  });
+
+  it("shows the new preferences only when they are set", () => {
+    const forecast = fixtureForecast();
+    forecast.input = {
+      ...forecast.input,
+      preferred_price_type: "fixed",
+      price_type_tolerance_eur: 50,
+      min_fixed_duration_months: 24,
+      avoid_early_termination_fee: true,
+    };
+    const rows = preferenceRows(forecast);
+    assert.equal(rows.find((row) => row.label === "Preferenza")?.value, "Preferisce fisso");
+    assert.equal(rows.find((row) => row.label === "Soglia cambio tipo")?.value, "50 €");
+    assert.equal(rows.find((row) => row.label === "Durata minima fisso")?.value, "24 mesi");
+    assert.equal(rows.find((row) => row.label === "Oneri di recesso")?.value, "Esclude offerte con condizione pubblicata");
   });
 
   it("infers fasce prices when band prices are stored without a band structure", () => {

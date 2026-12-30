@@ -90,7 +90,21 @@ function parameterLines(input: AnnoLuceInput, forecast: AnnoLuceForecast, includ
     const band = input.consumption_by_band;
     lines.push(`- Fasce F1/F2/F3: ${band.f1} / ${band.f2} / ${band.f3} kWh`);
   }
-  if (input.price_type) lines.push(`- Preferenza prezzo: ${input.price_type}`);
+  if (input.price_type === "fixed" || input.price_type === "variable") {
+    lines.push(`- Tipo di prezzo: ${input.price_type === "fixed" ? "solo fisso" : "solo variabile"}`);
+  }
+  if (input.preferred_price_type) {
+    lines.push(`- Preferenza: ${input.preferred_price_type === "fixed" ? "fisso" : "variabile"}`);
+  }
+  if (input.price_type_tolerance_eur != null) {
+    lines.push(`- Soglia cambio tipo: ${input.price_type_tolerance_eur} €`);
+  }
+  if (input.min_fixed_duration_months != null) {
+    lines.push(`- Durata minima fisso: ${input.min_fixed_duration_months} mesi`);
+  }
+  if (input.avoid_early_termination_fee === true) {
+    lines.push("- Esclude offerte con oneri di recesso anticipato pubblicati");
+  }
   if (includeNotes) {
     if (input.method_note) lines.push(`- Modalità di calcolo: ${input.method_note}`);
     if (input.estimate_notes) lines.push(`- Note sui consumi: ${input.estimate_notes}`);
