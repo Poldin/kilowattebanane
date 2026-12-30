@@ -1,7 +1,9 @@
 "use client";
 
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AnnoLuceOfferSheet } from "@/components/anno-luce/AnnoLuceOfferSheet";
+import { canOpenOfferSheet } from "@/lib/anno-luce/offer-sheet";
 import { useRouter } from "next/navigation";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
@@ -12,7 +14,7 @@ import { annoLuceOwnedCopyInstructions } from "@/lib/mcp/connect-prompt";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
-import { monthCardIt } from "@/lib/anno-luce/window";
+import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
 import { chosenOffer, collectForecastOffers } from "@/lib/anno-luce/selection";
 import {
@@ -88,7 +90,7 @@ export function AnnoLuceStudio({
   const [draft, setDraft] = useState<AnnoLuceInput>(() => inputFromForecast(initialForecast));
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [openOfferKey, setOpenOfferKey] = useState<string | null>(null);
-  const [highlightKey, setHighlightKey] = useState<string | null>(null);
+  const [sheetOffer, setSheetOffer] = useState<AnnoLuceOfferForecast | null>(null);
   const [tableOpen, setTableOpen] = useState(false);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
@@ -122,7 +124,7 @@ export function AnnoLuceStudio({
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodTitle =
-    firstMonth && lastMonth ? `da ${monthCardIt(firstMonth.start)} a ${monthCardIt(lastMonth.start)}` : forecast.window.label;
+    firstMonth && lastMonth ? headingPeriodLabel(firstMonth.start, lastMonth.start) : forecast.window.label;
 
   const copyText = annoLuceCopyMarkdown({
     pageUrl:
@@ -218,13 +220,14 @@ export function AnnoLuceStudio({
           <span>
             Stima <AnnoLuceBrand className="text-[0.86em] leading-none" />
           </span>
-          <span className="mt-1 block">{periodTitle}</span>
+          <span className="mt-1 block text-2xl font-normal tracking-tight">{periodTitle}</span>
         </h1>
       </header>
 
       <div className="mt-5 flex flex-col items-start gap-2">
-        <p className="text-xl font-medium tracking-tight">
-          Consumerai circa <span className="tabular-nums">{kwhHero(forecast.profile.annualKwh)}</span> kWh
+        <p className="text-xl font-normal tracking-tight">
+          Consumerai circa{" "}
+          <span className="font-bold tabular-nums">{kwhHero(forecast.profile.annualKwh)} kWh</span>
         </p>
         <button
           type="button"
@@ -239,23 +242,6 @@ export function AnnoLuceStudio({
 
       {detailsOpen ? (
         <div className="mt-3 space-y-3">
-          <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
-            <h2 className="text-sm font-semibold">Consumi stimati mese per mese</h2>
-            <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {forecast.window.months.map((month, index) => (
-                <div key={month.start} className="rounded-lg border border-neutral-100 bg-neutral-50 px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900">
-                  <p className="text-xs text-neutral-500">{monthCardIt(month.start)}</p>
-                  <p className="text-sm font-medium tabular-nums">{kwhHero(forecast.profile.kwhByMonth[index] ?? 0)} kWh</p>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-              Totale {horizon} mesi: {kwhHero(forecast.profile.annualKwh)} kWh
-              {forecast.profile.consumptionSource === "monthly"
-                ? " · consumi mensili inseriti con il tuo agente AI."
-                : "."}
-            </p>
-          </section>
           <section className="rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
             <h2 className="text-sm font-semibold">Parametri della stima</h2>
             <div className="mt-2 grid grid-cols-2 gap-2">
@@ -323,9 +309,9 @@ export function AnnoLuceStudio({
 
       {chosen ? (
         <section className="mt-6">
-          <p className="text-[22px] font-semibold leading-snug tracking-tight">
-            Con <span className="whitespace-nowrap">{offerLabel(chosen)}</span> spenderai{" "}
-            <span className="tabular-nums">{euroHero(chosen.annualEur)}</span>
+          <p className="text-[22px] font-normal leading-snug tracking-tight">
+            Con <span className="font-bold whitespace-nowrap">{offerLabel(chosen)}</span> spenderai{" "}
+            <span className="font-bold tabular-nums">{euroHero(chosen.annualEur)}</span>
           </p>
           {chosen.unavailable ? (
             <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900">
@@ -340,14 +326,7 @@ export function AnnoLuceStudio({
               rispetto al tuo contratto attuale, che costerebbe {euroHero(forecast.current.annualEur)}
             </p>
           ) : null}
-          <OfferNotes
-            offer={chosen}
-            showNotes={showNotes}
-            highlightOpen={highlightKey === offerKey(chosen)}
-            onToggleHighlights={() =>
-              setHighlightKey((current) => (current === offerKey(chosen) ? null : offerKey(chosen)))
-            }
-          />
+          <OfferNotes offer={chosen} showNotes={showNotes} onOpenSheet={() => setSheetOffer(chosen)} />
         </section>
       ) : null}
 
@@ -359,18 +338,18 @@ export function AnnoLuceStudio({
               const key = offerKey(offer);
               const open = openOfferKey === key;
               const toneIndex = colorIndex(offer);
+              const tone = offerTone(offer, toneIndex);
               return (
-                <div key={key} className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+                <div
+                  key={key}
+                  className={`overflow-hidden rounded-xl border-2 ${tone.borderClass}`}
+                >
                   <button
                     type="button"
                     onClick={() => setOpenOfferKey(open ? null : key)}
                     aria-expanded={open}
                     className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left"
                   >
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: offerTone(offer, toneIndex).dot }}
-                    />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
@@ -384,19 +363,14 @@ export function AnnoLuceStudio({
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>
                   {open ? (
-                    <div className="border-t border-neutral-100 px-3.5 py-3 pl-8 dark:border-neutral-900">
+                    <div className={`border-t px-3.5 py-3 ${tone.dividerClass}`}>
                       {offer.unavailable ? (
                         <p className="mb-2 text-sm text-amber-800">
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
                         </p>
                       ) : null}
-                      <OfferNotes
-                        offer={offer}
-                        showNotes={showNotes}
-                        highlightOpen={highlightKey === key}
-                        onToggleHighlights={() => setHighlightKey((current) => (current === key ? null : key))}
-                      />
-                      {(!showNotes || !(offer.notes ?? []).length) && offer.highlights.length === 0 ? (
+                      <OfferNotes offer={offer} showNotes={showNotes} onOpenSheet={() => setSheetOffer(offer)} />
+                      {(!showNotes || !(offer.notes ?? []).length) && !canOpenOfferSheet(offer) ? (
                         <p className="text-sm text-neutral-600 dark:text-neutral-400">
                           {offer.role === "current"
                             ? currentSubtitle(offer)
@@ -506,22 +480,6 @@ export function AnnoLuceStudio({
                       </tr>
                     );
                   })}
-                  <tr className="border-t border-neutral-100 dark:border-neutral-900">
-                    <td className="px-1.5 py-1.5" colSpan={2}>
-                      Più conveniente
-                    </td>
-                    {pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur).map((offer) => {
-                      const wins = forecast.window.months.filter((_, index) => {
-                        const cheapest = monthCheapest(pricedOffers, index);
-                        return cheapest && offerKey(cheapest) === offerKey(offer);
-                      }).length;
-                      return (
-                        <td key={offerKey(offer)} className="whitespace-nowrap px-1.5 py-1.5 tabular-nums">
-                          {wins} {wins === 1 ? "mese" : "mesi"}
-                        </td>
-                      );
-                    })}
-                  </tr>
                 </tbody>
               </table>
             ) : (
@@ -535,17 +493,11 @@ export function AnnoLuceStudio({
                 <tbody>
                   {ranked.map((offer) => {
                     const index = colorIndex(offer);
-                    const isChosen = chosen && offerKey(offer) === offerKey(chosen);
                     return (
                       <tr key={offerKey(offer)} className="border-t border-neutral-100 dark:border-neutral-900">
                         <td className="px-3.5 py-2">
-                          <span className="inline-flex items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full"
-                              style={{ background: offerTone(offer, index).dot }}
-                            />
-                            {offerLabel(offer)}
-                            {isChosen ? <span className="text-xs text-neutral-500">· scelto</span> : null}
+                          <span className="inline-flex max-w-full flex-wrap items-center gap-2">
+                            <OfferBadge offer={offer} index={index} size="md" />
                             {offer.unavailable ? <span className="text-xs text-amber-700">· non più sul mercato</span> : null}
                           </span>
                         </td>
@@ -559,13 +511,9 @@ export function AnnoLuceStudio({
               </table>
             )}
           </div>
-          {tableOpen ? (
-            <p className="border-t border-neutral-100 px-3.5 py-2 text-xs text-neutral-500 dark:border-neutral-900">
-              In evidenza il contratto più conveniente di ogni mese.
-            </p>
-          ) : null}
         </div>
       </section>
+      {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
     </article>
   );
 }
@@ -582,15 +530,15 @@ function Param({ label, value }: { label: string; value: string }) {
 function OfferNotes({
   offer,
   showNotes,
-  highlightOpen,
-  onToggleHighlights,
+  onOpenSheet,
 }: {
   offer: AnnoLuceOfferForecast;
   showNotes: boolean;
-  highlightOpen: boolean;
-  onToggleHighlights: () => void;
+  onOpenSheet: () => void;
 }) {
   const notes = showNotes ? (offer.notes ?? []) : [];
+  const showSheet = canOpenOfferSheet(offer);
+  if (notes.length === 0 && !showSheet) return null;
   return (
     <div>
       {notes.length > 0 ? (
@@ -603,24 +551,14 @@ function OfferNotes({
           </ul>
         </>
       ) : null}
-      {offer.highlights.length > 0 ? (
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={onToggleHighlights}
-            className="inline-flex items-center gap-0.5 text-sm underline decoration-neutral-300 underline-offset-2"
-          >
-            Vedi highlights di Kilowatt e Banane
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-          {highlightOpen ? (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
-              {offer.highlights.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+      {showSheet ? (
+        <button
+          type="button"
+          onClick={onOpenSheet}
+          className="mt-3 rounded-full bg-neutral-100 px-3 py-1.5 text-sm text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+        >
+          Vedi scheda offerta
+        </button>
       ) : null}
     </div>
   );

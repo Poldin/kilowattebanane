@@ -38,7 +38,7 @@ export function AnnoLuceChart({
       <svg
         viewBox={`0 0 ${w} ${h}`}
         role="img"
-        aria-label="Flusso energetico in kWh e flusso di cassa in euro per ciascun mese"
+        aria-label="Consumo mensile in kWh e flusso di cassa in euro per ciascun mese"
         className="h-auto min-h-[220px] w-full"
       >
         {months.map((month, index) => {
@@ -73,7 +73,7 @@ export function AnnoLuceChart({
               key={offerKey(offer)}
               d={d}
               fill="none"
-              stroke={offerTone(offer, colorIndex).stroke}
+              className={offerTone(offer, colorIndex).strokeClass}
               strokeWidth={2.2}
             />
           );
@@ -103,7 +103,7 @@ export function AnnoLuceChart({
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
-          Flusso energetico (kWh)
+          Consumo mensile (kWh)
         </span>
         {offers.map((offer) => {
           const colorIndex =
@@ -115,7 +115,7 @@ export function AnnoLuceChart({
                 );
           return (
           <span key={offerKey(offer)} className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-0.5 w-3" style={{ background: offerTone(offer, colorIndex).swatch }} />
+            <span className={`inline-block h-0.5 w-3 ${offerTone(offer, colorIndex).swatchClass}`} />
             <OfferBadge offer={offer} index={colorIndex} />
             <span>(€)</span>
           </span>

@@ -1,5 +1,6 @@
 import type { NotificationDisplayItem } from "@/lib/anno-luce/notifications";
-import type { AnnoLuceForecast } from "@/lib/anno-luce/types";
+import type { AnnoLuceForecast, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
+import type { OfferteCompareProfile } from "@/lib/offerte/compare-profile";
 
 /** Local screenshot fixtures. Development only, never on Vercel. */
 export function annoLuceFixtureEnabled() {
@@ -240,5 +241,87 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     assumptions: ["Fixture locale."],
     caveats: [],
     disclaimer: "Stima.",
+  };
+}
+
+/** Development-only sheet built from the same fixture offer already shown on the page. */
+export function fixtureOfferSheet(codOfferta: string): {
+  ok: true;
+  status: "ok";
+  profile: OfferteCompareProfile;
+  highlights: string[];
+} | null {
+  const code = codOfferta.trim().toUpperCase();
+  const offer = fixtureForecast().offers?.find((item) => item.offerCode?.toUpperCase() === code);
+  if (!offer?.offerCode) return null;
+  return {
+    ok: true,
+    status: "ok",
+    profile: fixtureProfile(offer),
+    highlights: offer.highlights,
+  };
+}
+
+function fixtureProfile(offer: AnnoLuceOfferForecast): OfferteCompareProfile {
+  const energy = offer.energyEurKwh ?? 0;
+  return {
+    source: "ml",
+    codOfferta: offer.offerCode ?? "",
+    nome: offer.name,
+    venditore: offer.seller ?? "Venditore",
+    tipoOfferta: offer.priceType === "variable" ? "prezzo variabile" : "prezzo fisso",
+    tipoCliente: "domestico",
+    plan: offer.plan,
+    monthlyEur: null,
+    spreadEurKwh: offer.spreadEurKwh,
+    spreadMinEurKwh: null,
+    spreadMaxEurKwh: null,
+    validFrom: "2027-01-01",
+    validTo: "2027-12-31",
+    durataMesi: 12,
+    urlOfferta: offer.url,
+    dettaglio: {
+      descrizione: null,
+      garanzie: null,
+      telefono: null,
+      attivazione: [],
+      pagamento: [],
+      tipologiaContratto: [],
+      residente: null,
+      offertaSingola: null,
+      onnicomprensiva: null,
+      consumoMin: null,
+      consumoMax: null,
+      potenzaMin: null,
+      potenzaMax: null,
+      indicePrezzo: null,
+      coefficiente: null,
+      coverage: null,
+      sconti: [],
+      onereRecesso: null,
+    },
+    scheda: {
+      descrizione: null,
+      variabile: offer.priceType === "variable",
+      indice: null,
+      coefficiente: null,
+      quotaFissaEurAnno: offer.pcvEurYear,
+      quotaPotenzaEurKw: null,
+      unaTantumEur: null,
+      energia: offer.priceType === "variable" ? [] : [{ label: null, eurKwh: energy }],
+      verde: null,
+      dispacciamento: "—",
+      sconti: [],
+      cliente: "Domestico",
+      residente: null,
+      consumo: null,
+      potenza: null,
+      copertura: "—",
+      soloAbbinamento: false,
+      onnicomprensiva: null,
+      pluriennale: null,
+      onereRecesso: null,
+      garanzie: null,
+    },
   };
 }

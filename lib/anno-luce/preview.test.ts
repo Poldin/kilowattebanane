@@ -6,7 +6,7 @@ import {
   LANDING_PREVIEW_BY_CALENDAR_MONTH,
   LANDING_PREVIEW_CURRENT_EUR,
 } from "@/lib/anno-luce/preview";
-import { landingPreviewWindow, monthCardIt } from "@/lib/anno-luce/window";
+import { headingPeriodLabel, landingPreviewWindow, monthCardIt } from "@/lib/anno-luce/window";
 
 describe("landingPreviewWindow", () => {
   it("starts the month after today in Europe/Rome and covers 12 months", () => {
@@ -17,6 +17,7 @@ describe("landingPreviewWindow", () => {
     assert.equal(preview.months[11]?.start, "2027-12-01");
     assert.equal(preview.label, "Gennaio 2027 – Dicembre 2027");
     assert.equal(monthCardIt(preview.months[0]!.start), "Gen '27");
+    assert.equal(headingPeriodLabel(preview.months[0]!.start, preview.months[11]!.start), "Gen '27 → Dic '27");
   });
 
   it("rolls the year when viewed in March", () => {
@@ -42,6 +43,7 @@ describe("landingPreviewWindow", () => {
     assert.equal(preview.label, "Aprile 2027 – Marzo 2028");
     assert.equal(monthCardIt(preview.months[0]!.start), "Apr '27");
     assert.equal(monthCardIt(preview.months[11]!.start), "Mar '28");
+    assert.equal(headingPeriodLabel(preview.months[0]!.start, preview.months[11]!.start), "Apr '27 → Mar '28");
     assert.equal(Number(preview.months[0]!.start.slice(5, 7)), 4);
     assert.equal(Number(preview.months[9]!.start.slice(5, 7)), 1);
   });

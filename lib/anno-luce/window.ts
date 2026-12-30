@@ -96,6 +96,11 @@ export function windowLabel(startIso: string, endIso: string) {
   return `${monthLongIt(startIso)} – ${monthLongIt(endIso)}`;
 }
 
+/** Compact heading period: `Gen '27 → Dic '27`. */
+export function headingPeriodLabel(startIso: string, endIso: string) {
+  return `${monthCardIt(startIso)} → ${monthCardIt(endIso)}`;
+}
+
 export function buildWindowMonths(startMonth: string, count = 12): AnnoLuceWindowMonth[] {
   const months = Math.min(24, Math.max(1, Math.round(count)));
   const starts = calendarMonthStarts(`${startMonth}-01`, months);
