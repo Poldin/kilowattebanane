@@ -98,21 +98,44 @@ export function maxOffersForInput() {
 }
 
 export function needsShownComparedCodes(
-  stored?: Pick<AnnoLuceInput, "offer_selection">,
+  stored?: Pick<AnnoLuceInput, "offer_selection" | "platform_offer_codes" | "agent_offer_codes" | "platform_offer_count">,
   patch?: {
     add_offer_codes?: string[];
     remove_offer_codes?: string[];
     chosen_offer_code?: string | null;
   },
 ) {
-  void stored;
-  void patch;
-  return false;
+  if (!patch?.remove_offer_codes?.length && !patch?.add_offer_codes?.length) return false;
+  if (stored?.platform_offer_codes != null) return false;
+  if (
+    stored?.offer_selection === "listed" &&
+    stored.agent_offer_codes == null &&
+    stored.platform_offer_count == null
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function withShownComparedCodes(stored: AnnoLuceInput, shownCodes: string[]): AnnoLuceInput {
-  if (stored.offer_selection === "listed") return stored;
-  return { ...stored, compared_offer_codes: normalizeOfferCodes(shownCodes) };
+  if (stored.platform_offer_codes != null) return stored;
+  if (
+    stored.offer_selection === "listed" &&
+    stored.agent_offer_codes == null &&
+    stored.platform_offer_count == null
+  ) {
+    return stored;
+  }
+  const agentOwned = new Set([
+    ...normalizeOfferCodes(stored.agent_offer_codes),
+    ...(stored.custom_offers ?? []).map((offer) => offer.id?.trim().toUpperCase() ?? "").filter(Boolean),
+  ]);
+  const platformCodes = normalizeOfferCodes(shownCodes).filter((code) => !agentOwned.has(code));
+  return {
+    ...stored,
+    platform_offer_codes: platformCodes,
+    platform_offer_count: stored.platform_offer_count ?? ANNO_LUCE_DEFAULT_COMPARED,
+  };
 }
 
 export function applyOfferSelectionPatch(

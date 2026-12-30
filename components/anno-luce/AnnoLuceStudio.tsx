@@ -207,7 +207,7 @@ export function AnnoLuceStudio({
             <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
           ) : null}
           {chosen.custom ? (
-            <p className="mt-2 text-sm leading-snug text-neutral-500">Inserita dall'agente</p>
+            <p className="mt-2 text-sm leading-snug text-neutral-500">Inserita dall&apos;agente</p>
           ) : null}
           <OfferConstraintFlags offer={chosen} />
           {savings != null && forecast.current ? (
@@ -247,7 +247,9 @@ export function AnnoLuceStudio({
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
                         {offer.role === "current"
                           ? currentSubtitle(offer)
-                          : [offer.seller, offer.custom ? "inserita dall'agente" : null].filter(Boolean).join(" · ")}
+                          : [offer.seller, offer.custom ? (offer.seller ? "inserita dall'agente" : "Inserita dall'agente") : null]
+                              .filter(Boolean)
+                              .join(" · ")}
                         {offer.unavailable ? " · non più sul mercato" : ""}
                       </span>
                     </span>

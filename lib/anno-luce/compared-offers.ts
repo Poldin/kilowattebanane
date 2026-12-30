@@ -233,7 +233,9 @@ export function applyComparedOfferPatch(
       const wasAgent = state.agentOfferCodes.includes(code);
       const wasCustom = state.customOffers.some((offer) => offer.id === code);
       const wasPlatform = shownPlatform.has(code);
-      if (!wasAgent && !wasCustom && !wasPlatform) continue;
+      if (!wasAgent && !wasCustom && !wasPlatform) {
+        throw new Error(`L'offerta ${code} non è nella lista confrontata.`);
+      }
       state.agentOfferCodes = state.agentOfferCodes.filter((item) => item !== code);
       state.customOffers = state.customOffers.filter((offer) => offer.id !== code);
       if (!state.excludedOfferCodes.includes(code)) state.excludedOfferCodes.push(code);
@@ -298,25 +300,23 @@ export function applyComparedOfferPatch(
 }
 
 export function storedComparedOfferFields(state: ComparedOfferState, platformCodes: string[]): Partial<AnnoLuceInput> {
+  const platformOfferCount =
+    platformCodes.length === 0 && state.platformOfferCount > 0 ? state.platformOfferCount : platformCodes.length;
   return {
-    platform_offer_count: platformCodes.length,
+    platform_offer_count: platformOfferCount,
     platform_offer_codes: platformCodes,
     agent_offer_codes: state.agentOfferCodes,
     custom_offers: state.customOffers,
     excluded_offer_codes: state.excludedOfferCodes.slice(-ANNO_LUCE_MAX_EXCLUDED_OFFERS),
     compared_offer_codes: state.agentOfferCodes,
-    offer_selection: platformCodes.length === 0 ? "listed" : "default",
+    offer_selection: platformOfferCount === 0 ? "listed" : "default",
     chosen_offer_code: undefined,
   };
 }
 
-/** Stored ownership is reused as-is. A create request without ownership fields is patched once. */
+/** Stored ownership is reused as-is. A fresh create request is patched once, even if it sets platform_offer_count. */
 export function prepareComparedOfferInput(input: AnnoLuceInput): AnnoLuceInput {
-  const stored =
-    input.platform_offer_count != null ||
-    input.agent_offer_codes != null ||
-    input.custom_offers != null ||
-    input.platform_offer_codes != null;
+  const stored = input.agent_offer_codes != null || input.platform_offer_codes != null;
   if (!stored) return applyComparedOfferPatch(input, input);
   const patched =
     input.add_offer_codes != null ||

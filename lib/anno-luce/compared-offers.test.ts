@@ -7,7 +7,9 @@ import {
   sanitizeCustomOffer,
   storedComparedOfferFields,
 } from "@/lib/anno-luce/compared-offers";
-import { applyOfferSelectionPatch } from "@/lib/anno-luce/selection";
+import { applyOfferSelectionPatch, needsShownComparedCodes, withShownComparedCodes } from "@/lib/anno-luce/selection";
+import { parseForecastParameters } from "@/lib/mcp/anno-luce-inputs";
+import { applyForecastParameterUpdate } from "@/lib/anno-luce/update-input";
 
 describe("compared offer ownership", () => {
   it("treats an old listed estimate as agent-owned and an old default as platform-owned", () => {
@@ -104,17 +106,34 @@ describe("compared offer ownership", () => {
     assert.deepEqual(next.agent_offer_codes, ["BBB22222"]);
   });
 
-  it("does not consume a platform slot when removing a code that is not in the list", () => {
-    const next = applyComparedOfferPatch(
-      {
-        platform_offer_count: 3,
-        platform_offer_codes: ["AAA11111", "BBB22222", "CCC33333"],
-        agent_offer_codes: [],
-      },
-      { remove_offer_codes: ["ZZZ99999"] },
+  it("returns an error when removing a code that is not in the list", () => {
+    assert.throws(
+      () =>
+        applyComparedOfferPatch(
+          {
+            platform_offer_count: 3,
+            platform_offer_codes: ["AAA11111", "BBB22222", "CCC33333"],
+            agent_offer_codes: [],
+          },
+          { remove_offer_codes: ["ZZZ99999"] },
+        ),
+      /non è nella lista confrontata/,
     );
-    assert.equal(next.platform_offer_count, 3);
-    assert.deepEqual(next.excluded_offer_codes, []);
+  });
+
+  it("keeps the requested platform slots when a search fills none of them", () => {
+    const stored = storedComparedOfferFields(
+      { platformOfferCount: 3, agentOfferCodes: [], customOffers: [], excludedOfferCodes: [] },
+      [],
+    );
+    assert.equal(stored.platform_offer_count, 3);
+    assert.equal(stored.offer_selection, "default");
+    const agentOnly = storedComparedOfferFields(
+      { platformOfferCount: 0, agentOfferCodes: ["AAA11111"], customOffers: [], excludedOfferCodes: [] },
+      [],
+    );
+    assert.equal(agentOnly.platform_offer_count, 0);
+    assert.equal(agentOnly.offer_selection, "listed");
   });
 
   it("rejects add_platform_offers when there are not enough free slots", () => {
@@ -144,6 +163,51 @@ describe("compared offer ownership", () => {
       energy_eur_kwh: 0.12,
     });
     assert.equal("error" in rejected, true);
+  });
+
+  it("keeps compared_offer_codes when a create request also sets platform_offer_count to 0", () => {
+    const parsed = parseForecastParameters({
+      compared_offer_codes: ["AAA11111", "BBB22222"],
+      platform_offer_count: 0,
+    });
+    const created = prepareComparedOfferInput({
+      ...parsed,
+      customer_type: parsed.customer_type === "business" ? "business" : "household",
+      price_type: parsed.price_type ?? "any",
+      green_only: parsed.green_only === true,
+      horizon_months: parsed.horizon_months ?? 12,
+      compared_offer_codes: parsed.compared_offer_codes,
+      offer_selection: parsed.offer_selection,
+      platform_offer_count: parsed.platform_offer_count,
+    });
+    assert.equal(created.platform_offer_count, 0);
+    assert.deepEqual(created.agent_offer_codes, ["AAA11111", "BBB22222"]);
+  });
+
+  it("removes a suggested offer from an old default estimate using the snapshot codes", () => {
+    const stored = { offer_selection: "default" as const, monthly_kwh: [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210] };
+    const parsed = parseForecastParameters({ remove_offer_codes: ["BBB22222"] });
+    const patch = {
+      remove_offer_codes: Array.isArray(parsed.remove_offer_codes) ? parsed.remove_offer_codes : undefined,
+    };
+    assert.equal(needsShownComparedCodes(stored, patch), true);
+    const withShown = withShownComparedCodes(stored, ["AAA11111", "BBB22222", "CCC33333"]);
+    const next = applyForecastParameterUpdate(withShown, patch, {
+      now: new Date("2027-01-10T10:00:00+01:00"),
+      snapshotStartMonth: "2027-01",
+    });
+    assert.equal(next.platform_offer_count, 2);
+    assert.deepEqual(next.excluded_offer_codes, ["BBB22222"]);
+    const unknown = parseForecastParameters({ remove_offer_codes: ["ZZZ99999"] });
+    assert.throws(
+      () =>
+        applyForecastParameterUpdate(
+          withShown,
+          { remove_offer_codes: unknown.remove_offer_codes },
+          { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+        ),
+      /non è nella lista confrontata/,
+    );
   });
 
   it("ignores chosen_offer_code when applying a selection patch", () => {
