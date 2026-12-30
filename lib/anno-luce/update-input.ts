@@ -178,7 +178,10 @@ export function alignStoredForecastInput(
   if (!originalStart) return next;
 
   next.monthly_kwh = alignedMonthlyKwh(stored, originalStart, currentWindowStart(stored, now));
-  next.annual_consumption_kwh = undefined;
+  const sharesOnly =
+    stored.annual_consumption_kwh != null &&
+    stored.monthly_kwh.every((item) => typeof item !== "number" && item.kwh == null);
+  if (!sharesOnly) next.annual_consumption_kwh = undefined;
   return next;
 }
 
@@ -324,9 +327,18 @@ export function applyForecastParameterUpdate(
       annual_consumption_kwh: patch.annual_consumption_kwh ?? next.annual_consumption_kwh,
     });
     if (consumptionError) throw new Error(consumptionError);
-    next.monthly_kwh = monthlyKwhWithBandTotals(patch.monthly_kwh, patch.annual_consumption_kwh);
-    next.annual_consumption_kwh = undefined;
-    next.consumption_from_profile = undefined;
+    const annual = patch.annual_consumption_kwh ?? stored.annual_consumption_kwh ?? next.annual_consumption_kwh;
+    const sharesOnly =
+      annual != null &&
+      patch.monthly_kwh.every((item) => typeof item !== "number" && item.kwh == null);
+    if (sharesOnly) {
+      next.monthly_kwh = patch.monthly_kwh;
+      next.annual_consumption_kwh = annual;
+    } else {
+      next.monthly_kwh = monthlyKwhWithBandTotals(patch.monthly_kwh, patch.annual_consumption_kwh);
+      next.annual_consumption_kwh = undefined;
+      next.consumption_from_profile = undefined;
+    }
   } else if (patch.annual_consumption_kwh != null) {
     next.annual_consumption_kwh = patch.annual_consumption_kwh;
     const sharesOnly =

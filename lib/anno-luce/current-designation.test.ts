@@ -193,7 +193,7 @@ describe("current contract designation", () => {
     const rows = currentTariffRows(forecast);
     assert.equal(rows.find((row) => row.label === "Offerta")?.value, "Casa mia");
     assert.equal(rows.find((row) => row.label === "Venditore")?.value, "Venditore");
-    assert.equal(rows.find((row) => row.label === "Id")?.value, "CUSTOM_HOME");
+    assert.equal(rows.some((row) => row.label === "Id"), false);
   });
 
   it("prices a designated custom offer as the current contract", () => {
@@ -239,6 +239,27 @@ describe("current contract designation", () => {
     assert.equal(forecast.current?.seller, "Venditore");
     assert.equal(forecast.current?.offerCode, "CUSTOM_HOME");
     assert.equal(forecast.offers?.some((offer) => offer.role !== "current" && offer.offerCode === "CUSTOM_HOME"), false);
+  });
+
+  it("keeps the annual total when only per-month shares change", () => {
+    const shares = Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 }));
+    const nextShares = shares.map((row, index) => (index === 0 ? { f1: 10, f2: 20, f3: 70 } : row));
+    const updated = applyForecastParameterUpdate(
+      {
+        start_month: "2027-01",
+        customer_type: "household",
+        annual_consumption_kwh: 2700,
+        household_profile: "pompa_di_calore",
+        consumption_from_profile: "annual",
+        monthly_kwh: shares,
+      },
+      { monthly_kwh: nextShares },
+      { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
+    );
+    assert.equal(updated.annual_consumption_kwh, 2700);
+    assert.equal(updated.consumption_from_profile, "annual");
+    assert.equal(updated.household_profile, "pompa_di_calore");
+    assert.deepEqual(updated.monthly_kwh?.[0], { f1: 10, f2: 20, f3: 70 });
   });
 
   it("keeps shares-only splits when the annual total changes", () => {
@@ -304,7 +325,7 @@ describe("current contract designation", () => {
   it("persists band-only monthly kWh so a later annual update does not treat them as shares", () => {
     const bands = Array.from({ length: 12 }, () => ({ f1: 40, f2: 30, f3: 30 }));
     const stored = applyForecastParameterUpdate(
-      { start_month: "2027-01", customer_type: "household", annual_consumption_kwh: 2700 },
+      { start_month: "2027-01", customer_type: "household" },
       { monthly_kwh: bands },
       { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
     );

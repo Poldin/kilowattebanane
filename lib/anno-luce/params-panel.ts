@@ -154,7 +154,6 @@ export function currentTariffRows(forecast: AnnoLuceForecast): ParamsRow[] {
     rows.push({ label: "Offerta", value: current.name });
   }
   if (custom?.seller) rows.push({ label: "Venditore", value: custom.seller });
-  if (custom?.id) rows.push({ label: "Id", value: custom.id });
   const priceType = input?.price_type ?? current.priceType;
   const bandValues = {
     f1: priceType === "variable" ? input?.spread_f1_eur_kwh : input?.energy_f1_eur_kwh,
