@@ -343,18 +343,19 @@ export function AnnoLuceStudio({
               const key = offerKey(offer);
               const open = openOfferKey === key;
               const toneIndex = colorIndex(offer);
+              const tone = offerTone(offer, toneIndex);
               return (
-                <div key={key} className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+                <div
+                  key={key}
+                  className={`overflow-hidden rounded-xl border-2 ${offer.role === "current" ? "border-[#314158] dark:border-slate-300" : ""}`}
+                  style={offer.role === "current" ? undefined : { borderColor: tone.stroke }}
+                >
                   <button
                     type="button"
                     onClick={() => setOpenOfferKey(open ? null : key)}
                     aria-expanded={open}
                     className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left"
                   >
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: offerTone(offer, toneIndex).dot }}
-                    />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
@@ -368,7 +369,10 @@ export function AnnoLuceStudio({
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>
                   {open ? (
-                    <div className="border-t border-neutral-100 px-3.5 py-3 pl-8 dark:border-neutral-900">
+                    <div
+                      className={`border-t px-3.5 py-3 ${offer.role === "current" ? "border-[#314158]/30 dark:border-slate-300/40" : ""}`}
+                      style={offer.role === "current" ? undefined : { borderColor: `${tone.stroke}4d` }}
+                    >
                       {offer.unavailable ? (
                         <p className="mb-2 text-sm text-amber-800">
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
