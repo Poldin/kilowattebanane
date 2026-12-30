@@ -8,7 +8,8 @@ import {
   storedComparedOfferFields,
 } from "@/lib/anno-luce/compared-offers";
 import { applyOfferSelectionPatch, needsShownComparedCodes, withShownComparedCodes } from "@/lib/anno-luce/selection";
-import { parseForecastParameters } from "@/lib/mcp/anno-luce-inputs";
+import { forecastParameterFields, parseForecastParameters } from "@/lib/mcp/anno-luce-inputs";
+import { z } from "zod";
 import { applyForecastParameterUpdate } from "@/lib/anno-luce/update-input";
 
 describe("compared offer ownership", () => {
@@ -207,6 +208,74 @@ describe("compared offer ownership", () => {
           { now: new Date("2027-01-10T10:00:00+01:00"), snapshotStartMonth: "2027-01" },
         ),
       /non è nella lista confrontata/,
+    );
+  });
+
+  it("allows 10 Portale offers plus custom offers, and rejects the 11th Portale offer or the 51st custom offer", () => {
+    const customs = Array.from({ length: 50 }, (_, i) => ({
+      id: `CUSTOM_C${String(i).padStart(2, "0")}`,
+      name: `Manuale ${i}`,
+      price_type: "fixed" as const,
+      energy_eur_kwh: 0.12,
+      pcv_eur_year: 80,
+    }));
+    const next = applyComparedOfferPatch(
+      { current_offer: { offer_code: "CURRENT01" }, current_offer_id: "CURRENT01" },
+      {
+        platform_offer_count: 0,
+        compared_offer_codes: Array.from({ length: 10 }, (_, i) => `OFFER${String(i).padStart(4, "0")}`),
+        add_custom_offers: customs,
+      },
+    );
+    assert.equal(next.agent_offer_codes?.length, 10);
+    assert.equal(next.custom_offers?.length, 50);
+    assert.throws(
+      () =>
+        applyComparedOfferPatch(next, {
+          add_offer_codes: ["OFFER9999"],
+        }),
+      /Portale Offerte/,
+    );
+    assert.throws(
+      () =>
+        applyComparedOfferPatch(next, {
+          add_custom_offers: [{ id: "CUSTOM_EXTRA", name: "Extra", price_type: "fixed", energy_eur_kwh: 0.11, pcv_eur_year: 70 }],
+        }),
+      /personalizzate/,
+    );
+  });
+
+  it("does not count custom offers toward the 10 Portale slots when adding platform suggestions", () => {
+    const next = applyComparedOfferPatch(
+      {
+        platform_offer_count: 8,
+        agent_offer_codes: [],
+        custom_offers: Array.from({ length: 5 }, (_, i) => ({
+          id: `CUSTOM_C${i}`,
+          name: `Manuale ${i}`,
+          price_type: "fixed",
+          energy_eur_kwh: 0.12,
+          pcv_eur_year: 80,
+        })),
+      },
+      { add_platform_offers: 2 },
+    );
+    assert.equal(next.platform_offer_count, 10);
+    assert.equal(next.custom_offers?.length, 5);
+  });
+
+  it("accepts up to 50 custom offers in the MCP schema and still caps Portale codes at 10", () => {
+    const schema = z.object(forecastParameterFields);
+    const customs = Array.from({ length: 50 }, (_, i) => ({
+      name: `Manuale ${i}`,
+      price_type: "fixed" as const,
+      energy_eur_kwh: 0.12,
+    }));
+    assert.equal(schema.safeParse({ add_custom_offers: customs }).success, true);
+    assert.equal(schema.safeParse({ add_custom_offers: [...customs, { name: "Extra", price_type: "fixed", energy_eur_kwh: 0.12 }] }).success, false);
+    assert.equal(
+      schema.safeParse({ compared_offer_codes: Array.from({ length: 11 }, (_, i) => `OFFER${String(i).padStart(4, "0")}`) }).success,
+      false,
     );
   });
 

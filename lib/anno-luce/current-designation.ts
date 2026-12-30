@@ -10,6 +10,7 @@ import { monthlyKwhWithBandTotals } from "@/lib/anno-luce/profiles";
 import {
   ANNO_LUCE_CURRENT_KEY,
   ANNO_LUCE_MAX_OFFERS,
+  ANNO_LUCE_MAX_CUSTOM_OFFERS,
   normalizeOfferCode,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
@@ -95,8 +96,12 @@ function previousCurrentSnapshot(input: AnnoLuceInput): {
 function comparedCountWithoutCurrent(input: AnnoLuceInput, currentId: string | null) {
   const state = comparedOfferState(input);
   const agent = state.agentOfferCodes.filter((code) => code !== currentId).length;
-  const custom = state.customOffers.filter((offer) => normalizeCustomOfferId(offer.id) !== currentId).length;
-  return state.platformOfferCount + agent + custom;
+  return state.platformOfferCount + agent;
+}
+
+function customCountWithoutCurrent(input: AnnoLuceInput, currentId: string | null) {
+  const state = comparedOfferState(input);
+  return state.customOffers.filter((offer) => normalizeCustomOfferId(offer.id) !== currentId).length;
 }
 
 function moveCurrentNotes(input: AnnoLuceInput, previousId: string | null, nextId: string | null): AnnoLuceInput {
@@ -123,7 +128,7 @@ function demotePreviousCurrent(
   const state = comparedOfferState(next);
 
   if (previous.custom) {
-    if (comparedCountWithoutCurrent(next, nextCurrentId) >= ANNO_LUCE_MAX_OFFERS) {
+    if (customCountWithoutCurrent(next, nextCurrentId) >= ANNO_LUCE_MAX_CUSTOM_OFFERS) {
       next.custom_offers = state.customOffers.filter((offer) => normalizeCustomOfferId(offer.id) !== previous.id);
       return {
         input: next,
@@ -160,7 +165,7 @@ function demotePreviousCurrent(
   }
 
   if (previous.manual) {
-    if (comparedCountWithoutCurrent(next, nextCurrentId) >= ANNO_LUCE_MAX_OFFERS) {
+    if (customCountWithoutCurrent(next, nextCurrentId) >= ANNO_LUCE_MAX_CUSTOM_OFFERS) {
       return {
         input: next,
         notice: `Il contratto attuale precedente (${label}) non è più nel confronto: la lista era piena.`,
@@ -201,7 +206,10 @@ function releasePlatformSlot(input: AnnoLuceInput, currentId: string | null): An
 function assertFinalCapacity(input: AnnoLuceInput) {
   const currentId = designatedCurrentId(input);
   if (comparedCountWithoutCurrent(input, currentId) > ANNO_LUCE_MAX_OFFERS) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte del Portale Offerte.`);
+  }
+  if (customCountWithoutCurrent(input, currentId) > ANNO_LUCE_MAX_CUSTOM_OFFERS) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_CUSTOM_OFFERS} offerte personalizzate.`);
   }
 }
 

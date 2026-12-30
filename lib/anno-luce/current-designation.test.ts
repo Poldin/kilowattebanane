@@ -339,6 +339,48 @@ describe("current contract designation", () => {
     assert.equal(later.annual_consumption_kwh, 3000);
   });
 
+  it("demotes a Portale current contract only when a Portale slot is free, and a custom current only under the custom cap", () => {
+    const portaleFull = applyComparedOfferPatch(
+      { current_offer: { offer_code: "OLDCODE1" }, current_offer_id: "OLDCODE1" },
+      {
+        platform_offer_count: 0,
+        compared_offer_codes: Array.from({ length: 10 }, (_, i) => `OFFER${String(i).padStart(4, "0")}`),
+        add_custom_offers: [{ id: "CUSTOM_HOME", name: "Casa", price_type: "fixed", energy_eur_kwh: 0.12, pcv_eur_year: 80 }],
+      },
+    );
+    const switchedPortale = applyCurrentDesignation(
+      { ...portaleFull, current_offer_id: "OLDCODE1", current_offer: { offer_code: "OLDCODE1" } },
+      "NEWCODE1",
+    );
+    assert.equal(switchedPortale.agent_offer_codes?.includes("OLDCODE1"), false);
+    assert.match(switchedPortale.current_offer_notice ?? "", /lista era piena/);
+    assert.equal(switchedPortale.custom_offers?.some((offer) => offer.id === "CUSTOM_HOME"), true);
+
+    const customs = Array.from({ length: 50 }, (_, i) => ({
+      id: `CUSTOM_C${String(i).padStart(2, "0")}`,
+      name: `Manuale ${i}`,
+      price_type: "fixed" as const,
+      energy_eur_kwh: 0.12,
+      pcv_eur_year: 80,
+    }));
+    const customFull = applyComparedOfferPatch(
+      { current_offer_id: "CUSTOM_HOME" },
+      {
+        platform_offer_count: 0,
+        add_custom_offers: [
+          { id: "CUSTOM_HOME", name: "Casa", price_type: "fixed", energy_eur_kwh: 0.14, pcv_eur_year: 90 },
+          ...customs,
+        ],
+        pending_current_offer_id: "CUSTOM_HOME",
+      },
+    );
+    const designatedCustom = applyCurrentDesignation(customFull, "CUSTOM_HOME");
+    const switchedCustom = applyCurrentDesignation(designatedCustom, "NEWCODE1");
+    assert.equal(switchedCustom.custom_offers?.some((offer) => offer.id === "CUSTOM_HOME"), false);
+    assert.match(switchedCustom.current_offer_notice ?? "", /lista era piena/);
+    assert.equal(switchedCustom.custom_offers?.length, 50);
+  });
+
   it("recomputes stored compared offers twice without changing the designated current contract", () => {
     const created = applyComparedOfferPatch({}, { add_offer_codes: ["AAA11111"], platform_offer_count: 0 });
     const designated = applyCurrentDesignation(created, "AAA11111");

@@ -4,6 +4,8 @@ import type { AnnoLuceForecast, AnnoLuceInput, AnnoLuceOfferForecast } from "@/l
 export const ANNO_LUCE_DEFAULT_HORIZON = 12;
 export const ANNO_LUCE_MAX_HORIZON = 24;
 export const ANNO_LUCE_MAX_OFFERS = 10;
+export const ANNO_LUCE_MAX_CUSTOM_OFFERS = 50;
+export const ANNO_LUCE_UI_PREVIEW = 10;
 export const ANNO_LUCE_DEFAULT_COMPARED = 3;
 export const ANNO_LUCE_NOTE_MAX_COUNT = 5;
 export const ANNO_LUCE_NOTE_MAX_LENGTH = 180;
@@ -66,7 +68,27 @@ export function sanitizeOfferNotes(raw: unknown): Record<string, string[]> {
       .slice(0, ANNO_LUCE_NOTE_MAX_COUNT);
     notes[noteKey] = cleaned;
   }
-  return notes;
+  const keys = Object.keys(notes);
+  const maxKeys = ANNO_LUCE_MAX_OFFERS + ANNO_LUCE_MAX_CUSTOM_OFFERS + 2;
+  if (keys.length <= maxKeys) return notes;
+  const kept = keys.includes(ANNO_LUCE_CURRENT_KEY)
+    ? [ANNO_LUCE_CURRENT_KEY, ...keys.filter((key) => key !== ANNO_LUCE_CURRENT_KEY)]
+    : keys;
+  return Object.fromEntries(kept.slice(0, maxKeys).map((key) => [key, notes[key]!]));
+}
+
+export function previewOfferList<T>(offers: T[], expanded: boolean, limit = ANNO_LUCE_UI_PREVIEW) {
+  if (expanded || offers.length <= limit) return offers;
+  return offers.slice(0, limit);
+}
+
+export function chartSeriesOffers(offers: AnnoLuceOfferForecast[], limit = ANNO_LUCE_UI_PREVIEW) {
+  if (offers.length <= limit) return offers;
+  const current = offers.filter((offer) => offer.role === "current");
+  const rest = offers
+    .filter((offer) => offer.role !== "current")
+    .toSorted((a, b) => a.annualEur - b.annualEur);
+  return [...current, ...rest].slice(0, limit);
 }
 
 export function mergeOfferNotes(

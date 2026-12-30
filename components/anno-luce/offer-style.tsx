@@ -111,7 +111,8 @@ export function offerShortLabel(offer: AnnoLuceOfferForecast) {
 
 export function offerTone(offer: AnnoLuceOfferForecast, index = 0): OfferTone {
   if (offer.role === "current") return CURRENT_TONE;
-  return PALETTE[index % PALETTE.length]!;
+  const safeIndex = Number.isFinite(index) ? Math.abs(Math.trunc(index)) : 0;
+  return PALETTE[safeIndex % PALETTE.length]!;
 }
 
 export function OfferBadge({

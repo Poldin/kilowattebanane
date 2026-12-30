@@ -3,6 +3,8 @@ import type { AnnoLuceCustomOfferInput, AnnoLuceInput } from "@/lib/anno-luce/ty
 
 const ANNO_LUCE_DEFAULT_COMPARED = 3;
 const ANNO_LUCE_MAX_OFFERS = 10;
+const ANNO_LUCE_MAX_CUSTOM_OFFERS = 50;
+export { ANNO_LUCE_MAX_CUSTOM_OFFERS };
 export const ANNO_LUCE_MAX_EXCLUDED_OFFERS = 30;
 export const ANNO_LUCE_CUSTOM_OFFER_PREFIX = "CUSTOM_";
 export const ANNO_LUCE_CUSTOM_NAME_MAX = 80;
@@ -179,13 +181,20 @@ export function comparedOfferCount(
 ) {
   const current = currentId ?? null;
   const agent = state.agentOfferCodes.filter((code) => code !== current).length;
-  const custom = state.customOffers.filter((offer) => offer.id !== current && offer.id !== normalizeCustomOfferId(current)).length;
-  return platformCount + agent + custom;
+  return platformCount + agent;
+}
+
+export function customOfferCount(state: ComparedOfferState, currentId?: string | null) {
+  const current = currentId ?? null;
+  return state.customOffers.filter((offer) => offer.id !== current && offer.id !== normalizeCustomOfferId(current)).length;
 }
 
 function assertCapacity(state: ComparedOfferState, currentId?: string | null) {
   if (comparedOfferCount(state, state.platformOfferCount, currentId) > ANNO_LUCE_MAX_OFFERS) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte del Portale Offerte.`);
+  }
+  if (customOfferCount(state, currentId) > ANNO_LUCE_MAX_CUSTOM_OFFERS) {
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_CUSTOM_OFFERS} offerte personalizzate.`);
   }
 }
 
@@ -291,9 +300,7 @@ export function applyComparedOfferPatch(
     state.customOffers = state.customOffers.filter((offer) => !ids.has(offer.id ?? ""));
   }
 
-  const reserved =
-    state.agentOfferCodes.filter((code) => code !== currentCode).length +
-    state.customOffers.filter((offer) => offer.id !== currentCode && offer.id !== normalizeCustomOfferId(currentCode)).length;
+  const reserved = state.agentOfferCodes.filter((code) => code !== currentCode).length;
   const freeSlots = Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved - state.platformOfferCount);
   if (typeof patch.add_platform_offers === "number" && Number.isFinite(patch.add_platform_offers)) {
     const extra = Math.max(0, Math.round(patch.add_platform_offers));
@@ -303,7 +310,7 @@ export function applyComparedOfferPatch(
     state.platformOfferCount += extra;
   }
   if (state.platformOfferCount > Math.max(0, ANNO_LUCE_MAX_OFFERS - reserved)) {
-    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte.`);
+    throw new Error(`Si possono confrontare al massimo ${ANNO_LUCE_MAX_OFFERS} offerte del Portale Offerte.`);
   }
   assertCapacity(state, currentCode);
 

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   ANNO_LUCE_ESTIMATE_NOTE_MAX,
+  ANNO_LUCE_MAX_CUSTOM_OFFERS,
+  ANNO_LUCE_MAX_OFFERS,
   ANNO_LUCE_METHOD_NOTE_MAX,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
@@ -105,44 +107,44 @@ const consumptionAndPreferenceFields = {
     .describe("default restores 3 platform suggestions. listed with compared_offer_codes sets the agent-owned market list. Old listed estimates stay agent-owned."),
   compared_offer_codes: z
     .array(z.string().min(4).max(40))
-    .max(10)
+    .max(ANNO_LUCE_MAX_OFFERS)
     .optional()
-    .describe("Replace the agent-owned Portale Offerte codes. Platform suggestions stay unless platform_offer_count is also set. Pass platform_offer_count 0 to compare only these codes. The current contract does not count toward the 10 compared offers."),
+    .describe("Replace the agent-owned Portale Offerte codes. Platform suggestions stay unless platform_offer_count is also set. Pass platform_offer_count 0 to compare only these codes. Platform suggestions and agent codes together can be at most 10. The current contract does not count. Custom offers have a separate cap of 50."),
   platform_offer_count: z
     .number()
     .int()
     .min(0)
-    .max(10)
+    .max(ANNO_LUCE_MAX_OFFERS)
     .optional()
-    .describe("How many platform suggestions to keep. Default 3. Use 0 to estimate only the agent's own offers."),
+    .describe("How many platform suggestions to keep. Default 3. Use 0 to estimate only the agent's own offers. Platform suggestions and agent-added Portale codes together can be at most 10."),
   add_platform_offers: z
     .number()
     .int()
     .min(1)
-    .max(10)
+    .max(ANNO_LUCE_MAX_OFFERS)
     .optional()
-    .describe("Ask the platform to add this many more suggestions, following the same preferences and skipping duplicates."),
+    .describe("Ask the platform to add this many more suggestions, following the same preferences and skipping duplicates. Platform suggestions and agent-added Portale codes together can be at most 10."),
   add_custom_offers: z
     .array(currentOfferSchema.extend({
       id: z.string().max(40).optional(),
       name: z.string().min(1).max(80),
       seller: z.string().max(80).optional(),
     }))
-    .max(10)
+    .max(ANNO_LUCE_MAX_CUSTOM_OFFERS)
     .optional()
-    .describe("Add custom offers priced like a manual current contract. name is required. Do not pass offer_code. Prices must be in a plausible range. Each gets a stable id for notes, edits and removal."),
+    .describe("Add custom offers priced like a manual current contract. name is required. Do not pass offer_code. Prices must be in a plausible range. Each gets a stable id for notes, edits and removal. Custom offers do not count toward the 10 Portale Offerte slots; at most 50 custom offers, excluding the current contract. The platform never updates their terms. To keep a frozen copy of a Portale offer, enter it as a custom offer."),
   update_custom_offers: z
     .array(currentOfferSchema.extend({
       id: z.string().min(1).max(40),
       name: z.string().min(1).max(80),
       seller: z.string().max(80).optional(),
     }))
-    .max(10)
+    .max(ANNO_LUCE_MAX_CUSTOM_OFFERS)
     .optional()
     .describe("Update custom offers by id. Omitted fields stay as stored. Do not pass offer_code."),
   remove_custom_offer_ids: z
     .array(z.string().min(1).max(40))
-    .max(10)
+    .max(ANNO_LUCE_MAX_CUSTOM_OFFERS)
     .optional()
     .describe("Remove custom offers by id."),
   chosen_offer_code: z
@@ -153,8 +155,11 @@ const consumptionAndPreferenceFields = {
     .describe("Ignored. The highlighted contract is always the cheapest after the soft fixed/variable tolerance."),
   offer_notes: z
     .record(z.string(), z.array(z.string().max(180)).max(5))
+    .refine((notes) => Object.keys(notes).length <= ANNO_LUCE_MAX_OFFERS + ANNO_LUCE_MAX_CUSTOM_OFFERS + 2, {
+      message: "Too many offer_notes keys.",
+    })
     .optional()
-    .describe("Short plain-text notes for each offer, keyed by offer code or `current`. Review them with the user after every update."),
+    .describe("Short plain-text notes for each offer, keyed by offer code, custom offer id, or `current`. Review them with the user after every update."),
   method_note: z
     .string()
     .max(ANNO_LUCE_METHOD_NOTE_MAX)
@@ -223,7 +228,7 @@ const consumptionAndPreferenceFields = {
     .max(40)
     .nullable()
     .optional()
-    .describe("Portale Offerte code or custom offer id to treat as the current contract. The offer can already be in the list or be added in the same call. Null clears the designation. The current contract does not count toward the 10 compared offers."),
+    .describe("Portale Offerte code or custom offer id to treat as the current contract. The offer can already be in the list or be added in the same call. Null clears the designation. The current contract does not count toward the 10 Portale Offerte slots or the 50 custom-offer cap."),
 };
 
 export const forecastParameterFields = {
@@ -234,12 +239,12 @@ export const forecastParameterFields = {
   ...consumptionAndPreferenceFields,
   add_offer_codes: z
     .array(z.string().min(4).max(40))
-    .max(10)
+    .max(ANNO_LUCE_MAX_OFFERS)
     .optional()
-    .describe("Add these Portale Offerte codes as agent-owned offers."),
+    .describe("Add these Portale Offerte codes as agent-owned offers. Platform suggestions and agent codes together can be at most 10, excluding the current contract."),
   remove_offer_codes: z
     .array(z.string().min(4).max(40))
-    .max(10)
+    .max(ANNO_LUCE_MAX_OFFERS + ANNO_LUCE_MAX_CUSTOM_OFFERS)
     .optional()
     .describe("Remove these compared offers. A removed platform suggestion is not offered again."),
 };
