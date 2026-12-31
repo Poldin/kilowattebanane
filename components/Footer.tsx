@@ -25,28 +25,9 @@ function serverFalse() {
 const SHARE_TITLE = "kilowatt e banane🍌🍌🍌";
 const SHARE_TEXT =
   "Ricevi ogni giorno i prezzi dell'energia nella tua zona. Sai già al mattino quando conviene consumare. Gratis.";
-const YOUTUBE_COMMUNITY_URL =
-  "https://www.youtube.com/@paolopiccoli7042/community";
 
 const itemClass =
   "text-left text-sm text-neutral-500 transition-colors hover:text-foreground dark:text-neutral-400 dark:hover:text-neutral-200";
-
-function YoutubeIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-5 w-5 shrink-0"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path
-        fill="#FF0000"
-        d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.5 31.5 0 0 0 0 12a31.5 31.5 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.5 31.5 0 0 0 24 12a31.5 31.5 0 0 0-.5-5.8Z"
-      />
-      <path fill="#fff" d="M9.75 15.5v-7l6.2 3.5-6.2 3.5Z" />
-    </svg>
-  );
-}
 
 export function Footer() {
   const { openSignup } = useSignup();
@@ -85,15 +66,6 @@ export function Footer() {
               </p>
             </div>
           </div>
-          <a
-            href={YOUTUBE_COMMUNITY_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex max-w-full items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-sm font-medium leading-snug text-foreground transition-colors hover:border-neutral-300 hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-950 dark:hover:border-neutral-700 dark:hover:bg-neutral-900"
-          >
-            <YoutubeIcon />
-            <span>Unisciti alla nostra community su YouTube</span>
-          </a>
         </div>
 
         <nav aria-labelledby="footer-risorse">
