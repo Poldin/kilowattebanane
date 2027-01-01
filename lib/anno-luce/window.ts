@@ -101,6 +101,11 @@ export function headingPeriodLabel(startIso: string, endIso: string) {
   return `${monthCardIt(startIso)} → ${monthCardIt(endIso)}`;
 }
 
+/** Start and end labels for the estimate header, same month-year format as `monthCardIt`. */
+export function headingPeriodBounds(startIso: string, endIso: string) {
+  return { start: monthCardIt(startIso), end: monthCardIt(endIso) };
+}
+
 export function buildWindowMonths(startMonth: string, count = 12): AnnoLuceWindowMonth[] {
   const months = Math.min(24, Math.max(1, Math.round(count)));
   const starts = calendarMonthStarts(`${startMonth}-01`, months);

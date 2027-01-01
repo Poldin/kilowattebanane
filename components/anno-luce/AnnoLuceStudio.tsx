@@ -21,7 +21,7 @@ import { MonthArt } from "@/components/anno-luce/MonthArt";
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
-import { headingPeriodLabel, monthCardIt } from "@/lib/anno-luce/window";
+import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
   chartSeriesOffers,
@@ -148,8 +148,8 @@ export function AnnoLuceStudio({
   const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
-  const periodTitle =
-    firstMonth && lastMonth ? headingPeriodLabel(firstMonth.start, lastMonth.start) : forecast.window.label;
+  const periodBounds =
+    firstMonth && lastMonth ? headingPeriodBounds(firstMonth.start, lastMonth.start) : null;
 
   const copyText = annoLuceCopyMarkdown({
     pageUrl:
@@ -197,13 +197,12 @@ export function AnnoLuceStudio({
           <span>
             <AnnoLuceBrand className="text-[0.86em] leading-none" />
           </span>
-          <span className="mt-1 block text-2xl font-normal tracking-tight">{periodTitle}</span>
         </h1>
       </header>
 
       <div className="mt-5 flex flex-col items-start gap-2">
         <p className="text-xl font-normal tracking-tight">
-          Consumerai circa{" "}
+          {periodBounds ? `Da ${periodBounds.start} a ${periodBounds.end} consumerai circa ` : "Consumerai circa "}
           <span className="font-bold tabular-nums">{kwhHero(forecast.profile.annualKwh)} kWh</span>
         </p>
         <button
