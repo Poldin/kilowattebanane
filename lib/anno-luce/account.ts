@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { publicSiteUrl } from "@/lib/app-url";
 import { ANNO_LUCE_TABLE, loadAnnoLuceSnapshot, saveAnnoLuceSnapshot } from "@/lib/anno-luce/snapshot";
+import { syncOwnedForecastBills } from "@/lib/anno-luce/bills-store";
 import { runAnnoLuceForecast } from "@/lib/anno-luce/run";
 import {
   alignStoredForecastInput,
@@ -472,6 +473,11 @@ export async function attachForecastToAccount(options: {
     .select("id")
     .single();
   if (error) throw new Error(error.message);
+  await syncOwnedForecastBills({
+    forecastId: String(data.id),
+    userId: options.userId,
+    bills: storedInput.past_bills,
+  });
   await rememberOwnedSnapshot(String(data.id), options.userId, options.snapshotId);
   await recordForecastVersion({
     forecastId: String(data.id),
@@ -640,6 +646,11 @@ export async function persistOwnedRecalculation(options: {
     .eq("id", owned.id)
     .eq("user_id", options.userId);
   if (error) throw new Error(error.message);
+  await syncOwnedForecastBills({
+    forecastId: owned.id,
+    userId: owned.user_id,
+    bills: options.input.past_bills,
+  });
   await recordForecastVersion({
     forecastId: owned.id,
     userId: owned.user_id,

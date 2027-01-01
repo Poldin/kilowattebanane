@@ -4,9 +4,11 @@ import {
   ensureAnnoLuceAccount,
   listOwnedForecasts,
   ownedForecastById,
+  persistOwnedRecalculation,
   revokePublicShare,
   updateOwnedForecastSettings,
 } from "@/lib/anno-luce/account";
+import { sanitizePastBills } from "@/lib/anno-luce/bills";
 import { annoLuceWebhookSecret } from "@/lib/anno-luce/webhook";
 import { parseFrequency } from "@/lib/anno-luce/frequency";
 import { publicSiteUrl } from "@/lib/app-url";
@@ -61,7 +63,9 @@ export async function POST(request: Request) {
     if (action === "share") {
       return Response.json({ ok: true, url: `${publicSiteUrl()}/stima-luce/p/${FIXTURE_SHARE_ID}` });
     }
-    if (action === "revoke_share" || action === "settings") return Response.json({ ok: true, webhookSecret: "whsec_fixture" });
+    if (action === "revoke_share" || action === "settings" || action === "save_past_bills") {
+      return Response.json({ ok: true, webhookSecret: "whsec_fixture" });
+    }
   }
 
   const forecastId = typeof payload.forecastId === "string" ? payload.forecastId : "";
@@ -105,6 +109,19 @@ export async function POST(request: Request) {
       ok: true,
       webhookSecret: refreshed?.webhook_url ? annoLuceWebhookSecret(forecastId) : null,
     });
+  }
+
+  if (action === "save_past_bills") {
+    const owned = await ownedForecastById(forecastId, user.id);
+    if (!owned) return Response.json({ ok: false, error: "Previsione non trovata." }, { status: 404 });
+    const saved = await persistOwnedRecalculation({
+      userId: user.id,
+      forecastId,
+      input: { ...owned.forecast_input, past_bills: sanitizePastBills(payload.past_bills) },
+      reason: "recalculated",
+    });
+    if (!saved.ok) return Response.json(saved, { status: 400 });
+    return Response.json({ ok: true });
   }
 
   return Response.json({ ok: false, error: "Azione non valida." }, { status: 400 });

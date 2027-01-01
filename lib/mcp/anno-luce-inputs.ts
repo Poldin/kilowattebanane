@@ -149,6 +149,28 @@ const consumptionAndPreferenceFields = {
     .max(ANNO_LUCE_MAX_CUSTOM_OFFERS)
     .optional()
     .describe("Remove custom offers by id."),
+  add_past_bills: z
+    .array(
+      z.strictObject({
+        id: z.string().max(40).optional(),
+        period_from: z.string().describe("Bill start date YYYY-MM-DD."),
+        period_to: z.string().describe("Bill end date YYYY-MM-DD."),
+        kwh: z.number().positive().describe("Total kWh on the bill."),
+        eur: z.number().min(0).describe("Total euro on the bill, excluding canone RAI."),
+        monthly_kwh: z
+          .array(z.strictObject({ month: z.string(), kwh: z.number().positive() }))
+          .optional()
+          .describe("Optional calendar-month kWh split, month as YYYY-MM. If omitted, kWh are split pro-rata by days."),
+      }),
+    )
+    .max(36)
+    .optional()
+    .describe("Add real past bills. Ask the user to exclude canone RAI from the euro total. A bill spanning more than one month is split into calendar months."),
+  remove_past_bill_ids: z
+    .array(z.string().min(1).max(40))
+    .max(36)
+    .optional()
+    .describe("Remove past bills by id."),
   chosen_offer_code: z
     .string()
     .max(40)
@@ -309,6 +331,8 @@ export function parseForecastParameters(args: Record<string, unknown>): AnnoLuce
     remove_custom_offer_ids: Array.isArray(args.remove_custom_offer_ids)
       ? (args.remove_custom_offer_ids as string[])
       : undefined,
+    add_past_bills: Array.isArray(args.add_past_bills) ? (args.add_past_bills as AnnoLuceInput["past_bills"]) : undefined,
+    remove_past_bill_ids: Array.isArray(args.remove_past_bill_ids) ? (args.remove_past_bill_ids as string[]) : undefined,
     offer_notes:
       args.offer_notes && typeof args.offer_notes === "object"
         ? (args.offer_notes as Record<string, string[]>)
@@ -518,6 +542,7 @@ export function storedParameters(
     platform_offer_count: input.platform_offer_count ?? null,
     agent_offer_codes: input.agent_offer_codes ?? null,
     custom_offers: input.custom_offers ?? null,
+    past_bills: input.past_bills ?? null,
     excluded_offer_codes: input.excluded_offer_codes ?? null,
     offer_notes: input.offer_notes ?? null,
     method_note: input.method_note ?? null,

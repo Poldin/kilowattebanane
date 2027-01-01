@@ -1,3 +1,4 @@
+import { applyPastBillPatch } from "@/lib/anno-luce/bills";
 import { applyCurrentDesignation, clearCurrentIfRemoved, syncCurrentOfferFromDesignation } from "@/lib/anno-luce/current-designation";
 import { consumptionInputError, distributeConsumption, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import { romeDay } from "@/lib/anno-luce/day";
@@ -38,6 +39,7 @@ export function essentialForecastInput(input: AnnoLuceInput): AnnoLuceInput {
     platform_offer_count: input.platform_offer_count,
     agent_offer_codes: input.agent_offer_codes,
     custom_offers: input.custom_offers,
+    past_bills: input.past_bills,
     excluded_offer_codes: input.excluded_offer_codes,
     platform_offer_codes: input.platform_offer_codes,
     offer_notes: input.offer_notes,
@@ -281,6 +283,9 @@ export type ForecastParameterPatch = {
   add_custom_offers?: AnnoLuceInput["custom_offers"];
   update_custom_offers?: AnnoLuceInput["custom_offers"];
   remove_custom_offer_ids?: string[];
+  add_past_bills?: AnnoLuceInput["past_bills"];
+  remove_past_bill_ids?: string[];
+  past_bills?: AnnoLuceInput["past_bills"];
   add_platform_offers?: number;
   platform_offer_count?: number;
   offer_notes?: Record<string, string[]>;
@@ -408,6 +413,9 @@ export function applyForecastParameterUpdate(
     selected = syncCurrentOfferFromDesignation(selected);
   }
   if (patch.offer_notes) selected.offer_notes = mergeOfferNotes(selected.offer_notes, patch.offer_notes);
+  if (patch.past_bills || patch.add_past_bills || patch.remove_past_bill_ids) {
+    selected.past_bills = applyPastBillPatch(patch.past_bills ?? selected.past_bills, patch);
+  }
   const nextHorizon = horizonOf(selected);
   if (selected.monthly_kwh && nextHorizon !== previousHorizon) {
     selected.monthly_kwh = resizeMonthlyKwh(

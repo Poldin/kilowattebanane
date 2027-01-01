@@ -1,5 +1,5 @@
 import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
-import type { AnnoLuceOfferForecast, AnnoLuceWindowMonth } from "@/lib/anno-luce/types";
+import type { AnnoLuceOfferForecast, AnnoLucePastMonth, AnnoLuceWindowMonth } from "@/lib/anno-luce/types";
 
 const KWH = "#F5D547";
 
@@ -8,18 +8,21 @@ export function AnnoLuceChart({
   kwhByMonth,
   offers,
   colorOffers,
+  pastMonths = [],
   note,
 }: {
   months: AnnoLuceWindowMonth[];
   kwhByMonth: number[];
   offers: AnnoLuceOfferForecast[];
   colorOffers?: AnnoLuceOfferForecast[];
+  pastMonths?: AnnoLucePastMonth[];
   note?: string | null;
 }) {
   const paletteOffers = colorOffers ?? offers;
-  const maxKwh = Math.max(...kwhByMonth, 1);
-  const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), 1);
-  const count = Math.max(months.length, 1);
+  const pastCount = pastMonths.length;
+  const maxKwh = Math.max(...kwhByMonth, ...pastMonths.map((month) => month.kwh), 1);
+  const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), ...pastMonths.map((month) => month.eur), 1);
+  const count = Math.max(months.length + pastCount, 1);
   const w = Math.max(358, count * 30);
   const h = 220;
   const pad = { t: 22, r: 12, b: 36, l: 36 };
@@ -46,9 +49,14 @@ export function AnnoLuceChart({
         aria-label="Consumo mensile in kWh e flusso di cassa in euro per ciascun mese"
         className="h-auto min-h-[220px] w-full"
       >
-        {months.map((month, index) => {
-          const value = kwhByMonth[index] ?? 0;
-          const y = yKwh(value);
+        <defs>
+          <pattern id="stima-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill={KWH} opacity="0.35" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#c4a000" strokeWidth="2" />
+          </pattern>
+        </defs>
+        {pastMonths.map((month, index) => {
+          const y = yKwh(month.kwh);
           return (
             <rect
               key={month.start}
@@ -58,13 +66,49 @@ export function AnnoLuceChart({
               height={pad.t + innerH - y}
               rx={3}
               fill={KWH}
-              opacity={0.9}
+              opacity={1}
             />
           );
         })}
+        {pastCount > 0 ? (
+          <line
+            x1={x(pastCount) - slot / 2}
+            x2={x(pastCount) - slot / 2}
+            y1={pad.t}
+            y2={pad.t + innerH}
+            className="stroke-neutral-300 dark:stroke-neutral-700"
+            strokeWidth={1}
+          />
+        ) : null}
+        {months.map((month, index) => {
+          const value = kwhByMonth[index] ?? 0;
+          const y = yKwh(value);
+          return (
+            <rect
+              key={month.start}
+              x={x(index + pastCount) - barW / 2}
+              y={y}
+              width={barW}
+              height={pad.t + innerH - y}
+              rx={3}
+              fill={pastCount > 0 ? "url(#stima-hatch)" : KWH}
+              opacity={pastCount > 0 ? 1 : 0.9}
+            />
+          );
+        })}
+        {pastMonths.length > 1 ? (
+          <path
+            d={pastMonths.map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`).join(" ")}
+            fill="none"
+            className="stroke-neutral-800 dark:stroke-neutral-100"
+            strokeWidth={2.2}
+          />
+        ) : pastMonths.length === 1 ? (
+          <circle cx={x(0)} cy={yEur(pastMonths[0]!.eur)} r={3} className="fill-neutral-800 dark:fill-neutral-100" />
+        ) : null}
         {offers.map((offer) => {
           const d = offer.months
-            .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`)
+            .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index + pastCount)} ${yEur(month.eur)}`)
             .join(" ");
           const colorIndex =
             offer.role === "current"
@@ -92,13 +136,25 @@ export function AnnoLuceChart({
         <text x={w - 4} y={pad.t + 4} textAnchor="end" className="fill-neutral-500" fontSize={10}>
           {Math.round(maxEur)} €
         </text>
-        {months.map((month, index) => (
+        {pastMonths.map((month, index) => (
           <text
-            key={`${month.start}-label`}
+            key={`${month.start}-past-label`}
             x={x(index)}
             y={h - 12}
             textAnchor="middle"
-            className="fill-neutral-500"
+            className="fill-neutral-800 dark:fill-neutral-100"
+            fontSize={10}
+          >
+            {month.label.replace(".", "").slice(0, 3)}
+          </text>
+        ))}
+        {months.map((month, index) => (
+          <text
+            key={`${month.start}-label`}
+            x={x(index + pastCount)}
+            y={h - 12}
+            textAnchor="middle"
+            className={pastCount > 0 ? "fill-neutral-400" : "fill-neutral-500"}
             fontSize={10}
           >
             {month.label.replace(".", "").slice(0, 3)}
@@ -110,6 +166,12 @@ export function AnnoLuceChart({
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Consumo mensile (kWh)
         </span>
+        {pastMonths.length > 0 ? (
+          <span>
+            <span className="mr-1 inline-block h-0.5 w-3 bg-neutral-800 dark:bg-neutral-100" />
+            Bolletta reale (€)
+          </span>
+        ) : null}
         {offers.map((offer) => {
           const colorIndex =
             offer.role === "current"

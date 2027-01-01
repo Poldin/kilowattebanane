@@ -28,6 +28,7 @@ import {
 } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
+import { formatBillEurPerKwh, formatBillKwh, pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
@@ -46,6 +47,7 @@ import type {
   AnnoLuceForecast,
   AnnoLuceMonthBreakdown,
   AnnoLuceOfferForecast,
+  AnnoLucePastMonth,
 } from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
@@ -133,6 +135,8 @@ export function AnnoLuceStudio({
   const hiddenWatched = hiddenComparedCount(watched, visibleWatched);
   const chartOffers = chartSeriesOffers(pricedOffers);
   const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
+  const pastMonths =
+    forecast.pastMonths ?? pastMonthsFromBills(forecast.input?.past_bills, forecast.window.startMonth);
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodBounds =
@@ -301,6 +305,12 @@ export function AnnoLuceStudio({
       <section className="mt-10">
         <h2 className="text-2xl font-semibold tracking-tight">Mese per mese</h2>
         <div className="mt-3 flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
+          {pastMonths.map((month) => (
+            <PastMonthCard key={month.start} month={month} />
+          ))}
+          {pastMonths.length > 0 ? (
+            <div className="mx-1 w-px shrink-0 self-stretch bg-neutral-300 dark:bg-neutral-700" aria-hidden />
+          ) : null}
           {forecast.window.months.map((month, index) => {
             const bestMonthOffer = monthCheapest(pricedOffers, index);
             return (
@@ -317,6 +327,7 @@ export function AnnoLuceStudio({
                 otherOffers={pricedOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
                 offers={pricedOffers}
                 collapseOthers={collapseCompared}
+                marked={pastMonths.length > 0}
               />
             );
           })}
@@ -330,6 +341,7 @@ export function AnnoLuceStudio({
           kwhByMonth={forecast.profile.kwhByMonth}
           offers={chartOffers}
           colorOffers={pricedOffers}
+          pastMonths={pastMonths}
           note={chartSeriesNote(pricedOffers, chartOffers)}
         />
       </section>
@@ -454,6 +466,7 @@ function MonthCashCard({
   otherOffers,
   offers,
   collapseOthers = false,
+  marked = false,
 }: {
   monthStart: string;
   monthLabel: string;
@@ -466,6 +479,7 @@ function MonthCashCard({
   otherOffers: AnnoLuceOfferForecast[];
   offers: AnnoLuceOfferForecast[];
   collapseOthers?: boolean;
+  marked?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -477,9 +491,18 @@ function MonthCashCard({
   const breakdown = bestMonth?.breakdown;
 
   return (
-    <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+    <article
+      className={`w-[232px] shrink-0 self-start overflow-hidden rounded-xl border ${
+        marked
+          ? "border-dashed border-neutral-300 opacity-90 dark:border-neutral-700"
+          : "border-neutral-200 dark:border-neutral-800"
+      }`}
+    >
       <MonthArt month={monthNumber} label={monthCardIt(monthStart)} alt={monthLabel} cardIndex={cardIndex} />
       <div className="px-3 py-2.5">
+        {marked ? (
+          <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-400">Stima</p>
+        ) : null}
         {best ? (
           <div className="mb-1 min-w-0">
             <OfferBadge offer={best} index={bestIndex} />
@@ -540,6 +563,40 @@ function MonthCashCard({
             {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
           </button>
         ) : null}
+      </div>
+    </article>
+  );
+}
+
+function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
+  const kwh = formatBillKwh(month.kwh);
+  const eur = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(month.eur));
+  return (
+    <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border-2 border-neutral-800 bg-white dark:border-neutral-200 dark:bg-neutral-950">
+      <MonthArt
+        month={Number(month.start.slice(5, 7))}
+        label={month.label}
+        alt={month.labelLong}
+        cardIndex={Number(month.start.slice(5, 7))}
+      />
+      <div className="px-3 py-2.5">
+        <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-800 dark:text-neutral-100">
+          Reale
+        </p>
+        <dl className="mt-2 space-y-1 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">kWh consumati</dt>
+            <dd className="font-medium tabular-nums">{kwh}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">€/kWh</dt>
+            <dd className="font-medium tabular-nums">{formatBillEurPerKwh(month.eurPerKwh)}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">totale €</dt>
+            <dd className="text-lg font-semibold tabular-nums">€{eur}</dd>
+          </div>
+        </dl>
       </div>
     </article>
   );

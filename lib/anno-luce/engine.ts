@@ -2,6 +2,7 @@ import { estimateOfferBill, kernelBandPrices, type BillMonthBreakdown } from "@/
 import type { PunForwardBlend } from "@/lib/offerte/forward";
 import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
+import { pastMonthsFromBills, sanitizePastBills } from "@/lib/anno-luce/bills";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
 import { distributeConsumption, fasciaSharesVary, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
 import type {
@@ -533,6 +534,9 @@ export function buildAnnoLuceForecast(options: {
     update_custom_offers: undefined,
     remove_custom_offer_ids: undefined,
     add_platform_offers: undefined,
+    add_past_bills: undefined,
+    remove_past_bill_ids: undefined,
+    past_bills: sanitizePastBills(options.input.past_bills),
     horizon_months: horizonMonths,
     chosen_offer_code: undefined,
     offer_notes: Object.keys(notes).length > 0 ? notes : options.input.offer_notes,
@@ -575,6 +579,7 @@ export function buildAnnoLuceForecast(options: {
     bestFixed,
     bestVariable,
     offers,
+    pastMonths: pastMonthsFromBills(options.input.past_bills, window[0]?.yearMonth),
     chosenOfferCode:
       recommended?.role === "best" && recommended.name === current?.name && recommended.annualEur === current.annualEur
         ? ANNO_LUCE_CURRENT_KEY
