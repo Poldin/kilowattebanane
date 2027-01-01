@@ -199,7 +199,7 @@ export function AnnoLuceStudio({
         </h1>
       </header>
 
-      <div className="mt-5 flex flex-col items-start gap-2">
+      <div className="flex flex-col items-start gap-2">
         <p className="text-xl font-normal tracking-tight">
           {periodBounds ? `Da ${periodBounds.start} a ${periodBounds.end} consumerai circa ` : "Consumerai circa "}
           <span className="font-bold tabular-nums">{kwhHero(forecast.profile.annualKwh)} kWh</span>
