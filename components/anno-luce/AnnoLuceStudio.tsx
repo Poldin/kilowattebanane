@@ -223,7 +223,7 @@ export function AnnoLuceStudio({
 
       {watched.length > 0 ? (
         <section className="mt-10">
-          <h2 className="text-2xl font-semibold tracking-tight">Contratti per te da tenere d&apos;occhio</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Contratti da tenere d&apos;occhio</h2>
           <div className="mt-3 space-y-2">
             {visibleWatched.map((offer, index) => {
               const key = offerKey(offer);
