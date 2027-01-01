@@ -8,6 +8,7 @@ import {
   parseHorizonMonths,
   previewComparedOffers,
   sanitizeOfferNotes,
+  sortWatchedOffers,
   stripOfferNotesFromForecast,
 } from "@/lib/anno-luce/selection";
 import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
@@ -57,6 +58,48 @@ describe("horizon and notes", () => {
     const notes = sanitizeOfferNotes(raw);
     assert.equal(notes.current?.[0], "Nota attuale.");
     assert.equal(Object.keys(notes).length, 62);
+  });
+
+  it("sorts the watched list by annual price and puts unpriced offers last", () => {
+    const offers = [
+      { role: "current", name: "Attuale", annualEur: 1325, priced: true, months: [{}] },
+      { role: "compared", name: "Cara", annualEur: 1290, priced: true, months: [{}] },
+      { role: "compared", name: "Senza prezzo", annualEur: 0, priced: false, months: [] },
+      { role: "best", name: "Scelta", annualEur: 1225, priced: true, months: [{}] },
+      { role: "compared", name: "Economica", annualEur: 1180, priced: true, months: [{}] },
+      { role: "compared", name: "Senza mesi", annualEur: 900, priced: true, months: [] },
+    ];
+    assert.deepEqual(
+      sortWatchedOffers(offers).map((offer) => offer.name),
+      ["Economica", "Scelta", "Cara", "Attuale", "Senza prezzo", "Senza mesi"],
+    );
+  });
+
+  it("keeps an expensive chosen offer visible after the collapsed list is sorted by price", () => {
+    const offers = [
+      { role: "current", name: "Attuale", annualEur: 2000, priced: true, months: [{}] },
+      ...Array.from({ length: 12 }, (_, i) => ({
+        role: i === 11 ? "best" : "compared",
+        name: `Offerta ${i + 1}`,
+        annualEur: i === 11 ? 1800 : 1000 + i,
+        priced: true,
+        months: [{}],
+      })),
+    ];
+    const sorted = sortWatchedOffers(offers);
+    const preview = previewComparedOffers(sorted, false, (offer) =>
+      offer.priced === false || offer.months.length === 0 ? Number.POSITIVE_INFINITY : offer.annualEur,
+    );
+    const chosen = offers.find((offer) => offer.role === "best")!;
+    const visible = preview.some((offer) => offer.name === chosen.name)
+      ? preview
+      : sortWatchedOffers([...preview, chosen]);
+    assert.equal(visible.some((offer) => offer.role === "current"), true);
+    assert.equal(visible.some((offer) => offer.name === "Offerta 12"), true);
+    assert.deepEqual(
+      visible.map((offer) => offer.name),
+      sortWatchedOffers(visible).map((offer) => offer.name),
+    );
   });
 
   it("keeps the current contract visible and counts only compared offers toward the preview", () => {

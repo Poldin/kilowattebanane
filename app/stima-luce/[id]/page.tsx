@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { ownedForecastBySnapshot, ownedForecastPath } from "@/lib/anno-luce/account";
 import { getAnnoLuceUser } from "@/lib/anno-luce/auth";
@@ -65,7 +64,6 @@ export default async function AnnoLucePage({ params }: Props) {
                 forecast={stripOfferNotesFromForecast(loaded.row.payload)}
                 nextUpdateAt={monthly?.nextUpdateAt ?? null}
               />
-              <AnnoLuceDisclaimer />
             </>
           ) : (
             <AnnoLuceMissing

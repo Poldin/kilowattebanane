@@ -1,3 +1,8 @@
+import {
+  CURRENT_CONTRACT_LABEL,
+  offerDisplayName,
+  showCurrentContractBadge,
+} from "@/lib/anno-luce/offer-label";
 import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 
 export type OfferTone = {
@@ -95,19 +100,20 @@ export function offerKey(offer: AnnoLuceOfferForecast) {
 }
 
 export function offerLabel(offer: AnnoLuceOfferForecast) {
-  if (offer.role === "current") {
-    return offer.custom && offer.name && offer.name !== "Contratto attuale"
-      ? `${offer.name} · attuale`
-      : "Contratto attuale";
-  }
-  return offer.name;
+  return offerDisplayName(offer);
 }
 
-export function offerShortLabel(offer: AnnoLuceOfferForecast) {
-  if (offer.role === "current") return "Attuale";
-  const first = offer.name.trim().split(/\s+/)[0] ?? offer.name;
-  return first.length > 10 ? `${first.slice(0, 9)}…` : first;
+export function CurrentContractBadge({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full border border-neutral-300 bg-neutral-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300 ${className}`}
+    >
+      {CURRENT_CONTRACT_LABEL}
+    </span>
+  );
 }
+
+export { showCurrentContractBadge };
 
 export function offerTone(offer: AnnoLuceOfferForecast, index = 0): OfferTone {
   if (offer.role === "current") return CURRENT_TONE;
@@ -118,23 +124,18 @@ export function offerTone(offer: AnnoLuceOfferForecast, index = 0): OfferTone {
 export function OfferBadge({
   offer,
   index = 0,
-  short = false,
-  size = "sm",
   className = "",
 }: {
   offer: AnnoLuceOfferForecast;
   index?: number;
-  short?: boolean;
-  size?: "sm" | "md";
   className?: string;
 }) {
   const tone = offerTone(offer, index);
-  const sizeClass = size === "md" ? "px-2 py-1 text-sm" : "px-1.5 py-0.5 text-[11px]";
   return (
     <span
-      className={`inline-flex max-w-full min-w-0 items-center rounded-full font-medium leading-none ${sizeClass} ${tone.badgeClass} ${className}`}
+      className={`inline-flex max-w-full min-w-0 items-center rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${tone.badgeClass} ${className}`}
     >
-      <span className="truncate">{short ? offerShortLabel(offer) : offerLabel(offer)}</span>
+      <span className="truncate">{offerLabel(offer)}</span>
     </span>
   );
 }

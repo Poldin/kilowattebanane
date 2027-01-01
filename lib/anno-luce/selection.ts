@@ -82,6 +82,19 @@ export function comparedOfferTotal(offers: Array<{ role?: string }>) {
   return offers.filter((offer) => offer.role !== "current").length;
 }
 
+export function watchedOfferPriced(offer: { priced?: boolean; months?: unknown[] }) {
+  return offer.priced !== false && (offer.months?.length ?? 0) > 0;
+}
+
+export function watchedOfferCost(offer: { annualEur: number; priced?: boolean; months?: unknown[] }) {
+  return watchedOfferPriced(offer) ? offer.annualEur : Number.POSITIVE_INFINITY;
+}
+
+/** Cheapest priced offers first. Unpriced offers stay at the end, in their existing order. */
+export function sortWatchedOffers<T extends { annualEur: number; priced?: boolean; months?: unknown[] }>(offers: T[]) {
+  return offers.toSorted((a, b) => watchedOfferCost(a) - watchedOfferCost(b));
+}
+
 export function previewComparedOffers<T extends { role?: string }>(
   offers: T[],
   expanded: boolean,

@@ -207,6 +207,9 @@ export function Footer() {
           </ul>
         </section>
       </div>
+      <p className="mx-auto w-full max-w-3xl px-1 pb-8 text-xs leading-relaxed text-neutral-500 sm:px-6 dark:text-neutral-400">
+        Le informazioni su questo sito hanno scopo puramente informativo e non costituiscono consulenza né raccomandazione di acquisto o di investimento. Prezzi, offerte e stime provengono da fonti pubbliche e calcoli automatici e possono contenere errori o essere temporaneamente non aggiornati: verifica sempre le condizioni direttamente con il venditore.
+      </p>
     </footer>
   );
 }
