@@ -75,8 +75,14 @@ export function annoLuceCopyMarkdown(options: {
     for (const month of pastMonths) {
       lines.push(`### ${month.labelLong}`);
       lines.push(`- kWh consumati: ${formatBillKwh(month.kwh)}`);
-      lines.push(`- €/kWh: ${month.eurPerKwh.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`);
-      lines.push(`- Totale: ${euro2.format(month.eur)} €`);
+      lines.push(
+        `- €/kWh: ${
+          month.eurPerKwh == null
+            ? "n.d."
+            : month.eurPerKwh.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+        }`,
+      );
+      lines.push(`- Totale: ${month.eur == null ? "n.d." : `${euro2.format(month.eur)} €`}`);
       lines.push("");
     }
   }

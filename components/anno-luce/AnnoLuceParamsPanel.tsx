@@ -83,7 +83,9 @@ export function AnnoLuceParamsPanel({
             {forecast.input!.past_bills!.map((bill) => (
               <li key={bill.id ?? `${bill.period_from}-${bill.period_to}`}>
                 {bill.period_from} – {bill.period_to}: {bill.kwh.toLocaleString("it-IT")} kWh,{" "}
-                {bill.eur.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                {bill.eur == null
+                  ? "n.d."
+                  : `${bill.eur.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
               </li>
             ))}
           </ul>

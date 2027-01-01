@@ -156,7 +156,12 @@ const consumptionAndPreferenceFields = {
         period_from: z.string().describe("Bill start date YYYY-MM-DD."),
         period_to: z.string().describe("Bill end date YYYY-MM-DD."),
         kwh: z.number().positive().describe("Total kWh on the bill."),
-        eur: z.number().min(0).describe("Total euro on the bill, excluding canone RAI."),
+        eur: z
+          .number()
+          .min(0)
+          .nullable()
+          .optional()
+          .describe("Total euro on the bill, excluding canone RAI. Omit it when the bill gives no price. Never invent it."),
         monthly_kwh: z
           .array(z.strictObject({ month: z.string(), kwh: z.number().positive() }))
           .optional()
@@ -165,7 +170,7 @@ const consumptionAndPreferenceFields = {
     )
     .max(36)
     .optional()
-    .describe("Add real past bills. Ask the user to exclude canone RAI from the euro total. A bill spanning more than one month is split into calendar months."),
+    .describe("Add real past bills. Euro is optional: omit it when the bill gives no price, and never invent it. If a euro total is present, ask the user to exclude canone RAI. A bill spanning more than one month is split into calendar months."),
   remove_past_bill_ids: z
     .array(z.string().min(1).max(40))
     .max(36)

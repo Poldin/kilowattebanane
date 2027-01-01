@@ -28,7 +28,7 @@ export async function syncOwnedForecastBills(options: {
         period_from: bill.period_from,
         period_to: bill.period_to,
         kwh: bill.kwh,
-        eur: bill.eur,
+        eur: bill.eur ?? null,
         monthly_kwh: bill.monthly_kwh ?? null,
       })),
     );

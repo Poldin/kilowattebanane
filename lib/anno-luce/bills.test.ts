@@ -14,8 +14,8 @@ describe("past bills", () => {
     assert.equal(months[1]?.ripartito, true);
     assert.ok(Math.abs((months[0]?.eur ?? 0) - 118) < 0.6);
     assert.ok(Math.abs((months[1]?.eur ?? 0) - 230) < 0.6);
-    assert.equal(months[0]?.eurPerKwh.toFixed(3), "0.413");
-    assert.equal(months[1]?.eurPerKwh.toFixed(3), "0.413");
+    assert.equal(months[0]?.eurPerKwh?.toFixed(3), "0.413");
+    assert.equal(months[1]?.eurPerKwh?.toFixed(3), "0.413");
   });
 
   it("splits by days when no monthly kWh is given, and sums bills that touch the same month", () => {
@@ -49,5 +49,42 @@ describe("past bills", () => {
     assert.match(text, /kWh consumati: 285,3/);
     assert.match(text, /kWh consumati: 556,9/);
     assert.doesNotMatch(text, /ripartito/);
+  });
+
+  it("keeps an eur-less bill and marks overlapping months as unknown euro", () => {
+    const onlyKwh = sanitizePastBills([
+      { period_from: "2026-09-01", period_to: "2026-09-30", kwh: 210 },
+      { period_from: "2026-10-01", period_to: "2026-10-31", kwh: 180, eur: null },
+    ]);
+    assert.equal(onlyKwh.length, 2);
+    assert.equal(onlyKwh[0]?.eur, null);
+    assert.equal(onlyKwh[1]?.eur, null);
+
+    const months = pastMonthsFromBills(
+      [
+        { period_from: "2026-09-01", period_to: "2026-09-30", kwh: 210 },
+        { period_from: "2026-10-01", period_to: "2026-10-15", kwh: 90, eur: 40 },
+        { period_from: "2026-10-16", period_to: "2026-10-31", kwh: 80 },
+      ],
+      "2027-01",
+    );
+    assert.equal(months[0]?.yearMonth, "2026-09");
+    assert.equal(months[0]?.kwh, 210);
+    assert.equal(months[0]?.eur, null);
+    assert.equal(months[0]?.eurPerKwh, null);
+    assert.equal(months[1]?.yearMonth, "2026-10");
+    assert.equal(months[1]?.kwh, 170);
+    assert.equal(months[1]?.eur, null);
+    assert.equal(months[1]?.eurPerKwh, null);
+
+    const forecast = fixtureForecast();
+    const text = annoLuceCopyMarkdown({
+      pageUrl: "https://www.kilowattebanane.it/stima-luce/anteprima-bollette",
+      forecast: { ...forecast, pastMonths: months, input: { ...forecast.input, past_bills: months.length ? onlyKwh : [] } },
+      selectedOffers: forecast.offers?.slice(0, 1) ?? [],
+    });
+    assert.match(text, /kWh consumati: 210,0/);
+    assert.match(text, /€\/kWh: n\.d\./);
+    assert.match(text, /Totale: n\.d\./);
   });
 });

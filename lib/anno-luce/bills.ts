@@ -69,8 +69,14 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
   const periodFrom = parseIsoDate(value.period_from);
   const periodTo = parseIsoDate(value.period_to);
   const kwh = finitePositive(value.kwh);
-  const eur = typeof value.eur === "number" && Number.isFinite(value.eur) && value.eur >= 0 ? value.eur : null;
-  if (!periodFrom || !periodTo || periodFrom > periodTo || kwh == null || eur == null) return null;
+  const eurMissing = value.eur == null || value.eur === "";
+  const eur =
+    eurMissing
+      ? null
+      : typeof value.eur === "number" && Number.isFinite(value.eur) && value.eur >= 0
+        ? value.eur
+        : undefined;
+  if (!periodFrom || !periodTo || periodFrom > periodTo || kwh == null || eur === undefined) return null;
   const monthly = Array.isArray(value.monthly_kwh)
     ? value.monthly_kwh
         .map((item) => {
@@ -139,20 +145,21 @@ function splitBill(bill: AnnoLucePastBillInput) {
   if (!(weightSum > 0)) return [];
   return months.map((month, index) => {
     const kwh = (bill.kwh * weights[index]!) / weightSum;
-    const eur = bill.kwh > 0 ? (bill.eur * kwh) / bill.kwh : 0;
+    const eur = bill.eur == null ? null : bill.kwh > 0 ? (bill.eur * kwh) / bill.kwh : 0;
     return { month, kwh, eur, ripartito };
   });
 }
 
 /** Calendar months from real bills, summed when two bills touch the same month. */
 export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, beforeMonth?: string | null): AnnoLucePastMonth[] {
-  const byMonth = new Map<string, { kwh: number; eur: number; ripartito: boolean }>();
+  const byMonth = new Map<string, { kwh: number; eur: number; eurKnown: boolean; ripartito: boolean }>();
   for (const bill of sanitizePastBills(bills)) {
     for (const part of splitBill(bill)) {
       if (beforeMonth && part.month >= beforeMonth) continue;
-      const current = byMonth.get(part.month) ?? { kwh: 0, eur: 0, ripartito: false };
+      const current = byMonth.get(part.month) ?? { kwh: 0, eur: 0, eurKnown: true, ripartito: false };
       current.kwh += part.kwh;
-      current.eur += part.eur;
+      if (part.eur == null) current.eurKnown = false;
+      else if (current.eurKnown) current.eur += part.eur;
       current.ripartito = current.ripartito || part.ripartito;
       byMonth.set(part.month, current);
     }
@@ -161,20 +168,22 @@ export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, 
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([yearMonth, value]) => {
       const start = `${yearMonth}-01`;
+      const eur = value.eurKnown ? Math.round(value.eur * 100) / 100 : null;
       return {
         start,
         yearMonth,
         label: monthCardIt(start),
         labelLong: monthLongIt(start),
         kwh: Math.round(value.kwh * 1000) / 1000,
-        eur: Math.round(value.eur * 100) / 100,
-        eurPerKwh: value.kwh > 0 ? value.eur / value.kwh : 0,
+        eur,
+        eurPerKwh: eur != null && value.kwh > 0 ? value.eur / value.kwh : null,
         ripartito: value.ripartito,
       };
     });
 }
 
-export function formatBillEurPerKwh(eurPerKwh: number) {
+export function formatBillEurPerKwh(eurPerKwh: number | null) {
+  if (eurPerKwh == null) return "n.d.";
   return `${eurPerKwh.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/kWh`;
 }
 

@@ -43,7 +43,7 @@ export function AnnoLuceBillsForm({
     <section className="mt-8 rounded-xl border border-neutral-200 p-3.5 dark:border-neutral-800">
       <h2 className="text-sm font-semibold">Bollette reali</h2>
       <p className="mt-1 text-sm leading-snug text-neutral-500">
-        Aggiungi le bollette già pagate. Nel totale in euro escludi il canone RAI. Se la bolletta copre più mesi, puoi indicare i kWh di ogni mese.
+        Aggiungi le bollette già pagate. Nel totale in euro escludi il canone RAI. Se non conosci il prezzo, lascia vuoto il totale in euro. Se la bolletta copre più mesi, puoi indicare i kWh di ogni mese.
       </p>
       {rows.length > 0 ? (
         <ul className="mt-3 space-y-1.5 text-sm">
@@ -51,7 +51,9 @@ export function AnnoLuceBillsForm({
             <li key={bill.id ?? `${bill.period_from}-${bill.period_to}`} className="flex items-baseline justify-between gap-3">
               <span>
                 {bill.period_from} – {bill.period_to}: {bill.kwh.toLocaleString("it-IT")} kWh,{" "}
-                {bill.eur.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €
+                {bill.eur == null
+                  ? "n.d."
+                  : `${bill.eur.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
               </span>
               <button
                 type="button"
@@ -77,13 +79,14 @@ export function AnnoLuceBillsForm({
               const [month, value] = part.split(":");
               return { month: month?.trim() ?? "", kwh: Number(String(value ?? "").replace(",", ".")) };
             });
+          const euro = eur.trim() ? Number(eur.replace(",", ".")) : null;
           void save([
             ...rows,
             {
               period_from: from,
               period_to: to,
               kwh: Number(kwh.replace(",", ".")),
-              eur: Number(eur.replace(",", ".")),
+              eur: euro,
               monthly_kwh: monthly.length > 0 ? monthly : undefined,
             },
           ]);
@@ -102,8 +105,8 @@ export function AnnoLuceBillsForm({
           <input className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-950" inputMode="decimal" value={kwh} onChange={(event) => setKwh(event.target.value)} required />
         </label>
         <label className="text-sm">
-          Totale € senza canone RAI
-          <input className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-950" inputMode="decimal" value={eur} onChange={(event) => setEur(event.target.value)} required />
+          Totale € senza canone RAI, facoltativo
+          <input className="mt-1 w-full rounded-md border border-neutral-300 px-2 py-1.5 dark:border-neutral-700 dark:bg-neutral-950" inputMode="decimal" value={eur} onChange={(event) => setEur(event.target.value)} />
         </label>
         <label className="text-sm sm:col-span-2">
           kWh per mese, facoltativo (es. 2026-10:285,333)
