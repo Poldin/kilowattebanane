@@ -4,6 +4,8 @@ import {
   ANNO_LUCE_MAX_CUSTOM_OFFERS,
   ANNO_LUCE_MAX_OFFERS,
   ANNO_LUCE_METHOD_NOTE_MAX,
+  ANNO_LUCE_NOTE_MAX_COUNT,
+  ANNO_LUCE_NOTE_MAX_LENGTH,
   sanitizeEstimateText,
 } from "@/lib/anno-luce/selection";
 import {
@@ -154,12 +156,12 @@ const consumptionAndPreferenceFields = {
     .optional()
     .describe("Ignored. The highlighted contract is always the cheapest after the soft fixed/variable tolerance."),
   offer_notes: z
-    .record(z.string(), z.array(z.string().max(180)).max(5))
+    .record(z.string(), z.array(z.string().max(ANNO_LUCE_NOTE_MAX_LENGTH)).max(ANNO_LUCE_NOTE_MAX_COUNT))
     .refine((notes) => Object.keys(notes).length <= ANNO_LUCE_MAX_OFFERS + ANNO_LUCE_MAX_CUSTOM_OFFERS + 2, {
       message: "Too many offer_notes keys.",
     })
     .optional()
-    .describe("Short plain-text notes for each offer, keyed by offer code, custom offer id, or `current`. Review them with the user after every update."),
+    .describe("Plain-text notes for each offer, keyed by offer code, custom offer id, or `current`. Up to 20 notes per offer. Each note is capped at 2000 characters as a technical safeguard. Review them with the user after every update."),
   method_note: z
     .string()
     .max(ANNO_LUCE_METHOD_NOTE_MAX)

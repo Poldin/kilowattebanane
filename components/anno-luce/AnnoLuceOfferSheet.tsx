@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { CompareOfferScheda } from "@/components/offerte/CompareOfferScheda";
 import { offerLabel } from "@/components/anno-luce/offer-style";
-import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
+import { customOfferSheetRows, isCustomOffer } from "@/lib/anno-luce/offer-sheet";
+import type { AnnoLuceCustomOfferInput, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 import type { OfferteCompareProfile } from "@/lib/offerte/compare-profile";
 
 type SheetState =
@@ -14,15 +15,20 @@ type SheetState =
 
 export function AnnoLuceOfferSheet({
   offer,
+  customOffer = null,
+  notes = [],
   onClose,
 }: {
   offer: AnnoLuceOfferForecast;
+  customOffer?: AnnoLuceCustomOfferInput | null;
+  notes?: string[];
   onClose: () => void;
 }) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const custom = isCustomOffer(offer);
   const [sheet, setSheet] = useState<SheetState>({ status: "loading" });
-  const code = offer.offerCode?.trim() ?? "";
+  const code = custom ? "" : (offer.offerCode?.trim() ?? "");
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -39,7 +45,7 @@ export function AnnoLuceOfferSheet({
   }, [onClose]);
 
   useEffect(() => {
-    if (!code) return;
+    if (custom || !code) return;
     const controller = new AbortController();
     fetch(`/api/stima-luce/offer-sheet?cod=${encodeURIComponent(code)}`, { signal: controller.signal })
       .then(async (response) => {
@@ -79,13 +85,25 @@ export function AnnoLuceOfferSheet({
         setSheet({ status: "error", message: "Non riesco a caricare la scheda di questa offerta." });
       });
     return () => controller.abort();
-  }, [code, offer.highlights, offer.name, offer.seller, offer.unavailable]);
+  }, [code, custom, offer.highlights, offer.name, offer.seller, offer.unavailable]);
 
   const highlights =
     sheet.status === "ok" || sheet.status === "unavailable" ? sheet.highlights : offer.highlights;
-  const title = sheet.status === "ok" ? sheet.profile.nome : sheet.status === "unavailable" ? sheet.name : offerLabel(offer);
-  const seller =
-    sheet.status === "ok" ? sheet.profile.venditore : sheet.status === "unavailable" ? sheet.seller : offer.seller;
+  const title = custom
+    ? offer.name
+    : sheet.status === "ok"
+      ? sheet.profile.nome
+      : sheet.status === "unavailable"
+        ? sheet.name
+        : offerLabel(offer);
+  const seller = custom
+    ? (customOffer?.seller ?? offer.seller)
+    : sheet.status === "ok"
+      ? sheet.profile.venditore
+      : sheet.status === "unavailable"
+        ? sheet.seller
+        : offer.seller;
+  const customRows = custom ? customOfferSheetRows(offer, customOffer) : [];
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
@@ -113,44 +131,74 @@ export function AnnoLuceOfferSheet({
           </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {sheet.status === "unavailable" || (offer.unavailable && sheet.status !== "ok" && sheet.status !== "error") ? (
-            <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-              {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
-            </p>
-          ) : null}
-          {sheet.status === "loading" ? (
-            <p className="text-sm text-neutral-500">Carico la scheda…</p>
-          ) : null}
-          {sheet.status === "error" ? (
-            <p className="text-sm text-neutral-600 dark:text-neutral-400">{sheet.message}</p>
-          ) : null}
-          {highlights.length > 0 ? (
-            <section className="mb-5">
-              <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">
-                Highlights di Kilowatt e Banane
-              </h3>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-snug">
-                {highlights.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {sheet.status === "ok" ? (
-            <CompareOfferScheda
-              scheda={sheet.profile.scheda}
-              dettaglio={sheet.profile.dettaglio}
-              className="space-y-5"
-            />
-          ) : null}
-          {sheet.status === "unavailable" || sheet.status === "error" ? (
-            <StoredOfferFacts offer={offer} />
-          ) : null}
-          {code ? (
-            <p className="mt-8 border-t border-neutral-200 pt-4 text-xs break-all text-neutral-400 dark:border-neutral-800">
-              Codice offerta {code}
-            </p>
-          ) : null}
+          {custom ? (
+            <>
+              <p className="mb-4 text-sm text-neutral-500">Inserita dall&apos;agente</p>
+              {customRows.length > 0 ? (
+                <dl className="space-y-2 text-sm">
+                  {customRows.map((row) => (
+                    <div key={row.label} className="flex items-baseline justify-between gap-3">
+                      <dt className="text-neutral-500">{row.label}</dt>
+                      <dd className="text-right font-medium">{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+              {notes.length > 0 ? (
+                <section className="mt-5">
+                  <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">
+                    Tieni presente che
+                  </h3>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-snug">
+                    {notes.map((note) => (
+                      <li key={note}>{note}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {sheet.status === "unavailable" || (offer.unavailable && sheet.status !== "ok" && sheet.status !== "error") ? (
+                <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                  {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
+                </p>
+              ) : null}
+              {sheet.status === "loading" ? (
+                <p className="text-sm text-neutral-500">Carico la scheda…</p>
+              ) : null}
+              {sheet.status === "error" ? (
+                <p className="text-sm text-neutral-600 dark:text-neutral-400">{sheet.message}</p>
+              ) : null}
+              {highlights.length > 0 ? (
+                <section className="mb-5">
+                  <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">
+                    Highlights di Kilowatt e Banane
+                  </h3>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-snug">
+                    {highlights.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              {sheet.status === "ok" ? (
+                <CompareOfferScheda
+                  scheda={sheet.profile.scheda}
+                  dettaglio={sheet.profile.dettaglio}
+                  className="space-y-5"
+                />
+              ) : null}
+              {sheet.status === "unavailable" || sheet.status === "error" ? (
+                <StoredOfferFacts offer={offer} />
+              ) : null}
+              {code ? (
+                <p className="mt-8 border-t border-neutral-200 pt-4 text-xs break-all text-neutral-400 dark:border-neutral-800">
+                  Codice offerta {code}
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -1,9 +1,15 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnnoLuceOfferSheet } from "@/components/anno-luce/AnnoLuceOfferSheet";
-import { canOpenOfferSheet } from "@/lib/anno-luce/offer-sheet";
+import {
+  canOpenOfferSheet,
+  customOfferHighlights,
+  customOfferInputFor,
+  isCustomOffer,
+  portaleOfferHighlights,
+} from "@/lib/anno-luce/offer-sheet";
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceParamsPanel } from "@/components/anno-luce/AnnoLuceParamsPanel";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
@@ -27,7 +33,12 @@ import {
   previewComparedOffers,
 } from "@/lib/anno-luce/selection";
 import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
-import type { AnnoLuceForecast, AnnoLuceMonthBreakdown, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
+import type {
+  AnnoLuceCustomOfferInput,
+  AnnoLuceForecast,
+  AnnoLuceMonthBreakdown,
+  AnnoLuceOfferForecast,
+} from "@/lib/anno-luce/types";
 
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 const euro2 = new Intl.NumberFormat("it-IT", {
@@ -108,6 +119,7 @@ export function AnnoLuceStudio({
       if (b.role === "current") return -1;
       return a.annualEur - b.annualEur;
     });
+  const watched = chosen ? [chosen, ...others] : others;
   const marketColorIndex = (offer: AnnoLuceOfferForecast) =>
     Math.max(
       0,
@@ -119,8 +131,12 @@ export function AnnoLuceStudio({
     return a.annualEur - b.annualEur;
   });
   const annualCost = (offer: AnnoLuceOfferForecast) => offer.annualEur;
-  const visibleOthers = previewComparedOffers(others, moreOffersOpen, annualCost);
-  const hiddenOthers = hiddenComparedCount(others, visibleOthers);
+  const previewWatched = previewComparedOffers(watched, moreOffersOpen, annualCost);
+  const visibleWatched =
+    chosen && !previewWatched.some((offer) => offerKey(offer) === offerKey(chosen))
+      ? [chosen, ...previewWatched]
+      : previewWatched;
+  const hiddenWatched = hiddenComparedCount(watched, visibleWatched);
   const chartOffers = chartSeriesOffers(pricedOffers);
   const visibleRanked = previewComparedOffers(ranked, moreTableOpen, annualCost);
   const hiddenRanked = hiddenComparedCount(ranked, visibleRanked);
@@ -149,11 +165,6 @@ export function AnnoLuceStudio({
     mcpInstructions: mode === "owner" && forecastId ? annoLuceOwnedCopyInstructions(forecastId) : null,
     includeNotes: showNotes,
   });
-
-  const savings =
-    chosen && forecast.current && offerKey(chosen) !== offerKey(forecast.current)
-      ? forecast.current.annualEur - chosen.annualEur
-      : null;
 
   return (
     <article>
@@ -212,44 +223,17 @@ export function AnnoLuceStudio({
         </div>
       ) : null}
 
-      {chosen ? (
-        <section className="mt-6">
-          <p className="text-[22px] font-normal leading-snug tracking-tight">
-            Con <span className="font-bold whitespace-nowrap">{offerLabel(chosen)}</span> spenderai{" "}
-            <span className="font-bold tabular-nums">{euroHero(chosen.annualEur)}</span>
-          </p>
-          {chosen.unavailable ? (
-            <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900">
-              {chosen.unavailableReason ?? "Questa offerta non è più sul mercato."}
-            </p>
-          ) : null}
+      {watched.length > 0 ? (
+        <section className="mt-10">
+          <h2 className="text-2xl font-semibold tracking-tight">Contratti da tenere d&apos;occhio</h2>
           {softPricePreferenceActive(forecast.input ?? {}) && priceTypeGapSentence(forecast.priceTypeGap) ? (
             <p className="mt-2 text-sm leading-snug text-neutral-500">{priceTypeGapSentence(forecast.priceTypeGap)}</p>
           ) : null}
           {forecast.input?.avoid_early_termination_fee === true ? (
             <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
           ) : null}
-          {chosen.custom ? (
-            <p className="mt-2 text-sm leading-snug text-neutral-500">Inserita dall&apos;agente</p>
-          ) : null}
-          <OfferConstraintFlags offer={chosen} />
-          {savings != null && forecast.current ? (
-            <p className="mt-2 inline-block rounded-lg bg-[#f4f7f5] px-2.5 py-1.5 text-sm leading-snug text-[#165b44]">
-              <b className="font-semibold">
-                {euro0.format(Math.abs(Math.round(savings)))} € {savings >= 0 ? "in meno" : "in più"}
-              </b>{" "}
-              rispetto al tuo contratto attuale, che costerebbe {euroHero(forecast.current.annualEur)}
-            </p>
-          ) : null}
-          <OfferNotes offer={chosen} showNotes={showNotes} onOpenSheet={() => setSheetOffer(chosen)} />
-        </section>
-      ) : null}
-
-      {others.length > 0 ? (
-        <section className="mt-10">
-          <h2 className="text-2xl font-semibold tracking-tight">Altri contratti di interesse</h2>
           <div className="mt-3 space-y-2">
-            {visibleOthers.map((offer, index) => {
+            {visibleWatched.map((offer, index) => {
               const key = offerKey(offer);
               const open = openOfferKey === key;
               const toneIndex = colorIndex(offer);
@@ -288,7 +272,11 @@ export function AnnoLuceStudio({
                           {offer.unavailableReason ?? "Questa offerta non è più sul mercato."}
                         </p>
                       ) : null}
+                      {offer.custom ? (
+                        <p className="mb-2 text-sm leading-snug text-neutral-500">Inserita dall&apos;agente</p>
+                      ) : null}
                       <OfferConstraintFlags offer={offer} />
+                      <OfferCardHighlights offer={offer} customOffers={forecast.input?.custom_offers} />
                       <OfferNotes offer={offer} showNotes={showNotes} onOpenSheet={() => setSheetOffer(offer)} />
                       {(!showNotes || !(offer.notes ?? []).length) && !canOpenOfferSheet(offer) ? (
                         <p className="text-sm text-neutral-600 dark:text-neutral-400">
@@ -304,14 +292,14 @@ export function AnnoLuceStudio({
               );
             })}
           </div>
-          {comparedOfferTotal(others) > 10 ? (
+          {comparedOfferTotal(watched) > 10 ? (
             <button
               type="button"
               onClick={() => setMoreOffersOpen((open) => !open)}
               aria-expanded={moreOffersOpen}
               className="mt-3 text-sm text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
             >
-              {moreOffersOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenOthers)}
+              {moreOffersOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenWatched)}
             </button>
           ) : null}
         </section>
@@ -456,8 +444,63 @@ export function AnnoLuceStudio({
           ) : null}
         </div>
       </section>
-      {sheetOffer ? <AnnoLuceOfferSheet offer={sheetOffer} onClose={() => setSheetOffer(null)} /> : null}
+      {sheetOffer ? (
+        <AnnoLuceOfferSheet
+          offer={sheetOffer}
+          customOffer={customOfferInputFor(sheetOffer, forecast.input?.custom_offers)}
+          notes={showNotes ? (sheetOffer.notes ?? []) : []}
+          onClose={() => setSheetOffer(null)}
+        />
+      ) : null}
     </article>
+  );
+}
+
+function OfferCardHighlights({
+  offer,
+  customOffers,
+}: {
+  offer: AnnoLuceOfferForecast;
+  customOffers?: AnnoLuceCustomOfferInput[];
+}) {
+  const custom = isCustomOffer(offer);
+  const stored = custom
+    ? customOfferHighlights(offer, customOfferInputFor(offer, customOffers))
+    : portaleOfferHighlights(offer.highlights);
+  const [fetched, setFetched] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (custom || stored.length > 0) return;
+    const code = offer.offerCode?.trim();
+    if (!code) return;
+    const controller = new AbortController();
+    fetch(`/api/stima-luce/offer-sheet?cod=${encodeURIComponent(code)}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = (await response.json()) as { highlights?: string[] };
+        setFetched(data.highlights ?? []);
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setFetched([]);
+      });
+    return () => controller.abort();
+  }, [custom, offer.offerCode, stored.length]);
+
+  const highlights = stored.length > 0 ? stored : portaleOfferHighlights(fetched ?? []);
+  if (highlights.length === 0) return null;
+  return (
+    <div className="mt-3">
+      {custom ? null : (
+        <p className="text-xs font-medium uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">
+          Highlights di Kilowatt e Banane
+        </p>
+      )}
+      <ul className={`list-disc space-y-1 pl-5 text-sm leading-snug text-neutral-700 dark:text-neutral-300 ${custom ? "" : "mt-2"}`}>
+        {highlights.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

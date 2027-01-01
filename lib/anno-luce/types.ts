@@ -113,7 +113,7 @@ export type AnnoLuceInput = {
   excluded_offer_codes?: string[];
   /** Platform suggestion codes from the last compute. Not an agent list. */
   platform_offer_codes?: string[];
-  /** Short "Tieni presente che" notes keyed by offer code or `current`. */
+  /** "Tieni presente che" notes keyed by offer code or `current`. Up to 20 per offer. */
   offer_notes?: Record<string, string[]>;
   /** Short agent explanation of the consumption source or method. Private, like offer notes. */
   method_note?: string;

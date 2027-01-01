@@ -7,8 +7,9 @@ export const ANNO_LUCE_MAX_OFFERS = 10;
 export const ANNO_LUCE_MAX_CUSTOM_OFFERS = 50;
 export const ANNO_LUCE_UI_PREVIEW = 10;
 export const ANNO_LUCE_DEFAULT_COMPARED = 3;
-export const ANNO_LUCE_NOTE_MAX_COUNT = 5;
-export const ANNO_LUCE_NOTE_MAX_LENGTH = 180;
+export const ANNO_LUCE_NOTE_MAX_COUNT = 20;
+/** Technical safeguard against abuse. Offer notes are otherwise unlimited in length. */
+export const ANNO_LUCE_NOTE_MAX_LENGTH = 2000;
 export const ANNO_LUCE_CURRENT_KEY = "current";
 
 export function parseHorizonMonths(raw: unknown): number {
