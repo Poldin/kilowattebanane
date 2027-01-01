@@ -31,6 +31,8 @@ import {
   hiddenComparedCount,
   moreOffersLabel,
   previewComparedOffers,
+  sortWatchedOffers,
+  watchedOfferCost,
 } from "@/lib/anno-luce/selection";
 import type {
   AnnoLuceCustomOfferInput,
@@ -111,14 +113,7 @@ export function AnnoLuceStudio({
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
   const showNotes = mode === "owner" || mode === "history";
   const chosen = chosenOffer(forecast);
-  const others = offers
-    .filter((offer) => !chosen || offerKey(offer) !== offerKey(chosen))
-    .toSorted((a, b) => {
-      if (a.role === "current") return 1;
-      if (b.role === "current") return -1;
-      return a.annualEur - b.annualEur;
-    });
-  const watched = chosen ? [chosen, ...others] : others;
+  const watched = sortWatchedOffers(offers);
   const marketColorIndex = (offer: AnnoLuceOfferForecast) =>
     Math.max(
       0,
@@ -130,10 +125,10 @@ export function AnnoLuceStudio({
     return a.annualEur - b.annualEur;
   });
   const annualCost = (offer: AnnoLuceOfferForecast) => offer.annualEur;
-  const previewWatched = previewComparedOffers(watched, moreOffersOpen, annualCost);
+  const previewWatched = previewComparedOffers(watched, moreOffersOpen, watchedOfferCost);
   const visibleWatched =
     chosen && !previewWatched.some((offer) => offerKey(offer) === offerKey(chosen))
-      ? [chosen, ...previewWatched]
+      ? sortWatchedOffers([...previewWatched, chosen])
       : previewWatched;
   const hiddenWatched = hiddenComparedCount(watched, visibleWatched);
   const chartOffers = chartSeriesOffers(pricedOffers);
