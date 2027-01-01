@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnnoLuceOfferSheet } from "@/components/anno-luce/AnnoLuceOfferSheet";
 import {
   canOpenOfferSheet,
@@ -116,6 +116,7 @@ export function AnnoLuceStudio({
   const [openOfferKey, setOpenOfferKey] = useState<string | null>(null);
   const [sheetOffer, setSheetOffer] = useState<AnnoLuceOfferForecast | null>(null);
   const [moreOffersOpen, setMoreOffersOpen] = useState(false);
+  const monthRowRef = useRef<HTMLDivElement>(null);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
   const showNotes = mode === "owner" || mode === "history";
@@ -141,6 +142,16 @@ export function AnnoLuceStudio({
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
   const periodBounds =
     firstMonth && lastMonth ? headingPeriodBounds(firstMonth.start, lastMonth.start) : null;
+
+  useLayoutEffect(() => {
+    const row = monthRowRef.current;
+    if (!row) return;
+    const current = row.querySelector<HTMLElement>("[data-stima-current-month]");
+    if (!current) return;
+    const rowBox = row.getBoundingClientRect();
+    const cardBox = current.getBoundingClientRect();
+    row.scrollLeft += cardBox.left - rowBox.left;
+  }, [pastMonths.length, firstMonth?.start]);
 
   const copyText = annoLuceCopyMarkdown({
     pageUrl:
@@ -304,7 +315,10 @@ export function AnnoLuceStudio({
 
       <section className="mt-10">
         <h2 className="text-2xl font-semibold tracking-tight">Mese per mese</h2>
-        <div className="mt-3 flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]">
+        <div
+          ref={monthRowRef}
+          className="mt-3 flex items-start gap-3 overflow-x-auto overscroll-x-contain pb-2 [-webkit-overflow-scrolling:touch]"
+        >
           {pastMonths.map((month) => (
             <PastMonthCard key={month.start} month={month} />
           ))}
@@ -489,79 +503,101 @@ function MonthCashCard({
   const hiddenOthers = hiddenComparedCount(otherOffers, visibleOthers);
   const bestEur = bestMonth?.eur ?? null;
   const breakdown = bestMonth?.breakdown;
+  const eurPerKwh = bestEur != null && kwh > 0 ? bestEur / kwh : null;
+  const total =
+    bestEur == null
+      ? "—"
+      : `€${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(bestEur))}`;
 
   return (
     <article
-      className={`w-[232px] shrink-0 self-start overflow-hidden rounded-xl border ${
+      data-stima-current-month={cardIndex === 0 ? "" : undefined}
+      className={`w-[232px] shrink-0 self-start overflow-hidden rounded-xl border bg-white dark:bg-neutral-950 ${
         marked
           ? "border-dashed border-neutral-300 opacity-90 dark:border-neutral-700"
-          : "border-neutral-200 dark:border-neutral-800"
+          : "border-neutral-300 dark:border-neutral-700"
       }`}
     >
       <MonthArt month={monthNumber} label={monthCardIt(monthStart)} alt={monthLabel} cardIndex={cardIndex} />
       <div className="px-3 py-2.5">
-        {marked ? (
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-400">Stima</p>
-        ) : null}
+        <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-800 dark:text-neutral-100">
+          Stima
+        </p>
+        <dl className="mt-2 space-y-1 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">kWh stimati</dt>
+            <dd className="font-medium tabular-nums">{formatBillKwh(kwh)}</dd>
+          </div>
+        </dl>
         {best ? (
-          <div className="mb-1 min-w-0">
+          <div className="mt-1.5 min-w-0">
             <OfferBadge offer={best} index={bestIndex} />
           </div>
         ) : null}
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-2xl font-semibold tabular-nums">{bestEur == null ? "—" : euroHero(bestEur)}</p>
-          <p className="text-sm tabular-nums text-neutral-500">{kwh0.format(kwh)} kWh</p>
-        </div>
-        {breakdown ? (
-          <div className="mt-1">
-            <button
-              type="button"
-              onClick={() => setOpen((current) => !current)}
-              aria-expanded={open}
-              className="inline-flex items-center gap-0.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-            >
-              Dettaglio
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
-            </button>
-            {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
+        <dl className="mt-1.5 space-y-1 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">€/kWh</dt>
+            <dd className="font-medium tabular-nums">{eurPerKwh == null ? "—" : formatBillEurPerKwh(eurPerKwh)}</dd>
           </div>
-        ) : null}
-        {visibleOthers.map((offer, offerIndex) => {
-          const eur = offer.months[cardIndex]?.eur ?? 0;
-          const delta = bestEur == null ? null : eur - bestEur;
-          const index =
-            offer.role === "current"
-              ? 0
-              : Math.max(
-                  0,
-                  offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
-                );
-          return (
-            <div
-              key={offerKey(offer)}
-              className={`flex min-w-0 items-center justify-between gap-1.5 ${
-                offerIndex === 0 && open ? "mt-2" : "mt-1"
-              }`}
-            >
-              <OfferBadge offer={offer} index={index} />
-              {delta == null ? null : (
-                <span className="shrink-0 text-xs tabular-nums text-neutral-500">
-                  {delta >= 0 ? "+" : "−"}
-                  {Math.abs(delta) < 1 ? euroExact(Math.abs(delta)) : euroHero(Math.abs(delta))}
-                </span>
-              )}
-            </div>
-          );
-        })}
-        {collapseOthers && comparedOfferTotal(otherOffers) > 10 ? (
-          <button
-            type="button"
-            onClick={() => setMoreOpen((current) => !current)}
-            aria-expanded={moreOpen}
-            className="mt-1 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-          >
-            {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
-          </button>
+          <div className="flex items-baseline justify-between gap-2">
+            <dt className="text-neutral-500">totale €</dt>
+            <dd className="text-lg font-semibold tabular-nums">{total}</dd>
+          </div>
+        </dl>
+        {breakdown || visibleOthers.length > 0 ? (
+          <div className="mt-2 border-t border-neutral-200 pt-1.5 dark:border-neutral-800">
+            {breakdown ? (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setOpen((current) => !current)}
+                  aria-expanded={open}
+                  className="inline-flex items-center gap-0.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                >
+                  Dettaglio
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+                </button>
+                {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
+              </div>
+            ) : null}
+            {visibleOthers.map((offer, offerIndex) => {
+              const eur = offer.months[cardIndex]?.eur ?? 0;
+              const delta = bestEur == null ? null : eur - bestEur;
+              const index =
+                offer.role === "current"
+                  ? 0
+                  : Math.max(
+                      0,
+                      offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
+                    );
+              return (
+                <div
+                  key={offerKey(offer)}
+                  className={`flex min-w-0 items-center justify-between gap-1.5 ${
+                    offerIndex === 0 && !breakdown ? "" : "mt-1"
+                  }`}
+                >
+                  <OfferBadge offer={offer} index={index} />
+                  {delta == null ? null : (
+                    <span className="shrink-0 text-xs tabular-nums text-neutral-500">
+                      {delta >= 0 ? "+" : "−"}
+                      {Math.abs(delta) < 1 ? euroExact(Math.abs(delta)) : euroHero(Math.abs(delta))}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            {collapseOthers && comparedOfferTotal(otherOffers) > 10 ? (
+              <button
+                type="button"
+                onClick={() => setMoreOpen((current) => !current)}
+                aria-expanded={moreOpen}
+                className="mt-1 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+              >
+                {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </article>
