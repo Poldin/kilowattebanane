@@ -223,7 +223,7 @@ export function AnnoLuceStudio({
 
       {watched.length > 0 ? (
         <section className="mt-10">
-          <h2 className="text-2xl font-semibold tracking-tight">Contratti da tenere d&apos;occhio</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Contratti per te da tenere d&apos;occhio</h2>
           <div className="mt-3 space-y-2">
             {visibleWatched.map((offer, index) => {
               const key = offerKey(offer);
@@ -252,8 +252,13 @@ export function AnnoLuceStudio({
                         {offer.unavailable ? " · non più sul mercato" : ""}
                       </span>
                     </span>
-                    <span className="text-[17px] font-semibold tabular-nums">
+                    <span className="flex flex-col items-end">
+                      {offer.priced === false || offer.months.length === 0 ? null : (
+                        <span className="text-[11px] text-neutral-500">spenderai</span>
+                      )}
+                      <span className="text-[17px] font-semibold tabular-nums">
                         {offer.priced === false || offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
+                      </span>
                     </span>
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>
