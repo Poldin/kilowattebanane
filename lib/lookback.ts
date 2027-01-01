@@ -668,10 +668,13 @@ export function formatDeltaPercent(changePercent: number): string {
   return "±0%";
 }
 
+/** Absolute % change at which a price-delta badge leaves the neutral tone. */
+export const PRICE_DELTA_TONE_THRESHOLD_PCT = 5;
+
 export function deltaPercentTone(
   changePercent: number,
 ): "expensive" | "cheap" | "mid" {
-  if (changePercent >= 5) return "expensive";
-  if (changePercent <= -5) return "cheap";
+  if (changePercent >= PRICE_DELTA_TONE_THRESHOLD_PCT) return "expensive";
+  if (changePercent <= -PRICE_DELTA_TONE_THRESHOLD_PCT) return "cheap";
   return "mid";
 }

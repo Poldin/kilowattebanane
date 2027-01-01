@@ -24,8 +24,8 @@ const DELTA_BADGE = {
     color: "#B91C1C",
   },
   cheap: {
-    backgroundColor: "rgba(245, 213, 71, 0.3)",
-    color: "#111111",
+    backgroundColor: "rgba(22, 91, 68, 0.15)",
+    color: "#165B44",
   },
   mid: {
     backgroundColor: "#F5F5F5",
