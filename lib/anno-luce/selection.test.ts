@@ -12,6 +12,8 @@ import {
 } from "@/lib/anno-luce/selection";
 import type { AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 import { fixtureForecast } from "@/lib/anno-luce/fixture";
+import { forecastParameterFields } from "@/lib/mcp/anno-luce-inputs";
+import { z } from "zod";
 import { distributeConsumption } from "@/lib/anno-luce/profiles";
 import { buildWindowMonths } from "@/lib/anno-luce/window";
 import { alignStoredForecastInput } from "@/lib/anno-luce/update-input";
@@ -24,14 +26,29 @@ describe("horizon and notes", () => {
     assert.equal(parseHorizonMonths(40), 24);
   });
 
-  it("keeps notes plain, short and few", () => {
+  it("keeps notes plain, allows longer text, and caps each offer at 20 notes", () => {
     const notes = sanitizeOfferNotes({
-      ABC12345: ["  Prezzo fisso.  ", "<b>no</b>", "x".repeat(200), "a", "b", "c", "d"],
+      ABC12345: [
+        "  Prezzo fisso.  ",
+        "<b>no</b>",
+        "x".repeat(200),
+        "y".repeat(2100),
+        ...Array.from({ length: 20 }, (_, index) => `nota ${index}`),
+      ],
     });
-    assert.equal(notes.ABC12345?.length, 5);
+    assert.equal(notes.ABC12345?.length, 20);
     assert.equal(notes.ABC12345?.[0], "Prezzo fisso.");
     assert.equal(notes.ABC12345?.[1], "no");
-    assert.equal(notes.ABC12345?.[2]?.length, 180);
+    assert.equal(notes.ABC12345?.[2]?.length, 200);
+    assert.equal(notes.ABC12345?.[3]?.length, 2000);
+  });
+
+  it("accepts 20 notes of 2000 characters in the MCP schema and rejects 21 notes", () => {
+    const schema = z.object(forecastParameterFields);
+    const notes = Array.from({ length: 20 }, () => "n".repeat(2000));
+    assert.equal(schema.safeParse({ offer_notes: { ABC12345: notes } }).success, true);
+    assert.equal(schema.safeParse({ offer_notes: { ABC12345: [...notes, "extra"] } }).success, false);
+    assert.equal(schema.safeParse({ offer_notes: { ABC12345: ["n".repeat(2001)] } }).success, false);
   });
 
   it("keeps notes for the current contract and caps the number of offer keys", () => {

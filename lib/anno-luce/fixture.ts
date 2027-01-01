@@ -198,14 +198,14 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
     conditionsDurationMonths: 12,
   };
   const custom = {
-    ...makeOffer("compared", "Luce Casa Fissa", "", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, [], []),
+    ...makeOffer("compared", "Luce Casa Fissa", "Venditore Casa", "CUSTOM_FIXTURE01", 1290, 1290 / 1225, ["Prezzo inserito a mano."], []),
     source: "custom" as const,
     custom: true,
     addedBy: "agent" as const,
     conditionsDurationMonths: null,
     energyEurKwh: 0.12,
     pcvEurYear: 96,
-    seller: null,
+    seller: "Venditore Casa",
   };
   const current = makeOffer("current", "Contratto attuale", "Fornitore attuale", "CURRENT01", 1325, 1325 / 1225, [], []);
   return {
@@ -231,14 +231,20 @@ export function fixtureForecast(bestAnnual = 1225, bestName = "Dolomiti Fisso Lu
         {
           id: "CUSTOM_FIXTURE01",
           name: "Luce Casa Fissa",
+          seller: "Venditore Casa",
           price_type: "fixed",
+          band_structure: "monoraria",
           energy_eur_kwh: 0.12,
           pcv_eur_year: 96,
+          discount_eur: 20,
+          discount_kind: "year",
+          discount_expires_month: "2027-06",
         },
       ],
       offer_notes: {
         DOLOMITI120: chosen.notes,
         MARTELIUS20: martelius.notes,
+        CUSTOM_FIXTURE01: custom.notes,
       },
       method_note: "Storico 2026 del Portale Consumi, corretto per la nuova auto elettrica.",
       estimate_notes: "Ad agosto la casa resta vuota per due settimane.",
