@@ -32,7 +32,6 @@ import {
   moreOffersLabel,
   previewComparedOffers,
 } from "@/lib/anno-luce/selection";
-import { ANNO_LUCE_FEE_DISCLAIMER, priceTypeGapSentence, softPricePreferenceActive } from "@/lib/anno-luce/preferences";
 import type {
   AnnoLuceCustomOfferInput,
   AnnoLuceForecast,
@@ -225,12 +224,6 @@ export function AnnoLuceStudio({
       {watched.length > 0 ? (
         <section className="mt-10">
           <h2 className="text-2xl font-semibold tracking-tight">Contratti da tenere d&apos;occhio</h2>
-          {softPricePreferenceActive(forecast.input ?? {}) && priceTypeGapSentence(forecast.priceTypeGap) ? (
-            <p className="mt-2 text-sm leading-snug text-neutral-500">{priceTypeGapSentence(forecast.priceTypeGap)}</p>
-          ) : null}
-          {forecast.input?.avoid_early_termination_fee === true ? (
-            <p className="mt-2 text-sm leading-snug text-neutral-500">{ANNO_LUCE_FEE_DISCLAIMER}</p>
-          ) : null}
           <div className="mt-3 space-y-2">
             {visibleWatched.map((offer, index) => {
               const key = offerKey(offer);
