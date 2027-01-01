@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
@@ -126,7 +125,6 @@ function ownedShell(options: {
         versions={options.versions}
         openVersionId={options.versions[options.versions.length - 1]?.id}
       />
-      <AnnoLuceDisclaimer />
     </>,
   );
 }

@@ -18,9 +18,15 @@ import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton"
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
 import { annoLuceOwnedCopyInstructions } from "@/lib/mcp/connect-prompt";
 import { MonthArt } from "@/components/anno-luce/MonthArt";
-import { OfferBadge, offerKey, offerLabel, offerTone } from "@/components/anno-luce/offer-style";
+import {
+  CurrentContractBadge,
+  OfferBadge,
+  offerKey,
+  offerLabel,
+  offerTone,
+  showCurrentContractBadge,
+} from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
-import { formatEstimateKwh } from "@/lib/anno-luce/params-panel";
 import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
@@ -106,9 +112,7 @@ export function AnnoLuceStudio({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [openOfferKey, setOpenOfferKey] = useState<string | null>(null);
   const [sheetOffer, setSheetOffer] = useState<AnnoLuceOfferForecast | null>(null);
-  const [tableOpen, setTableOpen] = useState(false);
   const [moreOffersOpen, setMoreOffersOpen] = useState(false);
-  const [moreTableOpen, setMoreTableOpen] = useState(false);
   const offers = useMemo(() => collectForecastOffers(forecast), [forecast]);
   const pricedOffers = offers.filter((offer) => offer.priced !== false && offer.months.length > 0);
   const showNotes = mode === "owner" || mode === "history";
@@ -120,11 +124,6 @@ export function AnnoLuceStudio({
       pricedOffers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
     );
   const colorIndex = (offer: AnnoLuceOfferForecast) => (offer.role === "current" ? 0 : marketColorIndex(offer));
-  const ranked = offers.toSorted((a, b) => {
-    if (a.unavailable !== b.unavailable) return a.unavailable ? 1 : -1;
-    return a.annualEur - b.annualEur;
-  });
-  const annualCost = (offer: AnnoLuceOfferForecast) => offer.annualEur;
   const previewWatched = previewComparedOffers(watched, moreOffersOpen, watchedOfferCost);
   const visibleWatched =
     chosen && !previewWatched.some((offer) => offerKey(offer) === offerKey(chosen))
@@ -132,13 +131,6 @@ export function AnnoLuceStudio({
       : previewWatched;
   const hiddenWatched = hiddenComparedCount(watched, visibleWatched);
   const chartOffers = chartSeriesOffers(pricedOffers);
-  const visibleRanked = previewComparedOffers(ranked, moreTableOpen, annualCost);
-  const hiddenRanked = hiddenComparedCount(ranked, visibleRanked);
-  const tableColumns = previewComparedOffers(
-    pricedOffers.toSorted((a, b) => a.annualEur - b.annualEur),
-    moreTableOpen,
-    annualCost,
-  );
   const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
   const firstMonth = forecast.window.months[0];
   const lastMonth = forecast.window.months[forecast.window.months.length - 1];
@@ -237,7 +229,10 @@ export function AnnoLuceStudio({
                     className="flex w-full items-center gap-2.5 px-3.5 py-3 text-left"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-medium">{offerLabel(offer)}</span>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[15px] font-medium">{offerLabel(offer)}</span>
+                        {showCurrentContractBadge(offer) ? <CurrentContractBadge /> : null}
+                      </span>
                       <span className="mt-0.5 block text-[13px] text-neutral-500">
                         {offer.role === "current"
                           ? currentSubtitle(offer)
@@ -331,110 +326,6 @@ export function AnnoLuceStudio({
           colorOffers={pricedOffers}
           note={chartSeriesNote(pricedOffers, chartOffers)}
         />
-      </section>
-
-      <section className="mt-10">
-        <h2 className="text-2xl font-semibold tracking-tight">Tabella comparativa</h2>
-        <div className="mt-3 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <div className="flex items-center justify-between border-b border-neutral-100 px-3.5 py-3 text-sm font-medium dark:border-neutral-900">
-            <span>Confronto dei contratti</span>
-            <button
-              type="button"
-              onClick={() => setTableOpen((open) => !open)}
-              aria-expanded={tableOpen}
-              className="inline-flex items-center gap-1 text-[13px] font-normal text-neutral-500"
-            >
-              {tableOpen ? "Nascondi i mesi" : "Mostra i mesi"}
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${tableOpen ? "rotate-180" : ""}`} />
-            </button>
-          </div>
-          <div className="overflow-x-auto">
-            {tableOpen ? (
-              <table className={`w-full text-left text-[11px] ${pricedOffers.length > 4 ? "min-w-[520px]" : "pr-1"}`}>
-                <thead>
-                  <tr className="text-neutral-500">
-                    <th className="px-1.5 py-1.5 font-medium">Mese</th>
-                    <th className="px-1.5 py-1.5 font-medium">kWh</th>
-                    {tableColumns.map((offer) => (
-                      <th key={offerKey(offer)} className="px-1.5 py-1.5 font-medium">
-                        <OfferBadge offer={offer} index={colorIndex(offer)} short />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-t border-neutral-100 dark:border-neutral-900">
-                    <td className="px-1.5 py-1.5 font-semibold">Totale</td>
-                    <td className="px-1.5 py-1.5 tabular-nums">{formatEstimateKwh(forecast.profile.annualKwh)}</td>
-                    {tableColumns.map((offer) => (
-                      <td key={offerKey(offer)} className="px-1.5 py-1.5 tabular-nums">
-                        {euroHero(offer.annualEur)}
-                      </td>
-                    ))}
-                  </tr>
-                  {forecast.window.months.map((month, index) => {
-                    const cheapest = monthCheapest(pricedOffers, index);
-                    const columns = tableColumns;
-                    return (
-                      <tr key={month.start} className="border-t border-neutral-100 dark:border-neutral-900">
-                        <td className="whitespace-nowrap px-1.5 py-1.5">{monthCardIt(month.start)}</td>
-                        <td className="px-1.5 py-1.5 tabular-nums">{formatEstimateKwh(forecast.profile.kwhByMonth[index] ?? 0)}</td>
-                        {columns.map((offer) => {
-                          const win = cheapest && offerKey(offer) === offerKey(cheapest);
-                          return (
-                            <td
-                              key={offerKey(offer)}
-                              className={`px-1.5 py-1.5 tabular-nums ${win ? "bg-emerald-50 font-semibold dark:bg-emerald-950/40" : ""}`}
-                            >
-                              {euro0.format(Math.round(offer.months[index]?.eur ?? 0))}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            ) : (
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="text-[13px] text-neutral-500">
-                    <th className="px-3.5 py-2 font-medium">Contratto</th>
-                    <th className="px-3.5 py-2 text-right font-medium">Totale</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRanked.map((offer) => {
-                    const index = colorIndex(offer);
-                    return (
-                      <tr key={offerKey(offer)} className="border-t border-neutral-100 dark:border-neutral-900">
-                        <td className="px-3.5 py-2">
-                          <span className="inline-flex max-w-full flex-wrap items-center gap-2">
-                            <OfferBadge offer={offer} index={index} size="md" />
-                            {offer.unavailable ? <span className="text-xs text-amber-700">· non più sul mercato</span> : null}
-                          </span>
-                        </td>
-                        <td className="px-3.5 py-2 text-right font-semibold tabular-nums">
-                          {offer.priced === false || offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-          {comparedOfferTotal(ranked) > 10 ? (
-            <button
-              type="button"
-              onClick={() => setMoreTableOpen((open) => !open)}
-              aria-expanded={moreTableOpen}
-              className="block w-full border-t border-neutral-100 px-3.5 py-2 text-left text-sm text-neutral-600 dark:border-neutral-900 dark:text-neutral-300"
-            >
-              {moreTableOpen ? "Mostra meno offerte" : moreOffersLabel(hiddenRanked)}
-            </button>
-          ) : null}
-        </div>
       </section>
       {sheetOffer ? (
         <AnnoLuceOfferSheet

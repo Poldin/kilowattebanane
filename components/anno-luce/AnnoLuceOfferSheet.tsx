@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { CompareOfferScheda } from "@/components/offerte/CompareOfferScheda";
-import { offerLabel } from "@/components/anno-luce/offer-style";
+import { CurrentContractBadge, offerLabel, showCurrentContractBadge } from "@/components/anno-luce/offer-style";
 import { customOfferSheetRows, isCustomOffer } from "@/lib/anno-luce/offer-sheet";
 import type { AnnoLuceCustomOfferInput, AnnoLuceOfferForecast } from "@/lib/anno-luce/types";
 import type { OfferteCompareProfile } from "@/lib/offerte/compare-profile";
@@ -116,9 +116,12 @@ export function AnnoLuceOfferSheet({
         <header className="flex items-start justify-between gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.12em] text-neutral-500">Scheda offerta</p>
-            <h2 id={titleId} className="mt-1 text-xl font-semibold tracking-tight">
-              {title}
-            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <h2 id={titleId} className="text-xl font-semibold tracking-tight">
+                {title}
+              </h2>
+              {showCurrentContractBadge(offer, title) ? <CurrentContractBadge /> : null}
+            </div>
             {seller ? <p className="mt-0.5 text-sm text-neutral-500">{seller}</p> : null}
           </div>
           <button

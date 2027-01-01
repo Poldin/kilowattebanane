@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import { decideShareAccess, publicSharePayloadSafe } from "@/lib/anno-luce/access";
 import { stripOfferNotesFromForecast } from "@/lib/anno-luce/selection";
@@ -36,7 +35,6 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/stima-luce/p/${shareId}`}
         />
-        <AnnoLuceDisclaimer />
       </>,
     );
   }
@@ -68,7 +66,6 @@ export default async function AnnoLucePublicSharePage({ params }: Props) {
           mode="public"
           publicShareUrl={`${publicSiteUrl()}/stima-luce/p/${shareId}`}
         />
-        <AnnoLuceDisclaimer />
       </>
     ) : (
       <AnnoLuceMissing kind={loaded.status === "expired" ? "expired" : "missing"} />

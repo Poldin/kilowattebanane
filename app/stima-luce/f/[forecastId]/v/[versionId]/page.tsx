@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceDisclaimer } from "@/components/anno-luce/AnnoLuceDisclaimer";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
 import {
@@ -59,7 +58,6 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
           versions={fixtureVersions()}
           openVersionId={version.id}
         />
-        <AnnoLuceDisclaimer />
       </>,
     );
   }
@@ -113,7 +111,6 @@ export default async function AnnoLuceVersionPage({ params }: Props) {
       </p>
       <AnnoLuceView forecast={loaded.row.payload} mode="history" />
       <AnnoLuceVersionHistory forecastId={owned.id} versions={versions} openVersionId={version.id} />
-      <AnnoLuceDisclaimer />
     </>,
   );
 }
