@@ -121,7 +121,7 @@ export function MonthlyOutlookChart({
           viewBox={`0 0 ${CHART_W} ${CHART_H}`}
           className="h-auto w-full"
           role="img"
-          aria-label={`Prezzo medio mensile su ${barCount} mesi. Passato dalla zona, futuro da forward PUN.`}
+          aria-label={`Prezzo medio mensile su ${barCount} mesi. Passato dalla zona, mese in corso reale + forward, futuro da forward PUN.`}
         >
           <rect width={CHART_W} height={CHART_H} fill={CHART_BG} />
 
@@ -144,6 +144,24 @@ export function MonthlyOutlookChart({
                 strokeOpacity="0.72"
               />
             </pattern>
+            <pattern
+              id={`${patternId}-now`}
+              width="5"
+              height="5"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect width="5" height="5" fill={BANANA} fillOpacity="0.28" />
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="5"
+                stroke={BANANA}
+                strokeWidth="1.2"
+                strokeOpacity="0.9"
+              />
+            </pattern>
           </defs>
 
           {series.months.map((month) => {
@@ -154,25 +172,60 @@ export function MonthlyOutlookChart({
             const height = plotBottom - y;
             const isForward = month.kind === "forward";
             const isAnchor = month.isAnchor;
+            const isBlended = month.blended && (month.realShare ?? 1) < 1;
             const cx = x + barW / 2;
+            const barH = Math.max(height, 2);
             const fill = isAnchor
               ? BANANA
               : isForward
                 ? `url(#${patternId})`
                 : PAST;
             const fillOpacity = isAnchor ? 1 : isForward ? 1 : month.kind === "partial" ? 0.82 : 1;
+            const realShare = Math.min(Math.max(month.realShare ?? 1, 0), 1);
+            const solidH = isBlended ? Math.max(barH * realShare, 1) : barH;
+            const hatchH = isBlended ? Math.max(barH - solidH, 1) : 0;
+            const clipId = `${patternId}-bar-${month.start}`;
+            const title = isBlended
+              ? `${formatMonthAxisLabel(month.start)}: ${formatEurocent(month.valueCents, 1)} c€/kWh · reale + forward`
+              : undefined;
 
             return (
               <g key={month.start}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={barW}
-                  height={Math.max(height, 2)}
-                  rx="1.5"
-                  fill={fill}
-                  fillOpacity={fillOpacity}
-                />
+                {title ? <title>{title}</title> : null}
+                {isBlended ? (
+                  <>
+                    <clipPath id={clipId}>
+                      <rect x={x} y={y} width={barW} height={barH} rx="1.5" />
+                    </clipPath>
+                    <g clipPath={`url(#${clipId})`}>
+                      <rect
+                        x={x}
+                        y={y}
+                        width={barW}
+                        height={hatchH}
+                        fill={isAnchor ? `url(#${patternId}-now)` : `url(#${patternId})`}
+                      />
+                      <rect
+                        x={x}
+                        y={y + hatchH}
+                        width={barW}
+                        height={solidH}
+                        fill={isAnchor ? BANANA : PAST}
+                        fillOpacity={isAnchor ? 1 : 0.82}
+                      />
+                    </g>
+                  </>
+                ) : (
+                  <rect
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={barH}
+                    rx="1.5"
+                    fill={fill}
+                    fillOpacity={fillOpacity}
+                  />
+                )}
                 <text
                   x={cx}
                   y={y - 4}
@@ -211,6 +264,19 @@ export function MonthlyOutlookChart({
           />
           Passato · zona
         </span>
+        {series.months.some((month) => month.blended) ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-2.5 w-2.5 overflow-hidden rounded-[2px]"
+              aria-hidden
+              style={{
+                background:
+                  "linear-gradient(to top, #F5D547 0 45%, transparent 45%), repeating-linear-gradient(45deg, #F5D547 0 1px, transparent 1px 4px)",
+              }}
+            />
+            Mese in corso · reale + forward
+          </span>
+        ) : null}
         <span className="inline-flex items-center gap-1.5">
           <span
             className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[repeating-linear-gradient(45deg,#e5e5e5_0_1px,transparent_1px_4px)] bg-neutral-100/15"

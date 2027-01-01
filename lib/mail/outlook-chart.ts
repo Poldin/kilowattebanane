@@ -33,6 +33,8 @@ export type MailOutlookBar = {
   fillOpacity: number;
   isForward: boolean;
   isAnchor: boolean;
+  isBlended: boolean;
+  realShare: number;
   valueLabel: string | null;
   monthLabel: string;
 };
@@ -49,6 +51,7 @@ export type MailOutlookChartLayout = {
   }[];
   forwardAsOfLabel: string | null;
   forwardSourceLabel: string | null;
+  hasBlendedMonth: boolean;
 };
 
 function formatMonthAxisLabel(isoDate: string) {
@@ -132,6 +135,7 @@ export function buildMailOutlookChartLayout({
     const y = yFor(month.valueCents);
     const isForward = month.kind === "forward";
     const isAnchor = month.isAnchor;
+    const isBlended = month.blended && (month.realShare ?? 1) < 1;
     const cx = x + barW / 2;
 
     bars.push({
@@ -143,6 +147,8 @@ export function buildMailOutlookChartLayout({
       fillOpacity: isAnchor ? 1 : isForward ? 1 : month.kind === "partial" ? 0.82 : 1,
       isForward,
       isAnchor,
+      isBlended,
+      realShare: isBlended ? (month.realShare ?? 1) : 1,
       valueLabel: showValues ? formatEurocent(month.valueCents, 1) : null,
       monthLabel: formatMonthAxisLabel(month.start),
     });
@@ -164,6 +170,7 @@ export function buildMailOutlookChartLayout({
     monthLabels,
     forwardAsOfLabel: forwardAsOf ? formatForwardAsOf(forwardAsOf) : null,
     forwardSourceLabel: forwardSourceShortLabel(forwardSource ?? null),
+    hasBlendedMonth: bars.some((bar) => bar.isBlended),
   };
 }
 
