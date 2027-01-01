@@ -60,7 +60,8 @@ export type AnnoLucePastBillInput = {
   period_from: string;
   period_to: string;
   kwh: number;
-  eur: number;
+  /** Null when the bill gives no price. */
+  eur?: number | null;
   monthly_kwh?: Array<{ month: string; kwh: number }>;
 };
 
@@ -70,8 +71,9 @@ export type AnnoLucePastMonth = {
   label: string;
   labelLong: string;
   kwh: number;
-  eur: number;
-  eurPerKwh: number;
+  /** Null when any bill touching this month has no euro total. */
+  eur: number | null;
+  eurPerKwh: number | null;
   /** True when this month was split out of a bill that covers more than one calendar month. */
   ripartito: boolean;
 };

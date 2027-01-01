@@ -550,7 +550,10 @@ function MonthCashCard({
 
 function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
   const kwh = formatBillKwh(month.kwh);
-  const eur = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(month.eur));
+  const eur =
+    month.eur == null
+      ? "n.d."
+      : `€${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(month.eur))}`;
   return (
     <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border-2 border-neutral-800 bg-white dark:border-neutral-200 dark:bg-neutral-950">
       <MonthArt
@@ -574,7 +577,7 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <dt className="text-neutral-500">totale €</dt>
-            <dd className="text-lg font-semibold tabular-nums">€{eur}</dd>
+            <dd className="text-lg font-semibold tabular-nums">{eur}</dd>
           </div>
         </dl>
       </div>

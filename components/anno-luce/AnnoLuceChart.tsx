@@ -21,7 +21,15 @@ export function AnnoLuceChart({
   const paletteOffers = colorOffers ?? offers;
   const pastCount = pastMonths.length;
   const maxKwh = Math.max(...kwhByMonth, ...pastMonths.map((month) => month.kwh), 1);
-  const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), ...pastMonths.map((month) => month.eur), 1);
+  const pastEur = pastMonths.flatMap((month) => (month.eur == null ? [] : [month.eur]));
+  const maxEur = Math.max(...offers.flatMap((offer) => offer.months.map((month) => month.eur)), ...pastEur, 1);
+  const pastEurPoints = pastMonths.flatMap((month, index) => (month.eur == null ? [] : [{ index, eur: month.eur }]));
+  const pastEurSegments: Array<Array<{ index: number; eur: number }>> = [];
+  for (const point of pastEurPoints) {
+    const last = pastEurSegments[pastEurSegments.length - 1];
+    if (last && last[last.length - 1]!.index === point.index - 1) last.push(point);
+    else pastEurSegments.push([point]);
+  }
   const count = Math.max(months.length + pastCount, 1);
   const w = Math.max(358, count * 30);
   const h = 220;
@@ -96,16 +104,25 @@ export function AnnoLuceChart({
             />
           );
         })}
-        {pastMonths.length > 1 ? (
-          <path
-            d={pastMonths.map((month, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${yEur(month.eur)}`).join(" ")}
-            fill="none"
-            className="stroke-neutral-800 dark:stroke-neutral-100"
-            strokeWidth={2.2}
-          />
-        ) : pastMonths.length === 1 ? (
-          <circle cx={x(0)} cy={yEur(pastMonths[0]!.eur)} r={3} className="fill-neutral-800 dark:fill-neutral-100" />
-        ) : null}
+        {pastEurSegments.map((segment) =>
+          segment.length > 1 ? (
+            <path
+              key={`past-eur-${segment[0]!.index}`}
+              d={segment.map((point, index) => `${index === 0 ? "M" : "L"} ${x(point.index)} ${yEur(point.eur)}`).join(" ")}
+              fill="none"
+              className="stroke-neutral-800 dark:stroke-neutral-100"
+              strokeWidth={2.2}
+            />
+          ) : (
+            <circle
+              key={`past-eur-${segment[0]!.index}`}
+              cx={x(segment[0]!.index)}
+              cy={yEur(segment[0]!.eur)}
+              r={3}
+              className="fill-neutral-800 dark:fill-neutral-100"
+            />
+          ),
+        )}
         {offers.map((offer) => {
           const d = offer.months
             .map((month, index) => `${index === 0 ? "M" : "L"} ${x(index + pastCount)} ${yEur(month.eur)}`)
@@ -166,7 +183,7 @@ export function AnnoLuceChart({
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
           Consumo mensile (kWh)
         </span>
-        {pastMonths.length > 0 ? (
+        {pastEur.length > 0 ? (
           <span>
             <span className="mr-1 inline-block h-0.5 w-3 bg-neutral-800 dark:bg-neutral-100" />
             Bolletta reale (€)
