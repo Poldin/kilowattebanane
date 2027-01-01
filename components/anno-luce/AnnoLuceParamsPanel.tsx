@@ -1,6 +1,5 @@
 import {
   calculationSentence,
-  currentTariffRows,
   fasciaMonthCells,
   fasciaSentence,
   formatEstimateKwh,
@@ -21,7 +20,6 @@ export function AnnoLuceParamsPanel({
   const methodNote = showNotes ? forecast.input?.method_note : undefined;
   const estimateNotes = showNotes ? forecast.input?.estimate_notes : undefined;
   const preferenceNotes = showNotes ? forecast.input?.preference_notes : undefined;
-  const tariff = currentTariffRows(forecast);
   const preferences = preferenceRows(forecast);
   const fasciaMonths = fasciaMonthCells(forecast);
 
@@ -73,17 +71,6 @@ export function AnnoLuceParamsPanel({
           <p className="text-sm text-neutral-500">Note</p>
           <p className="mt-0.5 text-sm leading-snug">{preferenceNotes}</p>
         </div>
-      ) : null}
-
-      {tariff.length > 0 ? (
-        <>
-          <h3 className="mt-4 border-t border-neutral-200 pt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500 dark:border-neutral-800">Tariffa attuale</h3>
-          <dl className="mt-2 space-y-1.5 text-sm">
-            {tariff.map((row) => (
-              <Row key={row.label} label={row.label} value={row.value} />
-            ))}
-          </dl>
-        </>
       ) : null}
 
       <p className="mt-4 border-t border-neutral-200 pt-3 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800">
