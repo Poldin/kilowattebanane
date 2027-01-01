@@ -622,7 +622,7 @@ function deltaPercentBadgeClass(tone: "expensive" | "cheap" | "mid") {
     return "inline-flex rounded-full bg-red-500/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-red-700 sm:text-sm dark:bg-red-500/20 dark:text-red-400";
   }
   if (tone === "cheap") {
-    return "inline-flex rounded-full bg-[#F5D547]/30 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#111111] sm:text-sm";
+    return "inline-flex rounded-full bg-[#165B44]/15 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#165B44] sm:text-sm dark:bg-[#165B44]/25 dark:text-[#7DCEA0]";
   }
   return "inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-neutral-600 sm:text-sm dark:bg-neutral-800 dark:text-neutral-300";
 }
