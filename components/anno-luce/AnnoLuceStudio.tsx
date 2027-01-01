@@ -27,6 +27,7 @@ import {
   showCurrentContractBadge,
 } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
+import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
 import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
@@ -217,6 +218,8 @@ export function AnnoLuceStudio({
               const open = openOfferKey === key;
               const toneIndex = colorIndex(offer);
               const tone = offerTone(offer, toneIndex);
+              const priced = offer.priced !== false && offer.months.length > 0;
+              const averagePrice = priced ? formatAverageEurPerKwh(offer.annualEur, forecast.profile.annualKwh) : null;
               return (
                 <div
                   key={key}
@@ -243,12 +246,15 @@ export function AnnoLuceStudio({
                       </span>
                     </span>
                     <span className="flex flex-col items-end">
-                      {offer.priced === false || offer.months.length === 0 ? null : (
-                        <span className="text-[11px] text-neutral-500">spenderai</span>
-                      )}
+                      {priced ? <span className="text-[11px] text-neutral-500">spenderai</span> : null}
                       <span className="text-[17px] font-semibold tabular-nums">
-                        {offer.priced === false || offer.months.length === 0 ? "—" : euroHero(offer.annualEur)}
+                        {priced ? euroHero(offer.annualEur) : "—"}
                       </span>
+                      {averagePrice ? (
+                        <span className="text-[11px] font-normal tabular-nums text-neutral-400 dark:text-neutral-500">
+                          {averagePrice}
+                        </span>
+                      ) : null}
                     </span>
                     <ChevronDown className={`h-4 w-4 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`} />
                   </button>

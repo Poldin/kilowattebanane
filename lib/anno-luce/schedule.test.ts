@@ -143,6 +143,7 @@ describe("annoLuceCopyMarkdown", () => {
     assert.match(owned, /api\/mcp/);
     assert.match(text, /Febbraio 2027/);
     assert.match(text, /Contratto attuale/);
+    assert.match(text, /Prezzo medio: ≈ /);
     assert.match(text, /Energia:/);
     assert.doesNotMatch(text, /@/);
     assert.doesNotMatch(text, /kwblu_/);
