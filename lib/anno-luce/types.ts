@@ -54,6 +54,28 @@ export type AnnoLuceCustomOfferInput = AnnoLuceCurrentOfferInput & {
   seller?: string;
 };
 
+/** Real past bill. Totals exclude canone RAI. monthly_kwh is an optional calendar-month split. */
+export type AnnoLucePastBillInput = {
+  id?: string;
+  period_from: string;
+  period_to: string;
+  kwh: number;
+  eur: number;
+  monthly_kwh?: Array<{ month: string; kwh: number }>;
+};
+
+export type AnnoLucePastMonth = {
+  start: string;
+  yearMonth: string;
+  label: string;
+  labelLong: string;
+  kwh: number;
+  eur: number;
+  eurPerKwh: number;
+  /** True when this month was split out of a bill that covers more than one calendar month. */
+  ripartito: boolean;
+};
+
 export type AnnoLuceInput = {
   start_month?: string;
   annual_consumption_kwh?: number;
@@ -109,6 +131,8 @@ export type AnnoLuceInput = {
   agent_offer_codes?: string[];
   /** Offers entered by the agent, priced like a manual current contract. */
   custom_offers?: AnnoLuceCustomOfferInput[];
+  /** Real past bills. Totals exclude canone RAI. */
+  past_bills?: AnnoLucePastBillInput[];
   /** Codes the agent removed. The platform does not suggest them again. */
   excluded_offer_codes?: string[];
   /** Platform suggestion codes from the last compute. Not an agent list. */
@@ -133,6 +157,8 @@ export type AnnoLuceInput = {
   update_custom_offers?: AnnoLuceCustomOfferInput[];
   remove_custom_offer_ids?: string[];
   add_platform_offers?: number;
+  add_past_bills?: AnnoLucePastBillInput[];
+  remove_past_bill_ids?: string[];
 };
 
 export type AnnoLuceWindowMonth = {
@@ -252,6 +278,8 @@ export type AnnoLuceForecast = {
   bestVariable: AnnoLuceOfferForecast | null;
   /** Compared offers, including the current contract when present. Absent on older snapshots. */
   offers?: AnnoLuceOfferForecast[];
+  /** Real past months from bills, shown before the estimate window. Absent when no bills were entered. */
+  pastMonths?: AnnoLucePastMonth[];
   chosenOfferCode?: string | null;
   horizonMonths?: number;
   /** Cheapest fixed vs cheapest variable among compared market offers. Absent on older snapshots. */

@@ -6,6 +6,7 @@ import {
   sanitizeEstimateText,
   sanitizeOfferNotes,
 } from "@/lib/anno-luce/selection";
+import { sanitizePastBills } from "@/lib/anno-luce/bills";
 import { parsePlatformOfferCount, sanitizeCustomOffers } from "@/lib/anno-luce/compared-offers";
 import {
   parseMinFixedDurationMonths,
@@ -131,6 +132,7 @@ export function parseAnnoLuceInput(raw: unknown): AnnoLuceInput | { error: strin
   if (platformCount != null) input.platform_offer_count = platformCount;
   if (Array.isArray(value.agent_offer_codes)) input.agent_offer_codes = normalizeOfferCodes(value.agent_offer_codes);
   if (Array.isArray(value.custom_offers)) input.custom_offers = sanitizeCustomOffers(value.custom_offers);
+  if (Array.isArray(value.past_bills)) input.past_bills = sanitizePastBills(value.past_bills);
   if (Array.isArray(value.excluded_offer_codes)) input.excluded_offer_codes = normalizeOfferCodes(value.excluded_offer_codes);
   if (Array.isArray(value.platform_offer_codes)) input.platform_offer_codes = normalizeOfferCodes(value.platform_offer_codes);
   if (Array.isArray(value.add_offer_codes)) input.add_offer_codes = normalizeOfferCodes(value.add_offer_codes);
