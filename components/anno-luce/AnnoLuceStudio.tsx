@@ -135,7 +135,6 @@ export function AnnoLuceStudio({
       : previewWatched;
   const hiddenWatched = hiddenComparedCount(watched, visibleWatched);
   const chartOffers = chartSeriesOffers(pricedOffers);
-  const collapseCompared = comparedOfferTotal(pricedOffers) > 10;
   const pastMonths =
     forecast.pastMonths ?? pastMonthsFromBills(forecast.input?.past_bills, forecast.window.startMonth);
   const firstMonth = forecast.window.months[0];
@@ -338,9 +337,6 @@ export function AnnoLuceStudio({
                 best={bestMonthOffer}
                 bestIndex={bestMonthOffer ? colorIndex(bestMonthOffer) : 0}
                 bestMonth={bestMonthOffer?.months[index] ?? null}
-                otherOffers={pricedOffers.filter((offer) => !bestMonthOffer || offerKey(offer) !== offerKey(bestMonthOffer))}
-                offers={pricedOffers}
-                collapseOthers={collapseCompared}
                 marked={pastMonths.length > 0}
               />
             );
@@ -477,9 +473,6 @@ function MonthCashCard({
   best,
   bestIndex,
   bestMonth,
-  otherOffers,
-  offers,
-  collapseOthers = false,
   marked = false,
 }: {
   monthStart: string;
@@ -490,17 +483,9 @@ function MonthCashCard({
   best: AnnoLuceOfferForecast | null;
   bestIndex: number;
   bestMonth: AnnoLuceOfferForecast["months"][number] | null;
-  otherOffers: AnnoLuceOfferForecast[];
-  offers: AnnoLuceOfferForecast[];
-  collapseOthers?: boolean;
   marked?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const visibleOthers = collapseOthers
-    ? previewComparedOffers(otherOffers, moreOpen, (offer) => offer.months[cardIndex]?.eur ?? Number.POSITIVE_INFINITY)
-    : otherOffers;
-  const hiddenOthers = hiddenComparedCount(otherOffers, visibleOthers);
   const bestEur = bestMonth?.eur ?? null;
   const breakdown = bestMonth?.breakdown;
   const eurPerKwh = bestEur != null && kwh > 0 ? bestEur / kwh : null;
@@ -544,59 +529,18 @@ function MonthCashCard({
             <dd className="text-lg font-semibold tabular-nums">{total}</dd>
           </div>
         </dl>
-        {breakdown || visibleOthers.length > 0 ? (
+        {breakdown ? (
           <div className="mt-2 border-t border-neutral-200 pt-1.5 dark:border-neutral-800">
-            {breakdown ? (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setOpen((current) => !current)}
-                  aria-expanded={open}
-                  className="inline-flex items-center gap-0.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-                >
-                  Dettaglio
-                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
-                </button>
-                {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
-              </div>
-            ) : null}
-            {visibleOthers.map((offer, offerIndex) => {
-              const eur = offer.months[cardIndex]?.eur ?? 0;
-              const delta = bestEur == null ? null : eur - bestEur;
-              const index =
-                offer.role === "current"
-                  ? 0
-                  : Math.max(
-                      0,
-                      offers.filter((item) => item.role !== "current").findIndex((item) => offerKey(item) === offerKey(offer)),
-                    );
-              return (
-                <div
-                  key={offerKey(offer)}
-                  className={`flex min-w-0 items-center justify-between gap-1.5 ${
-                    offerIndex === 0 && !breakdown ? "" : "mt-1"
-                  }`}
-                >
-                  <OfferBadge offer={offer} index={index} />
-                  {delta == null ? null : (
-                    <span className="shrink-0 text-xs tabular-nums text-neutral-500">
-                      {delta >= 0 ? "+" : "−"}
-                      {Math.abs(delta) < 1 ? euroExact(Math.abs(delta)) : euroHero(Math.abs(delta))}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-            {collapseOthers && comparedOfferTotal(otherOffers) > 10 ? (
-              <button
-                type="button"
-                onClick={() => setMoreOpen((current) => !current)}
-                aria-expanded={moreOpen}
-                className="mt-1 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-              >
-                {moreOpen ? "Mostra meno" : moreOffersLabel(hiddenOthers, true)}
-              </button>
-            ) : null}
+            <button
+              type="button"
+              onClick={() => setOpen((current) => !current)}
+              aria-expanded={open}
+              className="inline-flex items-center gap-0.5 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            >
+              Dettaglio
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+            </button>
+            {open ? <MonthBreakdownList breakdown={breakdown} /> : null}
           </div>
         ) : null}
       </div>

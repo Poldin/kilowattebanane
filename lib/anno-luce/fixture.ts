@@ -108,6 +108,10 @@ const FIXTURE_MONTHS_LONG = [
 function fixtureMonths(scale: number) {
   return FIXTURE_KWH.map((kwh, index) => {
     const eur = Math.round((28 + kwh * 0.22) * scale * 100) / 100;
+    const energyEur = Math.round(eur * 0.45 * 100) / 100;
+    const pcvEur = 8;
+    const regulatedEur = Math.round(eur * 0.22 * 100) / 100;
+    const taxesEur = Math.round((eur - energyEur - pcvEur - regulatedEur) * 100) / 100;
     return {
       index: index + 1,
       start: `2027-${String(index + 1).padStart(2, "0")}-01`,
@@ -116,10 +120,10 @@ function fixtureMonths(scale: number) {
       eur,
       punEurKwh: null,
       breakdown: {
-        energyEur: Math.round(eur * 0.45 * 100) / 100,
-        pcvEur: 8,
-        regulatedEur: Math.round(eur * 0.22 * 100) / 100,
-        taxesEur: Math.round(eur * 0.18 * 100) / 100,
+        energyEur,
+        pcvEur,
+        regulatedEur,
+        taxesEur,
         discountsEur: 0,
       },
     };
