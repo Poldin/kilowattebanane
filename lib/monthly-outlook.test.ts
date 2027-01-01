@@ -135,6 +135,7 @@ describe("buildMonthOutlook current-month blend", () => {
     assert.ok(january);
     assert.equal(january.kind, "partial");
     assert.equal(january.blended, false);
-    assert.equal(january.valueCents, 14.8);
+    assert.ok(january.valueCents != null);
+    assert.ok(Math.abs(january.valueCents - 14.8) < 1e-9);
   });
 });
