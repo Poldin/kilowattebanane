@@ -248,6 +248,9 @@ export function PriceDigestBody({
           style={styles.chart}
         />
       </Link>
+      <Text style={styles.outlookNote}>
+        Mese in corso: reale + forward.
+      </Text>
 
       {model.mix ? (
         <>
@@ -561,6 +564,12 @@ const styles = {
     display: "block",
     height: "auto",
     width: "100%",
+  },
+  outlookNote: {
+    color: "#737373",
+    fontSize: "12px",
+    lineHeight: "18px",
+    margin: "-8px 0 16px",
   },
   tip: {
     color: "#111111",

@@ -100,19 +100,64 @@ function MailOutlookChartImage({ layout }: { layout: MailOutlookChartLayout }) {
               strokeOpacity="0.72"
             />
           </pattern>
+          <pattern
+            id="mail-outlook-now"
+            width="8"
+            height="8"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="8" height="8" fill="#F5D547" fillOpacity="0.28" />
+            <line
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="8"
+              stroke="#F5D547"
+              strokeWidth="2"
+              strokeOpacity="0.9"
+            />
+          </pattern>
         </defs>
-        {layout.bars.map((bar) => (
-          <rect
-            key={`${bar.monthLabel}-${bar.x}`}
-            x={bar.x}
-            y={bar.y}
-            width={bar.width}
-            height={bar.height}
-            rx="4"
-            fill={bar.isForward ? "url(#mail-outlook-forward)" : bar.fill}
-            fillOpacity={bar.fillOpacity}
-          />
-        ))}
+        {layout.bars.map((bar) => {
+          if (!bar.isBlended) {
+            return (
+              <rect
+                key={`${bar.monthLabel}-${bar.x}`}
+                x={bar.x}
+                y={bar.y}
+                width={bar.width}
+                height={bar.height}
+                rx="4"
+                fill={bar.isForward ? "url(#mail-outlook-forward)" : bar.fill}
+                fillOpacity={bar.fillOpacity}
+              />
+            );
+          }
+
+          const realShare = Math.min(Math.max(bar.realShare, 0), 1);
+          const solidH = Math.max(bar.height * realShare, 2);
+          const hatchH = Math.max(bar.height - solidH, 2);
+          return (
+            <g key={`${bar.monthLabel}-${bar.x}`}>
+              <rect
+                x={bar.x}
+                y={bar.y}
+                width={bar.width}
+                height={hatchH}
+                fill={bar.isAnchor ? "url(#mail-outlook-now)" : "url(#mail-outlook-forward)"}
+              />
+              <rect
+                x={bar.x}
+                y={bar.y + hatchH}
+                width={bar.width}
+                height={solidH}
+                fill={bar.isAnchor ? BANANA : bar.fill}
+                fillOpacity={bar.fillOpacity}
+              />
+            </g>
+          );
+        })}
       </svg>
 
       {layout.bars.map((bar) =>
@@ -179,6 +224,21 @@ function MailOutlookChartImage({ layout }: { layout: MailOutlookChartLayout }) {
           />
           Passato · zona
         </div>
+        {layout.hasBlendedMonth ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div
+              style={{
+                width: 14,
+                height: 14,
+                borderRadius: 2,
+                backgroundColor: "#F5D547",
+                backgroundImage:
+                  "linear-gradient(to top, #F5D547 0 45%, transparent 45%), repeating-linear-gradient(45deg, #F5D547 0 2px, transparent 2px 8px)",
+              }}
+            />
+            Mese · reale + forward
+          </div>
+        ) : null}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div
             style={{
