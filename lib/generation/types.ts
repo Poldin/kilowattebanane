@@ -56,6 +56,8 @@ export type MixDayPoint = {
   hourCount: number;
 };
 
+export type GenerationIngestSource = "energy-charts" | "entsoe" | "mixed";
+
 export type GenerationPullSummary = {
   from: string;
   to: string;
@@ -63,7 +65,7 @@ export type GenerationPullSummary = {
   latestSlot: string | null;
   previousLatest: string | null;
   updated: boolean;
-  source: "energy-charts";
+  source: GenerationIngestSource;
   pendingFrom: string | null;
 };
 
@@ -71,5 +73,5 @@ export type GenerationLookbackSummary = {
   from: string | null;
   to: string | null;
   days: number;
-  source: "energy-charts" | "stored";
+  source: GenerationIngestSource | "stored";
 };

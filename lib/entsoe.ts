@@ -27,11 +27,11 @@ export type ZonePullResult = {
   slotCount: number;
 };
 
-function stripXml(xml: string) {
+export function stripXml(xml: string) {
   return xml.replace(/<\?xml[^?]*\?>/i, "").trim();
 }
 
-function extractBlocks(xml: string, tag: string) {
+export function extractBlocks(xml: string, tag: string) {
   const re = new RegExp(
     `<(?:[\\w.-]+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w.-]+:)?${tag}>`,
     "gi",
@@ -39,12 +39,12 @@ function extractBlocks(xml: string, tag: string) {
   return [...xml.matchAll(re)].map((match) => match[1]);
 }
 
-function extractText(xml: string, tag: string) {
+export function extractText(xml: string, tag: string) {
   const escaped = tag.replace(/\./g, "\\.");
   return extractBlocks(xml, escaped)[0]?.trim();
 }
 
-function parseXmlDate(value: string) {
+export function parseXmlDate(value: string) {
   const normalized = value.trim().replace(/Z$/, "+00:00");
   const parsed = new Date(normalized);
   if (Number.isNaN(parsed.getTime())) {
@@ -53,7 +53,7 @@ function parseXmlDate(value: string) {
   return parsed;
 }
 
-function parseDurationMs(iso: string) {
+export function parseDurationMs(iso: string) {
   const match = iso.trim().match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
   if (!match) {
     throw new Error(`Unsupported ENTSO-E resolution: ${iso}`);
@@ -121,7 +121,7 @@ export function romeMidnightUtc(ymd: string) {
   return new Date(naiveUtc - timeZoneOffsetMs(first, ROME_TZ));
 }
 
-function parseAcknowledgement(xml: string) {
+export function parseAcknowledgement(xml: string) {
   if (!/<Acknowledgement_MarketDocument\b/i.test(xml)) return null;
   const code = extractText(xml, "code") ?? "unknown";
   const text = extractText(xml, "text") ?? "ENTSO-E acknowledgement";

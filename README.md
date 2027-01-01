@@ -85,7 +85,7 @@ Wholesale prices are in c€/kWh (1 c€/kWh = 10 EUR/MWh) and are not the retai
 ### Data sources
 
 - Day-ahead prices: ENTSO-E Transparency Platform (document A44), with Energy-Charts as fallback.
-- Generation mix: Energy-Charts (Italy-wide).
+- Generation mix: Energy-Charts (Italy-wide). If Energy-Charts times out or returns an incomplete day, ingest falls back to ENTSO-E Actual Generation per Production Type (document A75, process A16, Italy control area `10YIT-GRTN-----B`). Stored rows keep the same `source_type` buckets and do not record which upstream wrote them.
 - Household electricity offers and alerts: Portale Offerte open data (ARERA / Acquirente Unico), refreshed nightly.
 
 ## Website
@@ -114,3 +114,46 @@ npx tsc --noEmit
 ```
 
 Configuration is provided through environment variables (no values are committed to the repository).
+
+### Generation mix ingest
+
+`GET/POST /api/generation/pull` (cron auth) tries Energy-Charts first with a 10s timeout. If that call fails or a requested Rome day is incomplete, it fetches ENTSO-E A75 for `10YIT-GRTN-----B` and upserts the same `(slot_start, source_type)` keys, then recomputes `generation_mix_day_stats` for the fetched days.
+
+| ENTSO-E psrType | `source_type` | Notes |
+| --- | --- | --- |
+| B16 | solar | |
+| B18, B19 | wind | offshore + onshore, same as Energy-Charts |
+| B10, B11, B12 | hydro | pumped-storage **generation** only; pumping (`outBiddingZone_Domain`) is dropped |
+| B03, B04 | gas | coal-derived gas + fossil gas |
+| B02, B05 | coal | lignite has no Energy-Charts Italy series |
+| B06, B07 | oil | oil shale has no Energy-Charts Italy series |
+| B09 | geothermal | |
+| B01 | biomass | |
+| B25 | battery | discharge only; omitted when ENTSO-E does not publish storage |
+| B08, B13, B14, B15, B17, B20 | other | peat, marine, nuclear, other renewable, waste, other |
+| B21–B24 | — | network assets, ignored |
+
+A75 curve type A03 omits unchanged points; the parser carries the last quantity forward. If a timestamp has generation but no residual series, ingest stores `other = 0` so the homepage usability check still sees the series.
+
+To recover 27 Dec 2026 onward after deploy (do this against the deployed cron, not from this repo's CI):
+
+```bash
+# one window, max 31 days
+curl -sS -H "Authorization: Bearer $CRON_SECRET" \
+  "https://www.kilowattebanane.it/api/generation/pull?from=2026-12-27&to=2026-12-31"
+
+# then the remaining days, and rebuild stats from stored slots if needed
+curl -sS -H "Authorization: Bearer $CRON_SECRET" \
+  "https://www.kilowattebanane.it/api/generation/pull?from=2027-01-01&to=2027-01-01"
+curl -sS -H "Authorization: Bearer $CRON_SECRET" \
+  "https://www.kilowattebanane.it/api/generation/pull?rebuild=1"
+```
+
+Or chunk automatically:
+
+```bash
+GENERATION_PULL_URL="https://www.kilowattebanane.it/api/generation/pull" \
+  npx tsx scripts/backfill-generation.ts --from=2026-12-27 --to=2027-01-01
+```
+
+The lookback upsert already recomputes day stats for the fetched dates. `rebuild=1` rewrites every stored day from `generation_mix`.
