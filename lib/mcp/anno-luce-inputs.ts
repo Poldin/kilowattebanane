@@ -165,7 +165,7 @@ const consumptionAndPreferenceFields = {
     )
     .max(36)
     .optional()
-    .describe("Add real past bills. Ask the user to exclude canone RAI from the euro total. A bill spanning more than one month is split into calendar months and marked ripartito."),
+    .describe("Add real past bills. Ask the user to exclude canone RAI from the euro total. A bill spanning more than one month is split into calendar months."),
   remove_past_bill_ids: z
     .array(z.string().min(1).max(40))
     .max(36)

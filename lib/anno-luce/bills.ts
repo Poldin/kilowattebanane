@@ -177,3 +177,7 @@ export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, 
 export function formatBillEurPerKwh(eurPerKwh: number) {
   return `${eurPerKwh.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/kWh`;
 }
+
+export function formatBillKwh(kwh: number) {
+  return kwh.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}

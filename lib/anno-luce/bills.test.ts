@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SAMPLE_PAST_BILL, pastMonthsFromBills, sanitizePastBills } from "@/lib/anno-luce/bills";
+import { SAMPLE_PAST_BILL, formatBillKwh, pastMonthsFromBills, sanitizePastBills } from "@/lib/anno-luce/bills";
+import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
+import { fixtureForecast } from "@/lib/anno-luce/fixture";
 
 describe("past bills", () => {
   it("splits the sample bill by the given monthly kWh and keeps the same €/kWh", () => {
@@ -28,5 +30,24 @@ describe("past bills", () => {
     assert.equal(months[1]?.yearMonth, "2026-11");
     assert.ok((months[1]?.kwh ?? 0) > (months[0]?.kwh ?? 0));
     assert.equal(sanitizePastBills([{ period_from: "2026-13-01", period_to: "2026-11-30", kwh: 10, eur: 4 }]).length, 0);
+  });
+
+  it("formats past-month kWh to one decimal in Italian", () => {
+    assert.equal(formatBillKwh(556.852), "556,9");
+    assert.equal(formatBillKwh(285.333), "285,3");
+  });
+
+  it("copies past months without the ripartito marker and with one-decimal kWh", () => {
+    const forecast = fixtureForecast();
+    const pastMonths = pastMonthsFromBills([SAMPLE_PAST_BILL], forecast.window.startMonth);
+    const text = annoLuceCopyMarkdown({
+      pageUrl: "https://www.kilowattebanane.it/stima-luce/anteprima-bollette",
+      forecast: { ...forecast, pastMonths, input: { ...forecast.input, past_bills: [SAMPLE_PAST_BILL] } },
+      selectedOffers: forecast.offers?.slice(0, 1) ?? [],
+    });
+    assert.match(text, /## Mesi reali/);
+    assert.match(text, /kWh consumati: 285,3/);
+    assert.match(text, /kWh consumati: 556,9/);
+    assert.doesNotMatch(text, /ripartito/);
   });
 });

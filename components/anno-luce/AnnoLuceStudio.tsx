@@ -28,7 +28,7 @@ import {
 } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
-import { formatBillEurPerKwh, pastMonthsFromBills } from "@/lib/anno-luce/bills";
+import { formatBillEurPerKwh, formatBillKwh, pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
@@ -569,7 +569,7 @@ function MonthCashCard({
 }
 
 function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
-  const kwh = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 3 }).format(month.kwh);
+  const kwh = formatBillKwh(month.kwh);
   const eur = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(month.eur));
   return (
     <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border-2 border-neutral-800 bg-white dark:border-neutral-200 dark:bg-neutral-950">
@@ -581,7 +581,7 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
       />
       <div className="px-3 py-2.5">
         <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-800 dark:text-neutral-100">
-          Reale{month.ripartito ? " · ripartito" : ""}
+          Reale
         </p>
         <dl className="mt-2 space-y-1 text-sm">
           <div className="flex items-baseline justify-between gap-2">

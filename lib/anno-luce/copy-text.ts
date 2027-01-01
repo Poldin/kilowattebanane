@@ -1,5 +1,5 @@
 import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
-import { pastMonthsFromBills } from "@/lib/anno-luce/bills";
+import { formatBillKwh, pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { fasciaDisplay } from "@/lib/anno-luce/params-panel";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
@@ -73,8 +73,8 @@ export function annoLuceCopyMarkdown(options: {
   if (pastMonths.length > 0) {
     lines.push("", "## Mesi reali");
     for (const month of pastMonths) {
-      lines.push(`### ${month.labelLong}${month.ripartito ? " (ripartito)" : ""}`);
-      lines.push(`- kWh consumati: ${kwh1.format(month.kwh)}`);
+      lines.push(`### ${month.labelLong}`);
+      lines.push(`- kWh consumati: ${formatBillKwh(month.kwh)}`);
       lines.push(`- €/kWh: ${month.eurPerKwh.toLocaleString("it-IT", { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`);
       lines.push(`- Totale: ${euro2.format(month.eur)} €`);
       lines.push("");
