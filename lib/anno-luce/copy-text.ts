@@ -1,3 +1,4 @@
+import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { fasciaDisplay } from "@/lib/anno-luce/params-panel";
 import { ANNO_LUCE_PROFILE_LABEL } from "@/lib/anno-luce/profiles";
@@ -44,6 +45,11 @@ export function annoLuceCopyMarkdown(options: {
   for (const offer of options.selectedOffers) {
     lines.push(`### ${offerTitle(offer)}`);
     lines.push(`- Totale ${options.forecast.window.months.length} mesi: ${euro2.format(offer.annualEur)} €`);
+    const average =
+      offer.priced === false || offer.months.length === 0
+        ? null
+        : formatAverageEurPerKwh(offer.annualEur, options.forecast.profile.annualKwh);
+    if (average) lines.push(`- Prezzo medio: ${average}`);
     if (offer.offerCode) lines.push(`- Codice: ${offer.offerCode}`);
     if (offer.custom) lines.push("- Inserita dall'agente");
     else if (offer.addedBy === "agent") lines.push("- Aggiunta dall'agente");
