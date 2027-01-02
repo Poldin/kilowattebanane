@@ -33,11 +33,19 @@ function tooltipHeight(point: AnnoLuceMatrixPoint | null) {
 }
 
 function tooltipStyle(px: number, py: number, width: number, height: number, tipH: number) {
-  let left = px + 12;
-  if (left + TOOLTIP_W > width - 4) left = px - TOOLTIP_W - 12;
-  left = Math.max(4, Math.min(left, width - TOOLTIP_W - 4));
-  let top = py - tipH / 2;
+  const gap = 12;
+  const canRight = px + gap + TOOLTIP_W <= width - 4;
+  const canLeft = px - gap - TOOLTIP_W >= 4;
+  if (canRight || canLeft) {
+    const left = canRight ? px + gap : px - gap - TOOLTIP_W;
+    let top = py - tipH / 2;
+    top = Math.max(4, Math.min(top, height - tipH - 4));
+    return { left, top };
+  }
+  let top = py - tipH - gap;
+  if (top < 4) top = py + gap;
   top = Math.max(4, Math.min(top, height - tipH - 4));
+  const left = Math.max(4, Math.min(px - TOOLTIP_W / 2, width - TOOLTIP_W - 4));
   return { left, top };
 }
 
@@ -310,7 +318,7 @@ function MatrixDot({
       <circle
         cx={cx}
         cy={cy}
-        r={14}
+        r={10}
         fill="transparent"
         onMouseEnter={onActivate}
         onMouseLeave={onClear}
