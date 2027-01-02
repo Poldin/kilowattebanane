@@ -4,16 +4,30 @@ import type { RegulatedStack } from "@/lib/offerte/regulated";
 import type { PunShape } from "@/lib/offerte/shape";
 import { pastMonthsFromBills, sanitizePastBills } from "@/lib/anno-luce/bills";
 import { currentOfferHasManualPrices, currentOfferSconti, kernelFromCurrentOffer } from "@/lib/anno-luce/current-offer";
-import { distributeConsumption, fasciaSharesVary, monthlyKwhWithBandTotals, parseHouseholdProfile } from "@/lib/anno-luce/profiles";
+import {
+  distributeConsumption,
+  fasciaSharesFromPastBills,
+  fasciaSharesVary,
+  monthlyKwhWithBandTotals,
+  parseHouseholdProfile,
+  weightedFasciaShares,
+} from "@/lib/anno-luce/profiles";
 import type {
   AnnoLuceForecast,
   AnnoLuceInput,
   AnnoLuceMonthBreakdown,
+  AnnoLuceMonthKwh,
   AnnoLuceOfferBundle,
   AnnoLuceOfferForecast,
   AnnoLuceVerdict,
   AnnoLuceWindowMonth,
 } from "@/lib/anno-luce/types";
+
+function monthlyRowsHaveBands(monthly: Array<number | AnnoLuceMonthKwh> | undefined) {
+  return Boolean(
+    monthly?.some((item) => typeof item !== "number" && (item.f1 != null || item.f2 != null || item.f3 != null)),
+  );
+}
 import { buildWindowMonths, italianDate, resolveActivation, windowLabel } from "@/lib/anno-luce/window";
 import {
   ANNO_LUCE_CURRENT_KEY,
@@ -384,6 +398,12 @@ export function buildAnnoLuceForecast(options: {
     householdProfile,
     consumptionByBand: options.input.consumption_by_band,
   });
+  const billFasce = fasciaSharesFromPastBills(options.input.past_bills, window);
+  const explicitMonthBands = monthlyRowsHaveBands(options.input.monthly_kwh);
+  if (billFasce.source !== "standard" && !explicitMonthBands && !options.input.consumption_by_band) {
+    consumption.fasciaSharesByMonth = billFasce.sharesByMonth;
+    consumption.fasciaShares = weightedFasciaShares(consumption.kwhByMonth, consumption.fasciaSharesByMonth);
+  }
   const powerKw = clampPotenzaKw(
     options.input.contracted_power_kw ?? (customerType === "business" ? 6 : 3),
     customerType === "business" ? "non domestico" : "domestico",
@@ -482,6 +502,13 @@ export function buildAnnoLuceForecast(options: {
     fasciaSharesVary(consumption.fasciaSharesByMonth)
       ? "Ogni mese usa la propria ripartizione F1/F2/F3. La ricerca iniziale delle offerte usa la media pesata sui kWh."
       : "La ripartizione F1/F2/F3 è la stessa in ogni mese.",
+    billFasce.source !== "standard" && !explicitMonthBands && !options.input.consumption_by_band
+      ? billFasce.source === "reali"
+        ? "Fasce orarie: percentuali reali dalle bollette, stesso mese di calendario."
+        : "Fasce orarie: percentuali reali dalle bollette dove disponibili, altrimenti la media pesata delle bollette con fasce."
+      : options.input.consumption_by_band || explicitMonthBands
+        ? "Fasce orarie: ripartizione indicata nei parametri."
+        : "Fasce orarie: ripartizione standard 33/31/36.",
     "Componenti regolate ARERA (rete, oneri, accise, IVA) e perdite di rete come nel motore offerte del sito.",
     "PCV qui è la quota fissa commerciale del venditore, non il corrispettivo di maggior tutela.",
     options.forward.asOf

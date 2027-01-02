@@ -18,6 +18,18 @@ import { alignStoredForecastInput, originalMonthlyWindowStart } from "@/lib/anno
 import { resolveActivation } from "@/lib/anno-luce/window";
 import { aliasEnum } from "@/lib/mcp/offers-inputs";
 
+const pastBillBandsSchema = z.union([
+  z.strictObject({
+    f1: z.number().min(0),
+    f2: z.number().min(0),
+    f3: z.number().min(0),
+  }),
+  z.strictObject({
+    f1: z.number().min(0),
+    f23: z.number().min(0),
+  }),
+]);
+
 export const PROFILE_ALIASES = {
   standard: "standard",
   famiglia: "standard",
@@ -162,15 +174,29 @@ const consumptionAndPreferenceFields = {
           .nullable()
           .optional()
           .describe("Total euro on the bill, excluding canone RAI. Omit it when the bill gives no price. Never invent it."),
-        monthly_kwh: z
-          .array(z.strictObject({ month: z.string(), kwh: z.number().positive() }))
+        bands: pastBillBandsSchema
           .optional()
-          .describe("Optional calendar-month kWh split, month as YYYY-MM. If omitted, kWh are split pro-rata by days."),
+          .describe("Optional fascia kWh for the whole bill: either {f1,f2,f3} or {f1,f23} when the bill only reports F2+F3. Values must be >= 0 and sum to the bill kWh."),
+        monthly_kwh: z
+          .array(
+            z.strictObject({
+              month: z.string(),
+              kwh: z.number().positive(),
+              eur: z
+                .number()
+                .min(0)
+                .optional()
+                .describe("Optional euro for this month, excluding canone RAI. Use it only when the bill detail lets you compute that month's cost. If every month of the bill has eur, those values are used as given and must add up to the bill euro total. Otherwise the bill euro is split in proportion to kWh."),
+              bands: pastBillBandsSchema.optional(),
+            }),
+          )
+          .optional()
+          .describe("Optional calendar-month split, month as YYYY-MM. If omitted, kWh are split pro-rata by days. Each month may include optional eur and bands."),
       }),
     )
     .max(36)
     .optional()
-    .describe("Add real past bills. Euro is optional: omit it when the bill gives no price, and never invent it. If a euro total is present, ask the user to exclude canone RAI. A bill spanning more than one month is split into calendar months."),
+    .describe("Add real past bills. Euro is optional: omit it when the bill gives no price, and never invent it. If a euro total is present, ask the user to exclude canone RAI. Optional bands are fascia kWh: {f1,f2,f3} or {f1,f23} if the bill only shows F2+F3. Band kWh must be >= 0 and add up to the bill or month kWh. Omit bands when the bill does not report them. A bill spanning more than one month is split into calendar months."),
   remove_past_bill_ids: z
     .array(z.string().min(1).max(40))
     .max(36)

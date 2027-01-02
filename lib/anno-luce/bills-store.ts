@@ -30,6 +30,7 @@ export async function syncOwnedForecastBills(options: {
         kwh: bill.kwh,
         eur: bill.eur ?? null,
         monthly_kwh: bill.monthly_kwh ?? null,
+        bands: bill.bands ?? null,
       })),
     );
     if (error) throw new Error(error.message);

@@ -73,25 +73,6 @@ export function AnnoLuceParamsPanel({
         </div>
       ) : null}
 
-      {(forecast.input?.past_bills?.length ?? 0) > 0 ? (
-        <>
-          <h3 className="mt-4 border-t border-neutral-200 pt-3 text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-500 dark:border-neutral-800">
-            Bollette reali
-          </h3>
-          <p className="mt-1 text-xs leading-snug text-neutral-500">Totali senza canone RAI.</p>
-          <ul className="mt-2 space-y-1.5 text-sm">
-            {forecast.input!.past_bills!.map((bill) => (
-              <li key={bill.id ?? `${bill.period_from}-${bill.period_to}`}>
-                {bill.period_from} – {bill.period_to}: {bill.kwh.toLocaleString("it-IT")} kWh,{" "}
-                {bill.eur == null
-                  ? "n.d."
-                  : `${bill.eur.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-
       <p className="mt-4 border-t border-neutral-200 pt-3 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800">
         Puoi modificare questi parametri con il tuo agente AI.
       </p>

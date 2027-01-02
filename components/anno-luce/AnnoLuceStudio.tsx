@@ -571,6 +571,7 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
             <dt className="text-neutral-500">kWh consumati</dt>
             <dd className="font-medium tabular-nums">{kwh}</dd>
           </div>
+          <PastMonthBandBar bands={month.bands} />
           <div className="flex items-baseline justify-between gap-2">
             <dt className="text-neutral-500">€/kWh</dt>
             <dd className="font-medium tabular-nums">{formatBillEurPerKwh(month.eurPerKwh)}</dd>
@@ -582,6 +583,39 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
         </dl>
       </div>
     </article>
+  );
+}
+
+function PastMonthBandBar({ bands }: { bands: AnnoLucePastMonth["bands"] }) {
+  if (!bands) return null;
+  const f23 = "f23" in bands && bands.f23 != null;
+  const parts = f23
+    ? [
+        { label: "F1", kwh: bands.f1, className: "bg-[#1d5fd6]" },
+        { label: "F2+F3", kwh: bands.f23 ?? 0, className: "bg-[#0b7a75]" },
+      ]
+    : [
+        { label: "F1", kwh: bands.f1, className: "bg-[#1d5fd6]" },
+        { label: "F2", kwh: bands.f2 ?? 0, className: "bg-[#c2510c]" },
+        { label: "F3", kwh: bands.f3 ?? 0, className: "bg-[#0b7a75]" },
+      ];
+  const total = parts.reduce((sum, part) => sum + part.kwh, 0);
+  if (!(total > 0)) return null;
+  return (
+    <div className="pt-0.5">
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+        {parts.map((part) => (
+          <span
+            key={part.label}
+            className={part.className}
+            style={{ width: `${(part.kwh / total) * 100}%` }}
+          />
+        ))}
+      </div>
+      <p className="mt-0.5 text-[10px] tabular-nums text-neutral-500">
+        {parts.map((part) => `${part.label} ${Math.round((part.kwh / total) * 100)}%`).join(" · ")}
+      </p>
+    </div>
   );
 }
 
