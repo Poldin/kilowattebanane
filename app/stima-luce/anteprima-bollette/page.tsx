@@ -8,7 +8,23 @@ import { pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import { fixtureForecast } from "@/lib/anno-luce/fixture";
 import type { AnnoLucePastBillInput } from "@/lib/anno-luce/types";
 
+const SAMPLE_2025_KWH = [580, 520, 410, 300, 230, 190, 250, 210, 240, 310, 540, 600];
+const SAMPLE_2025_EUR = [232, 208, 168, 126, 98, 84, 108, 92, 104, 132, 220, 246];
+
 const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
+  ...SAMPLE_2025_KWH.map((kwh, index) => {
+    const month = String(index + 1).padStart(2, "0");
+    const lastDay = new Date(Date.UTC(2025, index + 1, 0)).getUTCDate();
+    return {
+      id: `BILL_2025_${month}`,
+      period_from: `2025-${month}-01`,
+      period_to: `2025-${month}-${String(lastDay).padStart(2, "0")}`,
+      kwh,
+      eur: SAMPLE_2025_EUR[index],
+      supplier: "Hera",
+      tariff: "Servizio Tutele Graduali",
+    };
+  }),
   {
     id: "BILL_2026_01",
     period_from: "2026-01-01",
@@ -141,7 +157,7 @@ export default function PastBillsPreviewPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <p className="mb-4 text-sm text-neutral-500">
-            Anteprima con bollette di esempio, senza database. Dodici mesi reali del 2026, di cui giugno e settembre senza euro, con due contratti passati diversi, più le stime 2027. Tocca una barra del grafico mensile per vedere kWh e euro. Visibile solo in sviluppo e sulle preview Vercel.
+            Anteprima con bollette di esempio, senza database. Due anni reali, 2025 e 2026: nel 2026 giugno e settembre non hanno euro, e i contratti passati sono due. Poi le stime 2027. Visibile solo in sviluppo e sulle preview Vercel.
           </p>
           <AnnoLuceView
             forecast={{

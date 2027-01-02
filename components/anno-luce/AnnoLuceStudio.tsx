@@ -13,6 +13,7 @@ import {
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceParamsPanel } from "@/components/anno-luce/AnnoLuceParamsPanel";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
+import { AnnoLuceHistoryAnalysis } from "@/components/anno-luce/AnnoLuceHistoryAnalysis";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
@@ -354,6 +355,7 @@ export function AnnoLuceStudio({
           pastMonths={pastMonths}
           note={chartSeriesNote(pricedOffers, chartOffers)}
         />
+        <AnnoLuceHistoryAnalysis pastMonths={pastMonths} pastBills={forecast.input?.past_bills} />
       </section>
       {sheetOffer ? (
         <AnnoLuceOfferSheet
