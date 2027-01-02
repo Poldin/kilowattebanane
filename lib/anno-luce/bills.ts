@@ -1,4 +1,4 @@
-import type { AnnoLucePastBillInput, AnnoLucePastMonth } from "@/lib/anno-luce/types";
+import type { AnnoLucePastBillBands, AnnoLucePastBillInput, AnnoLucePastMonth } from "@/lib/anno-luce/types";
 import { monthCardIt, monthLongIt } from "@/lib/anno-luce/window";
 
 export const ANNO_LUCE_MAX_PAST_BILLS = 36;
@@ -13,8 +13,8 @@ export const SAMPLE_PAST_BILL: AnnoLucePastBillInput = {
   kwh: 842.185,
   eur: 347.96,
   monthly_kwh: [
-    { month: "2026-10", kwh: 285.333 },
-    { month: "2026-11", kwh: 556.852 },
+    { month: "2026-10", kwh: 285.333, eur: 120, bands: { f1: 110.1, f2: 80.2, f3: 95.033 } },
+    { month: "2026-11", kwh: 556.852, eur: 227.96, bands: { f1: 190.4, f2: 160.452, f3: 206 } },
   ],
 };
 
@@ -63,6 +63,68 @@ function finitePositive(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
+function finiteNonNegative(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function bandTolerance(kwh: number) {
+  return Math.max(1, Math.abs(kwh) * 0.01);
+}
+
+function euroTolerance(eur: number) {
+  return Math.max(0.05, Math.abs(eur) * 0.01);
+}
+
+/** Accept F1/F2/F3 or F1/F23. The band kWh must match the bill or month total. */
+export function sanitizePastBillBands(raw: unknown, kwh: number): AnnoLucePastBillBands | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  const f1 = finiteNonNegative(value.f1);
+  const f2 = finiteNonNegative(value.f2);
+  const f3 = finiteNonNegative(value.f3);
+  const f23 = finiteNonNegative(value.f23);
+  if (f1 == null) return null;
+  if (f2 != null && f3 != null && f23 == null) {
+    if (Math.abs(f1 + f2 + f3 - kwh) > bandTolerance(kwh)) return null;
+    return { f1, f2, f3 };
+  }
+  if (f23 != null && f2 == null && f3 == null) {
+    if (Math.abs(f1 + f23 - kwh) > bandTolerance(kwh)) return null;
+    return { f1, f23 };
+  }
+  return null;
+}
+
+export function pastBillBandShares(bands: AnnoLucePastBillBands) {
+  const f1 = bands.f1;
+  const f2 = "f23" in bands && bands.f23 != null ? bands.f23 * (0.31 / 0.67) : (bands.f2 ?? 0);
+  const f3 = "f23" in bands && bands.f23 != null ? bands.f23 * (0.36 / 0.67) : (bands.f3 ?? 0);
+  const sum = f1 + f2 + f3;
+  if (!(sum > 0)) return null;
+  return { f1: f1 / sum, f2: f2 / sum, f3: f3 / sum };
+}
+
+function scaleBands(bands: AnnoLucePastBillBands, factor: number): AnnoLucePastBillBands {
+  if ("f23" in bands && bands.f23 != null) return { f1: bands.f1 * factor, f23: bands.f23 * factor };
+  return { f1: bands.f1 * factor, f2: (bands.f2 ?? 0) * factor, f3: (bands.f3 ?? 0) * factor };
+}
+
+function addBands(left: AnnoLucePastBillBands, right: AnnoLucePastBillBands): AnnoLucePastBillBands {
+  const leftF23 = "f23" in left && left.f23 != null;
+  const rightF23 = "f23" in right && right.f23 != null;
+  if (leftF23 && rightF23) return { f1: left.f1 + right.f1, f23: left.f23! + right.f23! };
+  const leftShares = pastBillBandShares(left);
+  const rightShares = pastBillBandShares(right);
+  if (!leftShares || !rightShares) return left;
+  const leftKwh = leftF23 ? left.f1 + left.f23! : left.f1 + (left.f2 ?? 0) + (left.f3 ?? 0);
+  const rightKwh = rightF23 ? right.f1 + right.f23! : right.f1 + (right.f2 ?? 0) + (right.f3 ?? 0);
+  return {
+    f1: leftShares.f1 * leftKwh + rightShares.f1 * rightKwh,
+    f2: leftShares.f2 * leftKwh + rightShares.f2 * rightKwh,
+    f3: leftShares.f3 * leftKwh + rightShares.f3 * rightKwh,
+  };
+}
+
 export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
   if (!raw || typeof raw !== "object") return null;
   const value = raw as Record<string, unknown>;
@@ -77,6 +139,9 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
         ? value.eur
         : undefined;
   if (!periodFrom || !periodTo || periodFrom > periodTo || kwh == null || eur === undefined) return null;
+  const bands = value.bands == null ? undefined : sanitizePastBillBands(value.bands, kwh);
+  if (value.bands != null && !bands) return null;
+  let monthlyInvalid = false;
   const monthly = Array.isArray(value.monthly_kwh)
     ? value.monthly_kwh
         .map((item) => {
@@ -84,10 +149,42 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
           const row = item as Record<string, unknown>;
           const month = typeof row.month === "string" && ISO_MONTH.test(row.month) ? row.month : null;
           const monthKwh = finitePositive(row.kwh);
-          return month && monthKwh != null ? { month, kwh: monthKwh } : null;
+          if (!month || monthKwh == null) return null;
+          const monthBands = row.bands == null ? undefined : sanitizePastBillBands(row.bands, monthKwh);
+          if (row.bands != null && !monthBands) {
+            monthlyInvalid = true;
+            return null;
+          }
+          const monthEurMissing = row.eur == null || row.eur === "";
+          const monthEur =
+            monthEurMissing
+              ? undefined
+              : typeof row.eur === "number" && Number.isFinite(row.eur) && row.eur >= 0
+                ? row.eur
+                : null;
+          if (monthEur === null) {
+            monthlyInvalid = true;
+            return null;
+          }
+          return {
+            month,
+            kwh: monthKwh,
+            ...(monthEur != null ? { eur: monthEur } : {}),
+            ...(monthBands ? { bands: monthBands } : {}),
+          };
         })
-        .filter((item): item is { month: string; kwh: number } => Boolean(item))
+        .filter((item): item is { month: string; kwh: number; eur?: number; bands?: AnnoLucePastBillBands } => Boolean(item))
     : undefined;
+  if (monthlyInvalid) return null;
+  if (monthly?.length) {
+    const covered = monthsBetween(periodFrom, periodTo);
+    const byMonth = new Map(monthly.map((item) => [item.month, item]));
+    const completeEur = covered.every((month) => byMonth.get(month)?.eur != null);
+    if (completeEur && eur != null) {
+      const sum = covered.reduce((total, month) => total + (byMonth.get(month)?.eur ?? 0), 0);
+      if (Math.abs(sum - eur) > euroTolerance(eur)) return null;
+    }
+  }
   const id = typeof value.id === "string" && value.id.trim() ? value.id.trim().slice(0, 40) : undefined;
   return {
     id,
@@ -95,6 +192,7 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
     period_to: periodTo,
     kwh,
     eur,
+    bands: bands ?? undefined,
     monthly_kwh: monthly?.length ? monthly : undefined,
   };
 }
@@ -138,28 +236,56 @@ export function applyPastBillPatch(
 function splitBill(bill: AnnoLucePastBillInput) {
   const months = monthsBetween(bill.period_from, bill.period_to);
   const ripartito = months.length > 1;
-  const provided = new Map((bill.monthly_kwh ?? []).map((item) => [item.month, item.kwh]));
+  const provided = new Map((bill.monthly_kwh ?? []).map((item) => [item.month, item]));
   const useSplit = months.every((month) => provided.has(month));
-  const weights = months.map((month) => (useSplit ? (provided.get(month) ?? 0) : overlapDays(bill.period_from, bill.period_to, month)));
+  const weights = months.map((month) =>
+    useSplit ? (provided.get(month)?.kwh ?? 0) : overlapDays(bill.period_from, bill.period_to, month),
+  );
   const weightSum = weights.reduce((sum, value) => sum + value, 0);
   if (!(weightSum > 0)) return [];
   return months.map((month, index) => {
     const kwh = (bill.kwh * weights[index]!) / weightSum;
-    const eur = bill.eur == null ? null : bill.kwh > 0 ? (bill.eur * kwh) / bill.kwh : 0;
-    return { month, kwh, eur, ripartito };
+    const monthEur = provided.get(month)?.eur;
+    const useMonthEur = useSplit && months.every((item) => provided.get(item)?.eur != null);
+    const eur = useMonthEur
+      ? (monthEur ?? null)
+      : bill.eur == null
+        ? null
+        : bill.kwh > 0
+          ? (bill.eur * kwh) / bill.kwh
+          : 0;
+    const monthBands = provided.get(month)?.bands;
+    const bands = monthBands
+      ? monthBands
+      : bill.bands && bill.kwh > 0
+        ? scaleBands(bill.bands, kwh / bill.kwh)
+        : null;
+    return { month, kwh, eur, bands, ripartito };
   });
 }
 
 /** Calendar months from real bills, summed when two bills touch the same month. */
 export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, beforeMonth?: string | null): AnnoLucePastMonth[] {
-  const byMonth = new Map<string, { kwh: number; eur: number; eurKnown: boolean; ripartito: boolean }>();
+  const byMonth = new Map<
+    string,
+    { kwh: number; eur: number; eurKnown: boolean; bands: AnnoLucePastBillBands | null; bandsKnown: boolean; ripartito: boolean }
+  >();
   for (const bill of sanitizePastBills(bills)) {
     for (const part of splitBill(bill)) {
       if (beforeMonth && part.month >= beforeMonth) continue;
-      const current = byMonth.get(part.month) ?? { kwh: 0, eur: 0, eurKnown: true, ripartito: false };
+      const current = byMonth.get(part.month) ?? {
+        kwh: 0,
+        eur: 0,
+        eurKnown: true,
+        bands: null,
+        bandsKnown: true,
+        ripartito: false,
+      };
       current.kwh += part.kwh;
       if (part.eur == null) current.eurKnown = false;
       else if (current.eurKnown) current.eur += part.eur;
+      if (part.bands == null) current.bandsKnown = false;
+      else if (current.bandsKnown) current.bands = current.bands ? addBands(current.bands, part.bands) : part.bands;
       current.ripartito = current.ripartito || part.ripartito;
       byMonth.set(part.month, current);
     }
@@ -177,6 +303,7 @@ export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, 
         kwh: Math.round(value.kwh * 1000) / 1000,
         eur,
         eurPerKwh: eur != null && value.kwh > 0 ? value.eur / value.kwh : null,
+        bands: value.bandsKnown ? value.bands : null,
         ripartito: value.ripartito,
       };
     });

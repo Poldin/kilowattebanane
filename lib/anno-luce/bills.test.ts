@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SAMPLE_PAST_BILL, formatBillKwh, pastMonthsFromBills, sanitizePastBills } from "@/lib/anno-luce/bills";
+import {
+  SAMPLE_PAST_BILL,
+  formatBillKwh,
+  pastBillBandShares,
+  pastMonthsFromBills,
+  sanitizePastBills,
+} from "@/lib/anno-luce/bills";
+import { fasciaSharesFromPastBills } from "@/lib/anno-luce/profiles";
+import { buildWindowMonths } from "@/lib/anno-luce/window";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
 import { fixtureForecast } from "@/lib/anno-luce/fixture";
 
@@ -12,10 +20,10 @@ describe("past bills", () => {
     assert.equal(months[1]?.yearMonth, "2026-11");
     assert.equal(months[0]?.ripartito, true);
     assert.equal(months[1]?.ripartito, true);
-    assert.ok(Math.abs((months[0]?.eur ?? 0) - 118) < 0.6);
-    assert.ok(Math.abs((months[1]?.eur ?? 0) - 230) < 0.6);
-    assert.equal(months[0]?.eurPerKwh?.toFixed(3), "0.413");
-    assert.equal(months[1]?.eurPerKwh?.toFixed(3), "0.413");
+    assert.equal(months[0]?.eur, 120);
+    assert.equal(months[1]?.eur, 227.96);
+    assert.equal(months[0]?.eurPerKwh?.toFixed(3), "0.421");
+    assert.equal(months[1]?.eurPerKwh?.toFixed(3), "0.409");
   });
 
   it("splits by days when no monthly kWh is given, and sums bills that touch the same month", () => {
@@ -86,5 +94,110 @@ describe("past bills", () => {
     assert.match(text, /kWh consumati: 210,0/);
     assert.match(text, /€\/kWh: n\.d\./);
     assert.match(text, /Totale: n\.d\./);
+  });
+
+  it("keeps optional fascia kWh and rejects bands that do not match the total", () => {
+    const kept = sanitizePastBills([
+      { period_from: "2026-09-01", period_to: "2026-09-30", kwh: 100, bands: { f1: 40, f23: 60 } },
+      { period_from: "2026-08-01", period_to: "2026-08-31", kwh: 100, bands: { f1: 10, f2: 10, f3: 10 } },
+    ]);
+    assert.equal(kept.length, 1);
+    assert.deepEqual(kept[0]?.bands, { f1: 40, f23: 60 });
+
+    const months = pastMonthsFromBills(
+      [
+        {
+          period_from: "2026-10-01",
+          period_to: "2026-11-30",
+          kwh: 200,
+          monthly_kwh: [
+            { month: "2026-10", kwh: 80 },
+            { month: "2026-11", kwh: 120 },
+          ],
+          bands: { f1: 80, f2: 60, f3: 60 },
+        },
+      ],
+      "2027-01",
+    );
+    assert.equal(months[0]?.bands && "f2" in months[0].bands ? months[0].bands.f1 : null, 32);
+    assert.equal(months[1]?.bands && "f3" in months[1].bands ? months[1].bands.f3 : null, 36);
+  });
+
+  it("uses the latest same calendar month of real fascia shares, then the weighted bill average", () => {
+    const shares = pastBillBandShares({ f1: 40, f23: 60 });
+    assert.ok(shares);
+    assert.ok(Math.abs(shares.f2 - (0.6 * 0.31) / 0.67) < 1e-9);
+    assert.ok(Math.abs(shares.f3 - (0.6 * 0.36) / 0.67) < 1e-9);
+
+    const window = buildWindowMonths("2027-01");
+    const result = fasciaSharesFromPastBills(
+      [
+        { period_from: "2025-01-01", period_to: "2025-01-31", kwh: 100, bands: { f1: 20, f2: 30, f3: 50 } },
+        { period_from: "2026-01-01", period_to: "2026-01-31", kwh: 100, bands: { f1: 50, f2: 25, f3: 25 } },
+        { period_from: "2026-02-01", period_to: "2026-02-28", kwh: 100, bands: { f1: 10, f2: 20, f3: 70 } },
+      ],
+      window,
+    );
+    assert.equal(result.source, "miste");
+    assert.ok(Math.abs(result.sharesByMonth[0]!.f1 - 0.5) < 1e-9);
+    assert.ok(Math.abs(result.sharesByMonth[1]!.f1 - 0.1) < 1e-9);
+    const averageF1 = (20 + 50 + 10) / 300;
+    assert.ok(Math.abs(result.sharesByMonth[2]!.f1 - averageF1) < 1e-9);
+  });
+
+  it("uses monthly euro when every month has it, and otherwise splits the bill euro by kWh", () => {
+    const explicit = pastMonthsFromBills(
+      [
+        {
+          period_from: "2026-10-01",
+          period_to: "2026-11-30",
+          kwh: 200,
+          eur: 100,
+          monthly_kwh: [
+            { month: "2026-10", kwh: 50, eur: 40 },
+            { month: "2026-11", kwh: 150, eur: 60 },
+          ],
+        },
+      ],
+      "2027-01",
+    );
+    assert.equal(explicit[0]?.eur, 40);
+    assert.equal(explicit[1]?.eur, 60);
+    assert.equal(explicit[0]?.eurPerKwh, 0.8);
+    assert.equal(explicit[1]?.eurPerKwh, 0.4);
+
+    const proportional = pastMonthsFromBills(
+      [
+        {
+          period_from: "2026-10-01",
+          period_to: "2026-11-30",
+          kwh: 200,
+          eur: 100,
+          monthly_kwh: [
+            { month: "2026-10", kwh: 50, eur: 40 },
+            { month: "2026-11", kwh: 150 },
+          ],
+        },
+      ],
+      "2027-01",
+    );
+    assert.equal(proportional[0]?.eur, 25);
+    assert.equal(proportional[1]?.eur, 75);
+
+    assert.equal(
+      sanitizePastBills([
+        {
+          period_from: "2026-10-01",
+          period_to: "2026-11-30",
+          kwh: 200,
+          eur: 100,
+          monthly_kwh: [
+            { month: "2026-10", kwh: 50, eur: 10 },
+            { month: "2026-11", kwh: 150, eur: 10 },
+          ],
+        },
+      ]).length,
+      0,
+    );
   });
 });

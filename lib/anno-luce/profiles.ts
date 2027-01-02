@@ -1,5 +1,6 @@
 import { STANDARD_MONTH_WEIGHT } from "@/lib/offerte/consumo-profile";
 import { DEFAULT_FASCIA_SHARES, normalizeFasciaShares } from "@/lib/offerte/fasce";
+import { pastBillBandShares, pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import type {
   AnnoLuceInput,
   AnnoLuceMonthKwh,
@@ -306,6 +307,40 @@ export function distributeConsumption(options: {
     fasciaSharesByMonth,
     consumptionSource,
   };
+}
+
+export function fasciaSharesFromPastBills(
+  bills: AnnoLuceInput["past_bills"],
+  window: AnnoLuceWindowMonth[],
+): { sharesByMonth: FasciaShares[]; source: "reali" | "miste" | "standard" } {
+  const past = pastMonthsFromBills(bills);
+  const withBands = past.filter((month) => month.bands && pastBillBandShares(month.bands));
+  if (withBands.length === 0) {
+    return { sharesByMonth: window.map(() => ({ ...DEFAULT_FASCIA_SHARES })), source: "standard" };
+  }
+  let weight = 0;
+  let f1 = 0;
+  let f2 = 0;
+  let f3 = 0;
+  for (const month of withBands) {
+    const shares = pastBillBandShares(month.bands!)!;
+    weight += month.kwh;
+    f1 += month.kwh * shares.f1;
+    f2 += month.kwh * shares.f2;
+    f3 += month.kwh * shares.f3;
+  }
+  const average = weight > 0 ? { f1: f1 / weight, f2: f2 / weight, f3: f3 / weight } : { ...DEFAULT_FASCIA_SHARES };
+  let usedReal = 0;
+  const sharesByMonth = window.map((month) => {
+    const calendar = month.yearMonth.slice(5, 7);
+    const match = [...withBands].reverse().find((item) => item.yearMonth.slice(5, 7) === calendar);
+    if (match?.bands) {
+      usedReal += 1;
+      return pastBillBandShares(match.bands)!;
+    }
+    return average;
+  });
+  return { sharesByMonth, source: usedReal === window.length ? "reali" : "miste" };
 }
 
 export function consumptionFromInput(

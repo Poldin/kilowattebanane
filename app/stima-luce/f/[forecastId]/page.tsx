@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SignupProvider } from "@/components/SignupForm";
-import { AnnoLuceBillsForm } from "@/components/anno-luce/AnnoLuceBillsForm";
 import { AnnoLuceOwnerSettings } from "@/components/anno-luce/AnnoLuceOwnerSettings";
 import { AnnoLuceVersionHistory } from "@/components/anno-luce/AnnoLuceVersionHistory";
 import { AnnoLuceMissing, AnnoLuceView } from "@/components/anno-luce/AnnoLuceView";
@@ -120,7 +119,6 @@ function ownedShell(options: {
         forecastId={options.forecastId}
         publicShareUrl={options.publicShareUrl}
       />
-      <AnnoLuceBillsForm forecastId={options.forecastId} bills={options.forecast.input?.past_bills ?? []} />
       <AnnoLuceOwnerSettings items={options.items} />
       <AnnoLuceVersionHistory
         forecastId={options.forecastId}

@@ -54,6 +54,11 @@ export type AnnoLuceCustomOfferInput = AnnoLuceCurrentOfferInput & {
   seller?: string;
 };
 
+/** Optional fascia kWh on a past bill. Either F1/F2/F3 or F1 plus F2+F3. */
+export type AnnoLucePastBillBands =
+  | { f1: number; f2: number; f3: number; f23?: undefined }
+  | { f1: number; f23: number; f2?: undefined; f3?: undefined };
+
 /** Real past bill. Totals exclude canone RAI. monthly_kwh is an optional calendar-month split. */
 export type AnnoLucePastBillInput = {
   id?: string;
@@ -62,7 +67,8 @@ export type AnnoLucePastBillInput = {
   kwh: number;
   /** Null when the bill gives no price. */
   eur?: number | null;
-  monthly_kwh?: Array<{ month: string; kwh: number }>;
+  bands?: AnnoLucePastBillBands;
+  monthly_kwh?: Array<{ month: string; kwh: number; eur?: number; bands?: AnnoLucePastBillBands }>;
 };
 
 export type AnnoLucePastMonth = {
@@ -74,6 +80,8 @@ export type AnnoLucePastMonth = {
   /** Null when any bill touching this month has no euro total. */
   eur: number | null;
   eurPerKwh: number | null;
+  /** Fascia kWh for this past month, when every bill touching it reported bands. */
+  bands?: AnnoLucePastBillBands | null;
   /** True when this month was split out of a bill that covers more than one calendar month. */
   ripartito: boolean;
 };

@@ -12,6 +12,7 @@ const SAMPLE_KWH_ONLY_BILL: AnnoLucePastBillInput = {
   period_from: "2026-09-01",
   period_to: "2026-09-30",
   kwh: 198.4,
+  bands: { f1: 70.2, f23: 128.2 },
 };
 import { fixtureForecast } from "@/lib/anno-luce/fixture";
 
@@ -37,7 +38,7 @@ export default function PastBillsPreviewPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <p className="mb-4 text-sm text-neutral-500">
-            Anteprima con bollette di esempio, senza database. Settembre ha solo i kWh. Visibile solo in sviluppo e sulle preview Vercel.
+            Anteprima con bollette di esempio, senza database. Settembre ha solo i kWh e le fasce F1/F2+F3. Ottobre e novembre hanno euro e fasce per mese. Visibile solo in sviluppo e sulle preview Vercel.
           </p>
           <AnnoLuceView
             forecast={{
