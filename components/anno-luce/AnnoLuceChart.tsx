@@ -37,7 +37,7 @@ export function AnnoLuceChart({
   }
   const count = Math.max(months.length + pastCount, 1);
   const firstMonthStart = months[0]?.start;
-  const pad = { t: 28, r: 16, b: 42, l: 12 };
+  const pad = { t: 28, r: 28, b: 42, l: 20 };
   const innerW = count * SLOT;
   const w = pad.l + pad.r + innerW;
   const h = 300;

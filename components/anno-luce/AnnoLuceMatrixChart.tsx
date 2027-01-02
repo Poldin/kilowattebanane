@@ -17,6 +17,18 @@ import type {
 const PAD = { t: 18, r: 18, b: 40, l: 52 };
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 
+const TOOLTIP_W = 140;
+const TOOLTIP_H = 96;
+
+function tooltipStyle(px: number, py: number, width: number, height: number) {
+  let left = px + 12;
+  if (left + TOOLTIP_W > width - 4) left = px - TOOLTIP_W - 12;
+  left = Math.max(4, Math.min(left, width - TOOLTIP_W - 4));
+  let top = py - TOOLTIP_H / 2;
+  top = Math.max(4, Math.min(top, height - TOOLTIP_H - 4));
+  return { left, top };
+}
+
 function niceMax(value: number) {
   if (!(value > 0)) return 1;
   const padded = value * 1.08;
@@ -159,15 +171,8 @@ export function AnnoLuceMatrixChart({
           </svg>
           {active ? (
             <div
-              className="pointer-events-none absolute z-10 max-w-[11rem] rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950"
-              style={{
-                left: `${(x(active.kwh) / W) * 100}%`,
-                top: `${(y(active.eur) / H) * 100}%`,
-                transform:
-                  x(active.kwh) > W * 0.62
-                    ? "translate(calc(-100% - 10px), -50%)"
-                    : "translate(10px, -50%)",
-              }}
+              className="pointer-events-none absolute z-10 w-[8.75rem] whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950"
+              style={tooltipStyle(x(active.kwh), y(active.eur), W, H)}
             >
               <p className="font-medium">{active.label}</p>
               <p className="text-neutral-500">{active.kind === "reale" ? "Reale" : "Stima"}</p>
