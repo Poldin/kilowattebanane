@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { offerKey, offerTone } from "@/components/anno-luce/offer-style";
-import { formatBillEurPerKwh, formatBillKwh } from "@/lib/anno-luce/bills";
+import { formatBillKwh } from "@/lib/anno-luce/bills";
 import { chartMonthsForSelection } from "@/lib/anno-luce/chart-month";
 import type { AnnoLuceOfferForecast, AnnoLucePastMonth, AnnoLuceWindowMonth } from "@/lib/anno-luce/types";
 
@@ -94,12 +94,12 @@ export function AnnoLuceChart({
   return (
     <figure ref={figureRef} className="mt-4" onClick={() => setSelectedStart(null)}>
       <div className="flex items-stretch">
-        <div className="relative h-[300px] w-16 shrink-0 text-[11px] text-neutral-500">
+        <div className="relative h-[300px] w-[4.5rem] shrink-0 pr-1.5 text-[11px] text-neutral-500">
           <span className="absolute left-0 top-7">{Math.round(maxKwh)} kWh</span>
           <span className="absolute bottom-[42px] left-0">0</span>
           {selected && selectedKwhY != null ? (
             <span
-              className="absolute right-0 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
+              className="absolute right-1.5 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
               style={{ top: selectedKwhY }}
             >
               {formatBillKwh(selected.kwh)}
@@ -273,11 +273,11 @@ export function AnnoLuceChart({
             ))}
           </svg>
         </div>
-        <div className="relative h-[300px] w-14 shrink-0 text-[11px] text-neutral-500">
+        <div className="relative h-[300px] w-14 shrink-0 pl-1.5 text-[11px] text-neutral-500">
           <span className="absolute right-0 top-7">{Math.round(maxEur)} €</span>
           {selected?.eur != null && selectedEurY != null ? (
             <span
-              className="absolute left-0 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
+              className="absolute left-1.5 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
               style={{ top: selectedEurY }}
             >
               {euro0.format(Math.round(selected.eur))} €
@@ -285,18 +285,6 @@ export function AnnoLuceChart({
           ) : null}
         </div>
       </div>
-      {selected ? (
-        <div
-          className="mt-2 inline-block rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-950"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <p className="font-medium">{selected.labelLong}</p>
-          <p className="text-neutral-500">{selected.kind === "reale" ? "Reale" : "Stima"}</p>
-          <p className="tabular-nums">{formatBillKwh(selected.kwh)} kWh</p>
-          <p className="tabular-nums">{selected.eur == null ? "n.d." : `€${euro0.format(Math.round(selected.eur))}`}</p>
-          <p className="tabular-nums">{formatBillEurPerKwh(selected.eurPerKwh)}</p>
-        </div>
-      ) : null}
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>
           <span className="mr-1 inline-block h-2 w-2 rounded-sm" style={{ background: KWH }} />
