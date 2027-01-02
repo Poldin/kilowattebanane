@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatBillEurPerKwh, formatBillKwh } from "@/lib/anno-luce/bills";
 import {
   collectMatrixPoints,
@@ -14,9 +14,7 @@ import type {
   AnnoLuceWindowMonth,
 } from "@/lib/anno-luce/types";
 
-const W = 640;
-const H = 300;
-const PAD = { t: 18, r: 18, b: 40, l: 48 };
+const PAD = { t: 18, r: 18, b: 40, l: 52 };
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 
 function niceMax(value: number) {
@@ -37,8 +35,21 @@ export function AnnoLuceMatrixChart({
   kwhByMonth: number[];
   chosen: AnnoLuceOfferForecast | null;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"all" | "reale">("all");
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [width, setWidth] = useState(360);
+  useLayoutEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return;
+    const update = () => setWidth(Math.max(280, Math.round(node.clientWidth)));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  const W = width;
+  const H = width < 480 ? 280 : 320;
   const allPoints = useMemo(
     () => collectMatrixPoints({ pastMonths, months, kwhByMonth, chosen }),
     [pastMonths, months, kwhByMonth, chosen],
@@ -78,15 +89,18 @@ export function AnnoLuceMatrixChart({
           Solo reale
         </ModeButton>
       </div>
+      <div ref={wrapRef} className="relative">
       {points.length === 0 ? (
         <p className="text-sm text-neutral-500">Nessun mese con euro da mostrare.</p>
       ) : (
-        <div className="relative">
+        <>
           <svg
             viewBox={`0 0 ${W} ${H}`}
+            width={W}
+            height={H}
             role="img"
             aria-label="Matrice dei kWh e degli euro di ciascun mese"
-            className="h-auto w-full"
+            className="block h-auto w-full"
           >
             <defs>
               <clipPath id="matrice-kwh-eur-plot">
@@ -107,16 +121,16 @@ export function AnnoLuceMatrixChart({
               y2={PAD.t + innerH}
               className="stroke-neutral-300 dark:stroke-neutral-700"
             />
-            <text x={PAD.l - 6} y={PAD.t + 4} textAnchor="end" className="fill-neutral-500" fontSize={11}>
+            <text x={PAD.l - 6} y={PAD.t + 4} textAnchor="end" className="fill-neutral-500" fontSize={12}>
               {Math.round(maxEur)} €
             </text>
-            <text x={PAD.l - 6} y={PAD.t + innerH} textAnchor="end" className="fill-neutral-500" fontSize={11}>
+            <text x={PAD.l - 6} y={PAD.t + innerH} textAnchor="end" className="fill-neutral-500" fontSize={12}>
               0
             </text>
-            <text x={PAD.l} y={H - 12} className="fill-neutral-500" fontSize={11}>
+            <text x={PAD.l} y={H - 12} className="fill-neutral-500" fontSize={12}>
               0
             </text>
-            <text x={PAD.l + innerW} y={H - 12} textAnchor="end" className="fill-neutral-500" fontSize={11}>
+            <text x={PAD.l + innerW} y={H - 12} textAnchor="end" className="fill-neutral-500" fontSize={12}>
               {Math.round(maxKwh)} kWh
             </text>
             {line ? (
@@ -144,7 +158,17 @@ export function AnnoLuceMatrixChart({
             ))}
           </svg>
           {active ? (
-            <div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950">
+            <div
+              className="pointer-events-none absolute z-10 max-w-[11rem] rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950"
+              style={{
+                left: `${(x(active.kwh) / W) * 100}%`,
+                top: `${(y(active.eur) / H) * 100}%`,
+                transform:
+                  x(active.kwh) > W * 0.62
+                    ? "translate(calc(-100% - 10px), -50%)"
+                    : "translate(10px, -50%)",
+              }}
+            >
               <p className="font-medium">{active.label}</p>
               <p className="text-neutral-500">{active.kind === "reale" ? "Reale" : "Stima"}</p>
               <p className="tabular-nums">{formatBillKwh(active.kwh)} kWh</p>
@@ -152,8 +176,9 @@ export function AnnoLuceMatrixChart({
               <p className="tabular-nums">{formatBillEurPerKwh(active.eurPerKwh)}</p>
             </div>
           ) : null}
-        </div>
+        </>
       )}
+      </div>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-neutral-800 dark:bg-neutral-100" />
@@ -215,7 +240,7 @@ function MatrixDot({
       <circle
         cx={cx}
         cy={cy}
-        r={12}
+        r={14}
         fill="transparent"
         onMouseEnter={onActivate}
         onMouseLeave={onClear}
@@ -229,7 +254,7 @@ function MatrixDot({
       <circle
         cx={cx}
         cy={cy}
-        r={active ? 6 : 5}
+        r={active ? 7 : 6}
         pointerEvents="none"
         className={
           reale

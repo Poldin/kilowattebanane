@@ -37,7 +37,7 @@ export function AnnoLuceChart({
   }
   const count = Math.max(months.length + pastCount, 1);
   const firstMonthStart = months[0]?.start;
-  const pad = { t: 28, r: 48, b: 42, l: 48 };
+  const pad = { t: 28, r: 16, b: 42, l: 12 };
   const innerW = count * SLOT;
   const w = pad.l + pad.r + innerW;
   const h = 300;
@@ -64,10 +64,15 @@ export function AnnoLuceChart({
 
   return (
     <figure className="mt-4">
-      <div
-        ref={scrollRef}
-        className="overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]"
-      >
+      <div className="flex items-stretch">
+        <div className="flex w-14 shrink-0 flex-col justify-between pb-[42px] pt-7 text-[11px] text-neutral-500">
+          <span>{Math.round(maxKwh)} kWh</span>
+          <span>0</span>
+        </div>
+        <div
+          ref={scrollRef}
+          className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]"
+        >
         <svg
           viewBox={`0 0 ${w} ${h}`}
           width={w}
@@ -163,15 +168,6 @@ export function AnnoLuceChart({
               />
             );
           })}
-          <text x={4} y={pad.t + 4} className="fill-neutral-500" fontSize={11}>
-            {Math.round(maxKwh)} kWh
-          </text>
-          <text x={4} y={pad.t + innerH} className="fill-neutral-500" fontSize={11}>
-            0
-          </text>
-          <text x={w - 4} y={pad.t + 4} textAnchor="end" className="fill-neutral-500" fontSize={11}>
-            {Math.round(maxEur)} €
-          </text>
           {pastMonths.map((month, index) => (
             <text
               key={`${month.start}-past-label`}
@@ -198,6 +194,8 @@ export function AnnoLuceChart({
             </text>
           ))}
         </svg>
+        </div>
+        <div className="w-12 shrink-0 pt-7 text-right text-[11px] text-neutral-500">{Math.round(maxEur)} €</div>
       </div>
       <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>
