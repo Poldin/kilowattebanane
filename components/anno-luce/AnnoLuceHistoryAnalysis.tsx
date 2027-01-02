@@ -29,33 +29,31 @@ export function AnnoLuceHistoryAnalysis({
         <span>{analysis.quality.label}</span>
       </p>
       <SentenceList sentences={analysis.preview} />
-      {analysis.full.length > 0 || analysis.quality.details.length > 0 ? (
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() => setOpen((current) => !current)}
-            aria-expanded={open}
-            className="inline-flex items-center gap-1 text-sm text-neutral-600 dark:text-neutral-300"
-          >
-            Mostra tutta l&apos;analisi
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
-          </button>
-          {open ? (
-            <div className="mt-2">
-              <SentenceList sentences={analysis.full} />
-              {analysis.quality.details.length > 0 ? (
-                <div className="mt-3">
-                  <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-400">Dati</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-snug text-neutral-600 dark:text-neutral-300">
-                    {analysis.quality.details.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
+      {open ? (
+        <div className="mt-2">
+          <SentenceList sentences={analysis.full} />
+          {analysis.quality.details.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-neutral-400">Dati</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-snug text-neutral-600 dark:text-neutral-300">
+                {analysis.quality.details.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </div>
           ) : null}
         </div>
+      ) : null}
+      {analysis.full.length > 0 || analysis.quality.details.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          className="mt-3 inline-flex items-center gap-1 text-sm text-neutral-600 dark:text-neutral-300"
+        >
+          {open ? "Mostra meno" : "Mostra di più"}
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
       ) : null}
     </div>
   );

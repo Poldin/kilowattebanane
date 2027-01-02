@@ -1,4 +1,4 @@
-import { sanitizePastBills } from "@/lib/anno-luce/bills";
+import { monthSpecificEurMonths, sanitizePastBills } from "@/lib/anno-luce/bills";
 import type { AnnoLucePastBillInput, AnnoLucePastMonth } from "@/lib/anno-luce/types";
 import { monthLongIt } from "@/lib/anno-luce/window";
 
@@ -49,6 +49,118 @@ function daysInMonth(yearMonth: string) {
 
 function monthName(yearMonth: string) {
   return monthLongIt(`${yearMonth}-01`);
+}
+
+function monthNameLower(yearMonth: string) {
+  const label = monthName(yearMonth);
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
+const kwh0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
+const pct0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+
+function formatKwhInt(value: number) {
+  return `${kwh0.format(Math.round(value))} kWh`;
+}
+
+function shiftMonth(yearMonth: string, delta: number) {
+  const year = Number(yearMonth.slice(0, 4));
+  const month = Number(yearMonth.slice(5, 7)) - 1 + delta;
+  const shifted = new Date(Date.UTC(year, month, 1));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function windowTotals(months: MonthStat[]) {
+  const kwh = months.reduce((sum, month) => sum + month.kwh, 0);
+  const priced = months.filter((month) => month.eur != null);
+  const eur = priced.reduce((sum, month) => sum + (month.eur ?? 0), 0);
+  return { kwh, eur, priced: priced.length, missing: months.length - priced.length };
+}
+
+function rollingSentence(months: MonthStat[]) {
+  if (months.length === 0) return null;
+  const size = Math.min(12, months.length);
+  const current = months.slice(-size);
+  const previous = months.length >= size * 2 ? months.slice(-size * 2, -size) : [];
+  const now = windowTotals(current);
+  const first = current[0]!;
+  const last = current[current.length - 1]!;
+  const span =
+    current.length === 1
+      ? `Nel mese di ${monthNameLower(first.yearMonth)}`
+      : current.length === 12
+        ? `Da ${monthNameLower(first.yearMonth)} a ${monthNameLower(last.yearMonth)}`
+        : `Nei ${current.length} mesi da ${monthNameLower(first.yearMonth)} a ${monthNameLower(last.yearMonth)}`;
+  const spend =
+    now.priced === 0
+      ? "La spesa non è nota"
+      : now.missing > 0
+        ? `e speso ${formatEuro(now.eur)} (${spendNote(now.priced)})`
+        : `e speso ${formatEuro(now.eur)}`;
+  let text =
+    now.priced === 0
+      ? `${span} hai prelevato ${formatKwhInt(now.kwh)}`
+      : `${span} hai prelevato ${formatKwhInt(now.kwh)} ${spend}`;
+  if (previous.length === size) {
+    const before = windowTotals(previous);
+    const kwhDelta = before.kwh > 0 ? ((now.kwh - before.kwh) / before.kwh) * 100 : null;
+    const parts: string[] = [];
+    if (kwhDelta != null && Math.round(kwhDelta) !== 0) {
+      parts.push(`il ${pct0.format(Math.abs(Math.round(kwhDelta)))}% di kWh ${kwhDelta < 0 ? "in meno" : "in più"} rispetto ai ${size} mesi precedenti`);
+    } else if (kwhDelta != null) {
+      parts.push(`gli stessi kWh dei ${size} mesi precedenti`);
+    }
+    if (now.missing === 0 && before.missing === 0 && before.eur !== 0) {
+      const eurDelta = now.eur - before.eur;
+      const eurPct = Math.round((eurDelta / before.eur) * 100);
+      if (Math.round(eurDelta) !== 0) {
+        const joiner = parts.length > 0 && Math.sign(kwhDelta ?? 0) !== Math.sign(eurDelta) ? "ma" : "e";
+        parts.push(`${parts.length > 0 ? `${joiner} ` : ""}${formatEuro(Math.abs(eurDelta))} ${eurDelta < 0 ? "in meno" : "in più"} (${eurPct > 0 ? "+" : ""}${eurPct}%)`);
+      }
+    }
+    if (parts.length > 0) text += `: ${parts.join(", ")}`;
+  }
+  if (now.priced === 0) text += `. ${spend}`;
+  return text.endsWith(".") ? text : `${text}.`;
+}
+
+function extremesSentence(months: MonthStat[], specific: Set<string>) {
+  if (months.length < 2) return null;
+  const byKwh = [...months].sort((a, b) => b.kwh - a.kwh || a.yearMonth.localeCompare(b.yearMonth));
+  const highKwh = byKwh[0]!;
+  const lowKwh = byKwh[byKwh.length - 1]!;
+  const spend = months.filter((month) => month.eur != null && specific.has(month.yearMonth));
+  const kwhPart = `Hai prelevato di più a ${monthNameLower(highKwh.yearMonth)} (${formatKwh(highKwh.kwh)}) e di meno a ${monthNameLower(lowKwh.yearMonth)} (${formatKwh(lowKwh.kwh)})`;
+  if (spend.length < 2) return `${kwhPart}.`;
+  const byEur = [...spend].sort((a, b) => (b.eur ?? 0) - (a.eur ?? 0) || a.yearMonth.localeCompare(b.yearMonth));
+  const highEur = byEur[0]!;
+  const lowEur = byEur[byEur.length - 1]!;
+  return `${kwhPart}; hai speso di più a ${monthNameLower(highEur.yearMonth)} (${formatEuro(highEur.eur ?? 0)}) e di meno a ${monthNameLower(lowEur.yearMonth)} (${formatEuro(lowEur.eur ?? 0)}).`;
+}
+
+function priceOf(months: MonthStat[]) {
+  const priced = months.filter((month) => month.eur != null && month.kwh > 0);
+  const kwh = priced.reduce((sum, month) => sum + month.kwh, 0);
+  const eur = priced.reduce((sum, month) => sum + (month.eur ?? 0), 0);
+  if (!(kwh > 0) || priced.length === 0) return null;
+  return eur / kwh;
+}
+
+function priceTrendSentence(months: MonthStat[]) {
+  const priced = months.filter((month) => month.eur != null && month.kwh > 0);
+  const latest = priced[priced.length - 1];
+  if (latest) {
+    const priorKey = shiftMonth(latest.yearMonth, -12);
+    const prior = months.find((month) => month.yearMonth === priorKey && month.eur != null && month.kwh > 0);
+    if (prior) {
+      return `A ${monthNameLower(latest.yearMonth)} hai pagato in media ${formatPrice((latest.eur ?? 0) / latest.kwh)}, contro ${formatPrice((prior.eur ?? 0) / prior.kwh)} a ${monthNameLower(prior.yearMonth)}.`;
+    }
+  }
+  if (months.length < 24) return null;
+  const current = priceOf(months.slice(-12));
+  const previous = priceOf(months.slice(-24, -12));
+  if (current == null || previous == null) return null;
+  return `Negli ultimi 12 mesi hai pagato in media ${formatPrice(current)}, contro ${formatPrice(previous)} nei 12 mesi precedenti.`;
 }
 
 function median(values: number[]) {
@@ -397,17 +509,28 @@ export function analyzePastHistory(
 
   const preview: HistorySentence[] = [];
   const full: HistorySentence[] = [];
+  const realMonths = months;
+  const specificSpend = pastBills
+    ? monthSpecificEurMonths(pastBills)
+    : new Set(pastMonths.filter((month) => month.eur != null && !month.ripartito).map((month) => month.yearMonth));
+
+  const rolling = rollingSentence(realMonths);
+  if (rolling) preview.push({ tag: "Anno", text: rolling });
+  const extremes = extremesSentence(realMonths, specificSpend);
+  if (extremes) preview.push({ tag: "Mesi", text: extremes });
+  const trend = priceTrendSentence(realMonths);
+  if (trend) preview.push({ tag: "Spesa", text: trend });
 
   if (referenceYear && referenceMonths.length > 0) {
-    preview.push({ tag: "Anno", text: yearSummary(referenceYear.year, referenceMonths) });
+    full.push({ tag: "Anno", text: yearSummary(referenceYear.year, referenceMonths) });
   } else if (statsMonths.length > 0) {
-    preview.push({ tag: "Anno", text: periodSummary(statsMonths) });
+    full.push({ tag: "Anno", text: periodSummary(statsMonths) });
   }
 
   const weight = weightSentence(referenceMonths, scope);
-  if (weight) preview.push({ tag: "Mesi", text: weight });
+  if (weight) full.push({ tag: "Mesi", text: weight });
   const daily = dailySentence(referenceMonths, scope);
-  if (daily) preview.push({ tag: "Giorno", text: daily });
+  if (daily) full.push({ tag: "Giorno", text: daily });
 
   for (const year of calendarYears) {
     if (referenceYear && year.year === referenceYear.year) continue;
