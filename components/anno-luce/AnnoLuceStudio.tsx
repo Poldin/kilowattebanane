@@ -13,7 +13,6 @@ import {
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceParamsPanel } from "@/components/anno-luce/AnnoLuceParamsPanel";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
-import { AnnoLuceMatrixChart } from "@/components/anno-luce/AnnoLuceMatrixChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
@@ -346,16 +345,6 @@ export function AnnoLuceStudio({
       </section>
 
       <section className="mt-10">
-        <h2 className="text-2xl font-semibold tracking-tight">Matrice kWh €</h2>
-        <AnnoLuceMatrixChart
-          pastMonths={pastMonths}
-          months={forecast.window.months}
-          kwhByMonth={forecast.profile.kwhByMonth}
-          chosen={chosen}
-        />
-      </section>
-
-      <section className="mt-10">
         <h2 className="text-2xl font-semibold tracking-tight">Andamento mensile</h2>
         <AnnoLuceChart
           months={forecast.window.months}
@@ -363,6 +352,7 @@ export function AnnoLuceStudio({
           offers={chartOffers}
           colorOffers={pricedOffers}
           pastMonths={pastMonths}
+          chosen={chosen}
           note={chartSeriesNote(pricedOffers, chartOffers)}
         />
       </section>

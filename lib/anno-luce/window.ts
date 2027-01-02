@@ -92,6 +92,11 @@ export function monthCardIt(isoDate: string) {
   return `${name} '${year}`;
 }
 
+/** Chart bar label: `dic '26`, `gen '27`. */
+export function chartMonthLabel(isoDate: string) {
+  return monthCardIt(isoDate).toLocaleLowerCase("it-IT");
+}
+
 export function windowLabel(startIso: string, endIso: string) {
   return `${monthLongIt(startIso)} – ${monthLongIt(endIso)}`;
 }

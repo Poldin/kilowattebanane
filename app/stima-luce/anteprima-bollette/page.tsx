@@ -141,7 +141,7 @@ export default function PastBillsPreviewPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <p className="mb-4 text-sm text-neutral-500">
-            Anteprima con bollette di esempio, senza database. Dodici mesi reali del 2026, di cui giugno e settembre senza euro, con due contratti passati diversi, più le stime 2027. Visibile solo in sviluppo e sulle preview Vercel.
+            Anteprima con bollette di esempio, senza database. Dodici mesi reali del 2026, di cui giugno e settembre senza euro, con due contratti passati diversi, più le stime 2027. Tocca una barra del grafico mensile per vedere kWh e euro. Visibile solo in sviluppo e sulle preview Vercel.
           </p>
           <AnnoLuceView
             forecast={{

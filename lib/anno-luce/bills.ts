@@ -88,13 +88,6 @@ export function pastMonthContractLabel(month: { supplier?: string | null; tariff
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-export function pastContractKey(supplier?: string | null, tariff?: string | null) {
-  const left = supplier?.trim() ?? "";
-  const right = tariff?.trim() ?? "";
-  if (!left && !right) return null;
-  return `${left}\0${right}`;
-}
-
 /** Accept F1/F2/F3 or F1/F23. The band kWh must match the bill or month total. */
 export function sanitizePastBillBands(raw: unknown, kwh: number): AnnoLucePastBillBands | null {
   if (!raw || typeof raw !== "object") return null;
