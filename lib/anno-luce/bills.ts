@@ -289,6 +289,24 @@ function splitBill(bill: AnnoLucePastBillInput) {
   });
 }
 
+/** Months whose euro comes from a single-month bill or from an explicit monthly euro. */
+export function monthSpecificEurMonths(bills: AnnoLucePastBillInput[] | undefined, beforeMonth?: string | null) {
+  const specific = new Map<string, boolean>();
+  for (const bill of sanitizePastBills(bills)) {
+    const months = monthsBetween(bill.period_from, bill.period_to);
+    const provided = new Map((bill.monthly_kwh ?? []).map((item) => [item.month, item]));
+    const useSplit = months.every((month) => provided.has(month));
+    const explicit = months.length === 1 || (useSplit && months.every((month) => provided.get(month)?.eur != null));
+    for (const part of splitBill(bill)) {
+      if (beforeMonth && part.month >= beforeMonth) continue;
+      if (part.eur == null) continue;
+      const current = specific.get(part.month);
+      specific.set(part.month, current == null ? explicit : current && explicit);
+    }
+  }
+  return new Set([...specific.entries()].filter(([, ok]) => ok).map(([month]) => month));
+}
+
 /** Calendar months from real bills, summed when two bills touch the same month. */
 export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, beforeMonth?: string | null): AnnoLucePastMonth[] {
   const byMonth = new Map<
