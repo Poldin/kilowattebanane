@@ -307,7 +307,7 @@ const HISTORY_TOOL = `**Purpose:** Read recent daily day-ahead wholesale prices 
 
 **Important:** wholesale c€/kWh is not the bill. Default 30 calendar days, maximum 366, ending at until, or at the latest stored day when until is omitted or later than the data. ${filterCatalog()}`;
 
-const MIX_DAY_TOOL = `**Purpose:** Read the Italian electricity generation mix for one day, the same series as the homepage chart. Source is Energy-Charts, Italy-wide (not a bidding zone).
+const MIX_DAY_TOOL = `**Purpose:** Read the Italian electricity generation mix for one day, the same series as the homepage chart. Source is Energy-Charts, with ENTSO-E A75 as ingest fallback, Italy-wide (not a bidding zone). Stored rows do not record which upstream wrote them.
 
 **NOT for:** zonal prices (use get_day_ahead_prices). A multi-day total (use get_italy_generation_period). The bill. A missing day or hour is never estimated: if the date is absent, available is false.
 
@@ -322,7 +322,7 @@ const MIX_DAY_TOOL = `**Purpose:** Read the Italian electricity generation mix f
 
 **Important:** the parameter for the day is date (YYYY-MM-DD); delivery_date is rejected. Omit date for the latest stored day.`;
 
-const MIX_PERIOD_TOOL = `**Purpose:** Read the Italian generation mix over a bounded period, the same energy-weighted totals as the homepage lookback mix. Source is Energy-Charts, Italy-wide.
+const MIX_PERIOD_TOOL = `**Purpose:** Read the Italian generation mix over a bounded period, the same energy-weighted totals as the homepage lookback mix. Source is Energy-Charts, with ENTSO-E A75 as ingest fallback, Italy-wide. Stored rows do not record which upstream wrote them.
 
 **NOT for:** one day's hourly curve (use get_italy_generation_mix). Zonal prices (use get_day_ahead_prices). Days with no stored mix are omitted, never interpolated or invented.
 

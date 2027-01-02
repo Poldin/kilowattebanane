@@ -60,6 +60,51 @@ export function mapEnergyChartsSource(name: string): MixSourceId | null {
   return ENERGY_CHARTS_SOURCE[name] ?? null;
 }
 
+/**
+ * ENTSO-E psrType → homepage `source_type`.
+ * Energy-Charts already folds hydro (run-of-river, reservoir, pumped storage),
+ * wind (onshore/offshore) and the two gas series into the same buckets.
+ *
+ * Not 1:1:
+ * - B25 Energy storage → battery (Energy-Charts "Battery"). Discharge only.
+ * - B02 lignite, B07 oil shale, B08 peat have no Energy-Charts Italy series;
+ *   lignite joins coal, oil shale joins oil, peat joins other.
+ * - B13 marine, B14 nuclear, B15 other renewable, B17 waste join other
+ *   (Energy-Charts "Others").
+ * - B21–B24 are network assets, not generation, and are dropped.
+ * - Pumping / charging (`outBiddingZone_Domain`) is consumption and is dropped,
+ *   matching Energy-Charts public_power generation.
+ */
+const ENTSOE_PSR_TYPE: Record<string, MixSourceId> = {
+  B01: "biomass",
+  B02: "coal",
+  B03: "gas",
+  B04: "gas",
+  B05: "coal",
+  B06: "oil",
+  B07: "oil",
+  B08: "other",
+  B09: "geothermal",
+  B10: "hydro",
+  B11: "hydro",
+  B12: "hydro",
+  B13: "other",
+  B14: "other",
+  B15: "other",
+  B16: "solar",
+  B17: "other",
+  B18: "wind",
+  B19: "wind",
+  B20: "other",
+  B25: "battery",
+};
+
+export function mapEntsoePsrType(psrType: string): MixSourceId | null {
+  return ENTSOE_PSR_TYPE[psrType.trim().toUpperCase()] ?? null;
+}
+
+export const ENTSOE_PSR_TYPE_MAP = ENTSOE_PSR_TYPE;
+
 export function sharesFromMw(bySource: Partial<Record<MixSourceId, number>>): MixShare[] {
   const raw = MIX_SOURCE_IDS.map((id) => ({
     id,

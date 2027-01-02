@@ -22,6 +22,9 @@ async function requestItalyGeneration(from: string, to: string, timeoutMs: numbe
     headers: { Accept: "application/json", "User-Agent": "kilowattebanane/1.0" },
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),
+  }).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "fetch failed";
+    throw new Error(`energy-charts timeout: ${message}`);
   });
 }
 
@@ -30,13 +33,9 @@ export async function fetchItalyGeneration(
   to: string,
   timeoutMs = 20_000,
 ): Promise<GenerationSlot[]> {
-  let res = await requestItalyGeneration(from, to, timeoutMs);
+  const res = await requestItalyGeneration(from, to, timeoutMs);
   if (res.status === 429) {
-    const wait = Number(res.headers.get("retry-after") ?? "35");
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.min(60, Math.max(1, wait)) * 1000),
-    );
-    res = await requestItalyGeneration(from, to, timeoutMs);
+    throw new Error("energy-charts HTTP 429");
   }
   if (!res.ok) {
     throw new Error(`energy-charts HTTP ${res.status}`);

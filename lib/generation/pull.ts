@@ -6,10 +6,14 @@ import {
   mixDaysFromSlots,
   upsertMixDayStats,
 } from "@/lib/generation/day-stats";
-import { fetchItalyGeneration } from "@/lib/generation/fetch";
+import {
+  fetchItalyGenerationWithFallback,
+  mergeIngestSources,
+} from "@/lib/generation/ingest";
 import { revalidateGeneration } from "@/lib/generation/revalidate";
 import { romeToday } from "@/lib/generation/time";
 import type {
+  GenerationIngestSource,
   GenerationLookbackSummary,
   GenerationPullSummary,
   GenerationSlot,
@@ -80,13 +84,15 @@ export async function pullItalyGeneration(daysBack = 1): Promise<GenerationPullS
   let to = today;
   let latestMs = previousLatest ? Date.parse(previousLatest) : Number.NaN;
   let latestSlot = Number.isNaN(latestMs) ? null : new Date(latestMs).toISOString();
+  const sources: GenerationIngestSource[] = [];
 
   for (const range of plan.ranges) {
-    const slots = await fetchItalyGeneration(range.from, range.to, 40_000);
-    upserted += (await storeSlots(slots)).upserted;
+    const fetched = await fetchItalyGenerationWithFallback(range.from, range.to);
+    sources.push(fetched.source);
+    upserted += (await storeSlots(fetched.slots)).upserted;
     if (range.from < from) from = range.from;
     if (range.to > to) to = range.to;
-    for (const slot of slots) {
+    for (const slot of fetched.slots) {
       const ms = slot.slotStart.getTime();
       if (Number.isNaN(latestMs) || ms > latestMs) {
         latestMs = ms;
@@ -103,7 +109,7 @@ export async function pullItalyGeneration(daysBack = 1): Promise<GenerationPullS
     latestSlot,
     previousLatest,
     updated: Boolean(latestSlot && (Number.isNaN(previousMs) || latestMs !== previousMs)),
-    source: "energy-charts",
+    source: mergeIngestSources(sources),
     pendingFrom: plan.pendingFrom,
   };
 }
@@ -123,7 +129,7 @@ export async function pullItalyMixLookback(
   from: string,
   to: string,
 ): Promise<GenerationLookbackSummary> {
-  const slots = await fetchItalyGeneration(from, to, 40_000);
-  const stored = await storeSlots(slots);
-  return { from, to, days: stored.days, source: "energy-charts" };
+  const fetched = await fetchItalyGenerationWithFallback(from, to);
+  const stored = await storeSlots(fetched.slots);
+  return { from, to, days: stored.days, source: fetched.source };
 }

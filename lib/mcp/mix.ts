@@ -18,9 +18,9 @@ import {
 } from "@/lib/generation/types";
 import { sliceLookbackDates } from "@/lib/lookback";
 
-export const MIX_SOURCE = "Energy-Charts";
+export const MIX_SOURCE = "Energy-Charts, ENTSO-E fallback";
 export const MIX_SOURCE_DETAIL =
-  "Italian electricity generation from Energy-Charts, the same series as the homepage mix chart. A timestamp is kept only when total power is at least 5000 MW and both gas and the residual other series are present. source_shares folds any source under 1.5% into Altro, same as the homepage badges. Renewables are solar, wind, hydro, geothermal and biomass. Fossil is gas, coal and oil. Battery and Altro are neither. This is Italy-wide generation, not a bidding zone and not a bill.";
+  "Italian electricity generation from Energy-Charts, with ENTSO-E A75 as ingest fallback, the same series as the homepage mix chart. A timestamp is kept only when total power is at least 5000 MW and both gas and the residual other series are present. source_shares folds any source under 1.5% into Altro, same as the homepage badges. Renewables are solar, wind, hydro, geothermal and biomass. Fossil is gas, coal and oil. Battery and Altro are neither. This is Italy-wide generation, not a bidding zone and not a bill. Stored rows do not record which upstream wrote them.";
 
 export const MIX_PERIOD_MAX_DAYS = 366;
 
