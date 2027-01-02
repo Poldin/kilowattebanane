@@ -345,7 +345,7 @@ export function AnnoLuceStudio({
       </section>
 
       <section className="mt-10">
-        <h2 className="text-2xl font-semibold tracking-tight">Andamento mensile</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Analisi e andamento</h2>
         <AnnoLuceChart
           months={forecast.window.months}
           kwhByMonth={forecast.profile.kwhByMonth}
