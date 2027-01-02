@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { formatBillEurPerKwh, formatBillKwh } from "@/lib/anno-luce/bills";
 import {
   collectMatrixPoints,
+  matrixPastContracts,
   visibleMatrixPoints,
   type AnnoLuceMatrixPoint,
 } from "@/lib/anno-luce/matrix";
@@ -17,16 +18,38 @@ import type {
 const PAD = { t: 18, r: 18, b: 40, l: 52 };
 const euro0 = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0, useGrouping: true });
 
-const TOOLTIP_W = 140;
-const TOOLTIP_H = 96;
+const TOOLTIP_W = 168;
 
-function tooltipStyle(px: number, py: number, width: number, height: number) {
+const REAL_MARKERS = [
+  { shape: "circle" as const, className: "fill-neutral-800 dark:fill-neutral-100" },
+  { shape: "square" as const, className: "fill-neutral-600 dark:fill-neutral-300" },
+  { shape: "diamond" as const, className: "fill-neutral-500 dark:fill-neutral-400" },
+  { shape: "triangle" as const, className: "fill-neutral-700 dark:fill-neutral-200" },
+];
+
+function tooltipHeight(point: AnnoLuceMatrixPoint | null) {
+  if (!point) return 96;
+  return 96 + (point.supplier ? 16 : 0) + (point.tariff ? 16 : 0);
+}
+
+function tooltipStyle(px: number, py: number, width: number, height: number, tipH: number) {
   let left = px + 12;
   if (left + TOOLTIP_W > width - 4) left = px - TOOLTIP_W - 12;
   left = Math.max(4, Math.min(left, width - TOOLTIP_W - 4));
-  let top = py - TOOLTIP_H / 2;
-  top = Math.max(4, Math.min(top, height - TOOLTIP_H - 4));
+  let top = py - tipH / 2;
+  top = Math.max(4, Math.min(top, height - tipH - 4));
   return { left, top };
+}
+
+function markerFor(point: AnnoLuceMatrixPoint, contracts: Array<{ key: string; label: string }>) {
+  if (point.kind !== "reale" || contracts.length < 2 || !point.contractKey) {
+    return REAL_MARKERS[0]!;
+  }
+  const index = Math.max(
+    0,
+    contracts.findIndex((contract) => contract.key === point.contractKey),
+  );
+  return REAL_MARKERS[index % REAL_MARKERS.length]!;
 }
 
 function niceMax(value: number) {
@@ -67,6 +90,7 @@ export function AnnoLuceMatrixChart({
     [pastMonths, months, kwhByMonth, chosen],
   );
   const points = visibleMatrixPoints(allPoints, mode);
+  const pastContracts = matrixPastContracts(allPoints);
   const fit = linearRegression(points.map((point) => ({ x: point.kwh, y: point.eur })));
   const maxKwh = niceMax(Math.max(...points.map((point) => point.kwh), 1));
   const maxEur = niceMax(Math.max(...points.map((point) => point.eur), 1));
@@ -161,6 +185,7 @@ export function AnnoLuceMatrixChart({
               <MatrixDot
                 key={point.id}
                 point={point}
+                marker={markerFor(point, pastContracts)}
                 cx={x(point.kwh)}
                 cy={y(point.eur)}
                 active={point.id === activeId}
@@ -171,11 +196,13 @@ export function AnnoLuceMatrixChart({
           </svg>
           {active ? (
             <div
-              className="pointer-events-none absolute z-10 w-[8.75rem] whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950"
-              style={tooltipStyle(x(active.kwh), y(active.eur), W, H)}
+              className="pointer-events-none absolute z-10 w-[10.5rem] whitespace-nowrap rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-xs shadow-sm dark:border-neutral-700 dark:bg-neutral-950"
+              style={tooltipStyle(x(active.kwh), y(active.eur), W, H, tooltipHeight(active))}
             >
               <p className="font-medium">{active.label}</p>
               <p className="text-neutral-500">{active.kind === "reale" ? "Reale" : "Stima"}</p>
+              {active.kind === "reale" && active.supplier ? <p className="text-neutral-500">{active.supplier}</p> : null}
+              {active.kind === "reale" && active.tariff ? <p className="text-neutral-500">{active.tariff}</p> : null}
               <p className="tabular-nums">{formatBillKwh(active.kwh)} kWh</p>
               <p className="tabular-nums">€{euro0.format(Math.round(active.eur))}</p>
               <p className="tabular-nums">{formatBillEurPerKwh(active.eurPerKwh)}</p>
@@ -194,6 +221,19 @@ export function AnnoLuceMatrixChart({
           Stima
         </span>
       </figcaption>
+      {pastContracts.length >= 2 ? (
+        <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-neutral-500">
+          {pastContracts.map((contract, index) => {
+            const marker = REAL_MARKERS[index % REAL_MARKERS.length]!;
+            return (
+              <li key={contract.key} className="inline-flex items-center gap-1.5">
+                <LegendMark marker={marker} />
+                {contract.label}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {fit ? <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300">{formatLinearFitSummary(fit)}</p> : null}
     </figure>
   );
@@ -224,8 +264,30 @@ function ModeButton({
   );
 }
 
+function LegendMark({ marker }: { marker: (typeof REAL_MARKERS)[number] }) {
+  if (marker.shape === "square") {
+    return <span className={`inline-block h-2.5 w-2.5 ${marker.className.replaceAll("fill-", "bg-")}`} />;
+  }
+  if (marker.shape === "diamond") {
+    return <span className={`inline-block h-2 w-2 rotate-45 ${marker.className.replaceAll("fill-", "bg-")}`} />;
+  }
+  if (marker.shape === "triangle") {
+    return (
+      <span
+        className={`inline-block h-0 w-0 border-x-[5px] border-b-[8px] border-x-transparent ${
+          marker.className.includes("neutral-700")
+            ? "border-b-neutral-700 dark:border-b-neutral-200"
+            : "border-b-neutral-800 dark:border-b-neutral-100"
+        }`}
+      />
+    );
+  }
+  return <span className={`inline-block h-2.5 w-2.5 rounded-full ${marker.className.replaceAll("fill-", "bg-")}`} />;
+}
+
 function MatrixDot({
   point,
+  marker,
   cx,
   cy,
   active,
@@ -233,6 +295,7 @@ function MatrixDot({
   onClear,
 }: {
   point: AnnoLuceMatrixPoint;
+  marker: (typeof REAL_MARKERS)[number];
   cx: number;
   cy: number;
   active: boolean;
@@ -240,6 +303,8 @@ function MatrixDot({
   onClear: () => void;
 }) {
   const reale = point.kind === "reale";
+  const size = active ? 7 : 6;
+  const contractBits = [point.supplier, point.tariff].filter(Boolean).join(", ");
   return (
     <g>
       <circle
@@ -254,20 +319,68 @@ function MatrixDot({
         onClick={onActivate}
         tabIndex={0}
         role="img"
-        aria-label={`${point.label}, ${formatBillKwh(point.kwh)} kWh, €${euro0.format(Math.round(point.eur))}, ${formatBillEurPerKwh(point.eurPerKwh)}`}
+        aria-label={`${point.label}${contractBits ? `, ${contractBits}` : ""}, ${formatBillKwh(point.kwh)} kWh, €${euro0.format(Math.round(point.eur))}, ${formatBillEurPerKwh(point.eurPerKwh)}`}
       />
-      <circle
-        cx={cx}
-        cy={cy}
-        r={active ? 7 : 6}
-        pointerEvents="none"
-        className={
-          reale
-            ? "fill-neutral-800 dark:fill-neutral-100"
-            : "fill-white stroke-neutral-800 dark:fill-neutral-950 dark:stroke-neutral-100"
-        }
-        strokeWidth={reale ? 0 : 2}
-      />
+      {reale ? (
+        <RealMark cx={cx} cy={cy} size={size} marker={marker} />
+      ) : (
+        <circle
+          cx={cx}
+          cy={cy}
+          r={size}
+          pointerEvents="none"
+          className="fill-white stroke-neutral-800 dark:fill-neutral-950 dark:stroke-neutral-100"
+          strokeWidth={2}
+        />
+      )}
     </g>
   );
+}
+
+function RealMark({
+  cx,
+  cy,
+  size,
+  marker,
+}: {
+  cx: number;
+  cy: number;
+  size: number;
+  marker: (typeof REAL_MARKERS)[number];
+}) {
+  if (marker.shape === "square") {
+    return (
+      <rect
+        x={cx - size}
+        y={cy - size}
+        width={size * 2}
+        height={size * 2}
+        pointerEvents="none"
+        className={marker.className}
+      />
+    );
+  }
+  if (marker.shape === "diamond") {
+    return (
+      <rect
+        x={cx - size}
+        y={cy - size}
+        width={size * 2}
+        height={size * 2}
+        transform={`rotate(45 ${cx} ${cy})`}
+        pointerEvents="none"
+        className={marker.className}
+      />
+    );
+  }
+  if (marker.shape === "triangle") {
+    return (
+      <polygon
+        points={`${cx},${cy - size - 1} ${cx + size + 1},${cy + size} ${cx - size - 1},${cy + size}`}
+        pointerEvents="none"
+        className={marker.className}
+      />
+    );
+  }
+  return <circle cx={cx} cy={cy} r={size} pointerEvents="none" className={marker.className} />;
 }

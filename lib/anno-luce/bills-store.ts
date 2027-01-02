@@ -31,6 +31,8 @@ export async function syncOwnedForecastBills(options: {
         eur: bill.eur ?? null,
         monthly_kwh: bill.monthly_kwh ?? null,
         bands: bill.bands ?? null,
+        supplier: bill.supplier ?? null,
+        tariff: bill.tariff ?? null,
       })),
     );
     if (error) throw new Error(error.message);

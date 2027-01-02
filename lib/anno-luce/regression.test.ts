@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { collectMatrixPoints, visibleMatrixPoints } from "@/lib/anno-luce/matrix";
+import { collectMatrixPoints, matrixPastContracts, visibleMatrixPoints } from "@/lib/anno-luce/matrix";
 import { formatLinearFitSummary, linearRegression } from "@/lib/anno-luce/regression";
 import { fixtureForecast } from "@/lib/anno-luce/fixture";
 import { pastMonthsFromBills } from "@/lib/anno-luce/bills";
@@ -60,5 +60,36 @@ describe("matrix points", () => {
     assert.equal(points.filter((point) => point.kind === "stima").length, forecast.window.months.length);
     assert.equal(visibleMatrixPoints(points, "reale").length, 1);
     assert.equal(visibleMatrixPoints(points, "all").length, points.length);
+  });
+
+  it("lists past contracts only when real points have two or more labeled contracts", () => {
+    const forecast = fixtureForecast();
+    const one = collectMatrixPoints({
+      pastMonths: pastMonthsFromBills(
+        [{ period_from: "2026-10-01", period_to: "2026-10-31", kwh: 280, eur: 110, supplier: "Hera", tariff: "STG" }],
+        forecast.window.startMonth,
+      ),
+      months: forecast.window.months,
+      kwhByMonth: forecast.profile.kwhByMonth,
+      chosen: forecast.recommended,
+    });
+    assert.deepEqual(matrixPastContracts(one), []);
+
+    const two = collectMatrixPoints({
+      pastMonths: pastMonthsFromBills(
+        [
+          { period_from: "2026-09-01", period_to: "2026-09-30", kwh: 200, eur: 90, supplier: "Hera", tariff: "STG" },
+          { period_from: "2026-10-01", period_to: "2026-10-31", kwh: 280, eur: 110, supplier: "Enel", tariff: "Fixa" },
+        ],
+        forecast.window.startMonth,
+      ),
+      months: forecast.window.months,
+      kwhByMonth: forecast.profile.kwhByMonth,
+      chosen: forecast.recommended,
+    });
+    assert.deepEqual(
+      matrixPastContracts(two).map((item) => item.label),
+      ["Hera · STG", "Enel · Fixa"],
+    );
   });
 });

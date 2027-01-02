@@ -16,6 +16,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 612.4,
     eur: 248.1,
     bands: { f1: 214.3, f2: 176.8, f3: 221.3 },
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_02",
@@ -24,6 +26,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 548.7,
     eur: 226.4,
     bands: { f1: 192.1, f23: 356.6 },
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_03",
@@ -32,6 +36,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 401.2,
     eur: 171.8,
     bands: { f1: 138.4, f2: 121.5, f3: 141.3 },
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_04",
@@ -39,6 +45,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     period_to: "2026-04-30",
     kwh: 286.5,
     eur: 128.9,
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_05",
@@ -47,12 +55,16 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 214.8,
     eur: 102.3,
     bands: { f1: 72.4, f2: 64.1, f3: 78.3 },
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_06",
     period_from: "2026-06-01",
     period_to: "2026-06-30",
     kwh: 168.3,
+    supplier: "Hera",
+    tariff: "Servizio Tutele Graduali",
   },
   {
     id: "BILL_2026_07",
@@ -61,6 +73,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 241.6,
     eur: 118.7,
     bands: { f1: 80.2, f23: 161.4 },
+    supplier: "Enel Energia",
+    tariff: "Fixa Time",
   },
   {
     id: "BILL_2026_08",
@@ -68,6 +82,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     period_to: "2026-08-31",
     kwh: 198.9,
     eur: 99.4,
+    supplier: "Enel Energia",
+    tariff: "Fixa Time",
   },
   {
     id: "BILL_2026_09",
@@ -75,6 +91,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     period_to: "2026-09-30",
     kwh: 198.4,
     bands: { f1: 70.2, f23: 128.2 },
+    supplier: "Enel Energia",
+    tariff: "Fixa Time",
   },
   {
     id: "BILL_2026_10_11",
@@ -82,6 +100,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     period_to: "2026-11-30",
     kwh: 842.185,
     eur: 347.96,
+    supplier: "Enel Energia",
+    tariff: "Fixa Time",
     monthly_kwh: [
       { month: "2026-10", kwh: 285.333, eur: 120, bands: { f1: 110.1, f2: 80.2, f3: 95.033 } },
       { month: "2026-11", kwh: 556.852, eur: 227.96, bands: { f1: 190.4, f2: 160.452, f3: 206 } },
@@ -94,6 +114,8 @@ const SAMPLE_PREVIEW_PAST_BILLS: AnnoLucePastBillInput[] = [
     kwh: 590.2,
     eur: 241.5,
     bands: { f1: 205.6, f2: 178.4, f3: 206.2 },
+    supplier: "Enel Energia",
+    tariff: "Fixa Time",
   },
 ];
 
@@ -119,7 +141,7 @@ export default function PastBillsPreviewPage() {
         <Header />
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pb-16 pt-10 sm:px-6 sm:pt-12">
           <p className="mb-4 text-sm text-neutral-500">
-            Anteprima con bollette di esempio, senza database. Dodici mesi reali del 2026, di cui giugno e settembre senza euro, più le stime 2027. Visibile solo in sviluppo e sulle preview Vercel.
+            Anteprima con bollette di esempio, senza database. Dodici mesi reali del 2026, di cui giugno e settembre senza euro, con due contratti passati diversi, più le stime 2027. Visibile solo in sviluppo e sulle preview Vercel.
           </p>
           <AnnoLuceView
             forecast={{

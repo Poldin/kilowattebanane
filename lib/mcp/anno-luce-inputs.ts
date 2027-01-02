@@ -192,11 +192,21 @@ const consumptionAndPreferenceFields = {
           )
           .optional()
           .describe("Optional calendar-month split, month as YYYY-MM. If omitted, kWh are split pro-rata by days. Each month may include optional eur and bands."),
+        supplier: z
+          .string()
+          .max(60)
+          .optional()
+          .describe("Optional supplier name from the bill, free text, for example Hera. Read it from the bill or ask the user. Never invent it."),
+        tariff: z
+          .string()
+          .max(60)
+          .optional()
+          .describe("Optional tariff name from the bill, free text, for example Servizio Tutele Graduali. Read it from the bill or ask the user. Never invent it."),
       }),
     )
     .max(36)
     .optional()
-    .describe("Add real past bills. Euro is optional: omit it when the bill gives no price, and never invent it. If a euro total is present, ask the user to exclude canone RAI. Optional bands are fascia kWh: {f1,f2,f3} or {f1,f23} if the bill only shows F2+F3. Band kWh must be >= 0 and add up to the bill or month kWh. Omit bands when the bill does not report them. A bill spanning more than one month is split into calendar months."),
+    .describe("Add real past bills. Euro is optional: omit it when the bill gives no price, and never invent it. If a euro total is present, ask the user to exclude canone RAI. Optional bands are fascia kWh: {f1,f2,f3} or {f1,f23} if the bill only shows F2+F3. Band kWh must be >= 0 and add up to the bill or month kWh. Omit bands when the bill does not report them. Optional supplier and tariff are free text from the bill: read them from the bill or ask the user, never invent them. A bill spanning more than one month is split into calendar months."),
   remove_past_bill_ids: z
     .array(z.string().min(1).max(40))
     .max(36)
