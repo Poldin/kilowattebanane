@@ -2,6 +2,7 @@ import type { AnnoLucePastBillBands, AnnoLucePastBillInput, AnnoLucePastMonth } 
 import { monthCardIt, monthLongIt } from "@/lib/anno-luce/window";
 
 export const ANNO_LUCE_MAX_PAST_BILLS = 36;
+export const ANNO_LUCE_BILL_LABEL_MAX = 60;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_MONTH = /^\d{4}-\d{2}$/;
@@ -73,6 +74,18 @@ function bandTolerance(kwh: number) {
 
 function euroTolerance(eur: number) {
   return Math.max(0.05, Math.abs(eur) * 0.01);
+}
+
+/** Optional free-text label from a bill. Trimmed, never invented. */
+export function sanitizeBillLabel(raw: unknown) {
+  if (typeof raw !== "string") return undefined;
+  const text = raw.replace(/\s+/g, " ").trim().slice(0, ANNO_LUCE_BILL_LABEL_MAX);
+  return text || undefined;
+}
+
+export function pastMonthContractLabel(month: { supplier?: string | null; tariff?: string | null }) {
+  const parts = [month.supplier, month.tariff].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** Accept F1/F2/F3 or F1/F23. The band kWh must match the bill or month total. */
@@ -186,6 +199,8 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
     }
   }
   const id = typeof value.id === "string" && value.id.trim() ? value.id.trim().slice(0, 40) : undefined;
+  const supplier = sanitizeBillLabel(value.supplier);
+  const tariff = sanitizeBillLabel(value.tariff);
   return {
     id,
     period_from: periodFrom,
@@ -194,6 +209,8 @@ export function sanitizePastBill(raw: unknown): AnnoLucePastBillInput | null {
     eur,
     bands: bands ?? undefined,
     monthly_kwh: monthly?.length ? monthly : undefined,
+    ...(supplier ? { supplier } : {}),
+    ...(tariff ? { tariff } : {}),
   };
 }
 
@@ -260,7 +277,15 @@ function splitBill(bill: AnnoLucePastBillInput) {
       : bill.bands && bill.kwh > 0
         ? scaleBands(bill.bands, kwh / bill.kwh)
         : null;
-    return { month, kwh, eur, bands, ripartito };
+    return {
+      month,
+      kwh,
+      eur,
+      bands,
+      ripartito,
+      supplier: bill.supplier ?? null,
+      tariff: bill.tariff ?? null,
+    };
   });
 }
 
@@ -268,7 +293,17 @@ function splitBill(bill: AnnoLucePastBillInput) {
 export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, beforeMonth?: string | null): AnnoLucePastMonth[] {
   const byMonth = new Map<
     string,
-    { kwh: number; eur: number; eurKnown: boolean; bands: AnnoLucePastBillBands | null; bandsKnown: boolean; ripartito: boolean }
+    {
+      kwh: number;
+      eur: number;
+      eurKnown: boolean;
+      bands: AnnoLucePastBillBands | null;
+      bandsKnown: boolean;
+      ripartito: boolean;
+      supplier: string | null;
+      tariff: string | null;
+      contractKnown: boolean;
+    }
   >();
   for (const bill of sanitizePastBills(bills)) {
     for (const part of splitBill(bill)) {
@@ -280,7 +315,15 @@ export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, 
         bands: null,
         bandsKnown: true,
         ripartito: false,
+        supplier: part.supplier,
+        tariff: part.tariff,
+        contractKnown: true,
       };
+      if (byMonth.has(part.month) && (current.supplier !== part.supplier || current.tariff !== part.tariff)) {
+        current.supplier = null;
+        current.tariff = null;
+        current.contractKnown = false;
+      }
       current.kwh += part.kwh;
       if (part.eur == null) current.eurKnown = false;
       else if (current.eurKnown) current.eur += part.eur;
@@ -305,6 +348,8 @@ export function pastMonthsFromBills(bills: AnnoLucePastBillInput[] | undefined, 
         eurPerKwh: eur != null && value.kwh > 0 ? value.eur / value.kwh : null,
         bands: value.bandsKnown ? value.bands : null,
         ripartito: value.ripartito,
+        supplier: value.contractKnown ? value.supplier : null,
+        tariff: value.contractKnown ? value.tariff : null,
       };
     });
 }

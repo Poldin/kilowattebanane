@@ -4,7 +4,9 @@ import {
   SAMPLE_PAST_BILL,
   formatBillKwh,
   pastBillBandShares,
+  pastMonthContractLabel,
   pastMonthsFromBills,
+  sanitizeBillLabel,
   sanitizePastBills,
 } from "@/lib/anno-luce/bills";
 import { fasciaSharesFromPastBills } from "@/lib/anno-luce/profiles";
@@ -199,5 +201,43 @@ describe("past bills", () => {
       ]).length,
       0,
     );
+  });
+
+  it("keeps optional supplier and tariff, trims them, and copies them onto derived months", () => {
+    assert.equal(sanitizeBillLabel("  Hera  "), "Hera");
+    assert.equal(sanitizeBillLabel("   "), undefined);
+    assert.equal(sanitizeBillLabel("x".repeat(80))?.length, 60);
+
+    const bills = sanitizePastBills([
+      {
+        period_from: "2026-10-01",
+        period_to: "2026-11-30",
+        kwh: 200,
+        eur: 80,
+        supplier: "  Hera ",
+        tariff: " Servizio Tutele Graduali ",
+      },
+    ]);
+    assert.equal(bills[0]?.supplier, "Hera");
+    assert.equal(bills[0]?.tariff, "Servizio Tutele Graduali");
+
+    const months = pastMonthsFromBills(bills, "2027-01");
+    assert.equal(months[0]?.supplier, "Hera");
+    assert.equal(months[1]?.tariff, "Servizio Tutele Graduali");
+    assert.equal(pastMonthContractLabel(months[0]!), "Hera · Servizio Tutele Graduali");
+    assert.equal(pastMonthContractLabel({ supplier: "Hera" }), "Hera");
+    assert.equal(pastMonthContractLabel({}), null);
+  });
+
+  it("drops month supplier and tariff when overlapping bills disagree", () => {
+    const months = pastMonthsFromBills(
+      [
+        { period_from: "2026-10-01", period_to: "2026-10-31", kwh: 100, eur: 40, supplier: "Hera", tariff: "STG" },
+        { period_from: "2026-10-15", period_to: "2026-10-31", kwh: 40, eur: 18, supplier: "Enel", tariff: "Fixa" },
+      ],
+      "2027-01",
+    );
+    assert.equal(months[0]?.supplier, null);
+    assert.equal(months[0]?.tariff, null);
   });
 });

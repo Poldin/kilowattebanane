@@ -13,7 +13,6 @@ import {
 import { AnnoLuceBrand } from "@/components/anno-luce/AnnoLuceBrand";
 import { AnnoLuceParamsPanel } from "@/components/anno-luce/AnnoLuceParamsPanel";
 import { AnnoLuceChart } from "@/components/anno-luce/AnnoLuceChart";
-import { AnnoLuceMatrixChart } from "@/components/anno-luce/AnnoLuceMatrixChart";
 import { AnnoLuceCopyAiButton } from "@/components/anno-luce/AnnoLuceCopyAiButton";
 import { AnnoLuceShareButton } from "@/components/anno-luce/AnnoLuceShareButton";
 import { annoLuceCopyMarkdown } from "@/lib/anno-luce/copy-text";
@@ -29,7 +28,7 @@ import {
 } from "@/components/anno-luce/offer-style";
 import { inputFromForecast } from "@/lib/anno-luce/input";
 import { formatAverageEurPerKwh } from "@/lib/anno-luce/average-price";
-import { formatBillEurPerKwh, formatBillKwh, pastMonthsFromBills } from "@/lib/anno-luce/bills";
+import { formatBillEurPerKwh, formatBillKwh, pastMonthContractLabel, pastMonthsFromBills } from "@/lib/anno-luce/bills";
 import { headingPeriodBounds, monthCardIt } from "@/lib/anno-luce/window";
 import {
   chartSeriesNote,
@@ -346,17 +345,7 @@ export function AnnoLuceStudio({
       </section>
 
       <section className="mt-10">
-        <h2 className="text-2xl font-semibold tracking-tight">Matrice kWh €</h2>
-        <AnnoLuceMatrixChart
-          pastMonths={pastMonths}
-          months={forecast.window.months}
-          kwhByMonth={forecast.profile.kwhByMonth}
-          chosen={chosen}
-        />
-      </section>
-
-      <section className="mt-10">
-        <h2 className="text-2xl font-semibold tracking-tight">Andamento mensile</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Analisi e andamento</h2>
         <AnnoLuceChart
           months={forecast.window.months}
           kwhByMonth={forecast.profile.kwhByMonth}
@@ -565,6 +554,7 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
     month.eur == null
       ? "n.d."
       : `€${new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 }).format(Math.round(month.eur))}`;
+  const contract = pastMonthContractLabel(month);
   return (
     <article className="w-[232px] shrink-0 self-start overflow-hidden rounded-xl border-2 border-neutral-800 bg-white dark:border-neutral-200 dark:bg-neutral-950">
       <MonthArt
@@ -574,6 +564,7 @@ function PastMonthCard({ month }: { month: AnnoLucePastMonth }) {
         cardIndex={Number(month.start.slice(5, 7))}
       />
       <div className="px-3 py-2.5">
+        {contract ? <p className="mb-1 text-[10px] leading-snug text-neutral-500">{contract}</p> : null}
         <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-neutral-800 dark:text-neutral-100">
           Reale
         </p>

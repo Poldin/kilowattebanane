@@ -6,7 +6,7 @@ import {
   LANDING_PREVIEW_BY_CALENDAR_MONTH,
   LANDING_PREVIEW_CURRENT_EUR,
 } from "@/lib/anno-luce/preview";
-import { headingPeriodBounds, headingPeriodLabel, landingPreviewWindow, monthCardIt } from "@/lib/anno-luce/window";
+import { chartMonthLabel, headingPeriodBounds, headingPeriodLabel, landingPreviewWindow, monthCardIt } from "@/lib/anno-luce/window";
 
 describe("landingPreviewWindow", () => {
   it("starts the month after today in Europe/Rome and covers 12 months", () => {
@@ -17,6 +17,7 @@ describe("landingPreviewWindow", () => {
     assert.equal(preview.months[11]?.start, "2027-12-01");
     assert.equal(preview.label, "Gennaio 2027 – Dicembre 2027");
     assert.equal(monthCardIt(preview.months[0]!.start), "Gen '27");
+    assert.equal(chartMonthLabel(preview.months[0]!.start), "gen '27");
     assert.equal(headingPeriodLabel(preview.months[0]!.start, preview.months[11]!.start), "Gen '27 → Dic '27");
     assert.deepEqual(headingPeriodBounds(preview.months[0]!.start, preview.months[11]!.start), {
       start: "Gen '27",

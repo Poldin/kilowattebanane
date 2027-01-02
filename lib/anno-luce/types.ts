@@ -69,6 +69,10 @@ export type AnnoLucePastBillInput = {
   eur?: number | null;
   bands?: AnnoLucePastBillBands;
   monthly_kwh?: Array<{ month: string; kwh: number; eur?: number; bands?: AnnoLucePastBillBands }>;
+  /** Free-text supplier from the bill. Omit when unknown. */
+  supplier?: string;
+  /** Free-text tariff name from the bill. Omit when unknown. */
+  tariff?: string;
 };
 
 export type AnnoLucePastMonth = {
@@ -84,6 +88,9 @@ export type AnnoLucePastMonth = {
   bands?: AnnoLucePastBillBands | null;
   /** True when this month was split out of a bill that covers more than one calendar month. */
   ripartito: boolean;
+  /** Inherited from the bill. Null when missing or when overlapping bills disagree. */
+  supplier?: string | null;
+  tariff?: string | null;
 };
 
 export type AnnoLuceInput = {
