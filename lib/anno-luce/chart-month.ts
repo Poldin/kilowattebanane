@@ -11,17 +11,25 @@ export type AnnoLuceChartMonth = {
   eurPerKwh: number | null;
 };
 
-/** Past months use the real bill euro. Estimate months always use the highlighted best contract. */
+function monthBestEur(offers: AnnoLuceOfferForecast[], index: number) {
+  const priced = offers.filter((offer) => !offer.unavailable && offer.priced !== false && offer.months[index]);
+  if (priced.length === 0) return null;
+  return priced.reduce((best, offer) =>
+    (offer.months[index]?.eur ?? Infinity) < (best.months[index]?.eur ?? Infinity) ? offer : best,
+  ).months[index]?.eur ?? null;
+}
+
+/** Past months use the real bill euro. Estimate months use the cheapest priced contract for that month, same as the month card. */
 export function chartMonthsForSelection({
   pastMonths,
   months,
   kwhByMonth,
-  chosen,
+  offers,
 }: {
   pastMonths: AnnoLucePastMonth[];
   months: AnnoLuceWindowMonth[];
   kwhByMonth: number[];
-  chosen: AnnoLuceOfferForecast | null;
+  offers: AnnoLuceOfferForecast[];
 }): AnnoLuceChartMonth[] {
   const past = pastMonths.map((month) => ({
     start: month.start,
@@ -33,8 +41,8 @@ export function chartMonthsForSelection({
     eurPerKwh: month.eur != null && month.kwh > 0 ? month.eur / month.kwh : null,
   }));
   const estimate = months.map((month, index) => {
-    const kwh = kwhByMonth[index] ?? chosen?.months[index]?.kwh ?? 0;
-    const eur = chosen?.priced === false ? null : (chosen?.months[index]?.eur ?? null);
+    const kwh = kwhByMonth[index] ?? 0;
+    const eur = monthBestEur(offers, index);
     return {
       start: month.start,
       label: chartMonthLabel(month.start),

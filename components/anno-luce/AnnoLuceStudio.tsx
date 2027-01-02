@@ -352,7 +352,6 @@ export function AnnoLuceStudio({
           offers={chartOffers}
           colorOffers={pricedOffers}
           pastMonths={pastMonths}
-          chosen={chosen}
           note={chartSeriesNote(pricedOffers, chartOffers)}
         />
       </section>

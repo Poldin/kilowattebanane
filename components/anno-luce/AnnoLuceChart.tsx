@@ -16,7 +16,6 @@ export function AnnoLuceChart({
   offers,
   colorOffers,
   pastMonths = [],
-  chosen = null,
   note,
 }: {
   months: AnnoLuceWindowMonth[];
@@ -24,7 +23,6 @@ export function AnnoLuceChart({
   offers: AnnoLuceOfferForecast[];
   colorOffers?: AnnoLuceOfferForecast[];
   pastMonths?: AnnoLucePastMonth[];
-  chosen?: AnnoLuceOfferForecast | null;
   note?: string | null;
 }) {
   const figureRef = useRef<HTMLElement>(null);
@@ -33,8 +31,8 @@ export function AnnoLuceChart({
   const paletteOffers = colorOffers ?? offers;
   const pastCount = pastMonths.length;
   const rows = useMemo(
-    () => chartMonthsForSelection({ pastMonths, months, kwhByMonth, chosen }),
-    [pastMonths, months, kwhByMonth, chosen],
+    () => chartMonthsForSelection({ pastMonths, months, kwhByMonth, offers: colorOffers ?? offers }),
+    [pastMonths, months, kwhByMonth, colorOffers, offers],
   );
   const selected = rows.find((row) => row.start === selectedStart) ?? null;
   const selectedIndex = selected ? rows.findIndex((row) => row.start === selected.start) : -1;
