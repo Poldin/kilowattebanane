@@ -94,9 +94,9 @@ export function AnnoLuceChart({
   return (
     <figure ref={figureRef} className="mt-4" onClick={() => setSelectedStart(null)}>
       <div className="flex items-stretch">
-        <div className="relative h-[300px] w-[4.5rem] shrink-0 pr-1.5 text-[11px] text-neutral-500">
-          <span className="absolute left-0 top-7">{Math.round(maxKwh)} kWh</span>
-          <span className="absolute bottom-[42px] left-0">0</span>
+        <div className="relative h-[300px] w-[4.5rem] shrink-0 pr-1.5 text-right text-[11px] text-neutral-500">
+          <span className="absolute right-1.5 top-7">{Math.round(maxKwh)} kWh</span>
+          <span className="absolute bottom-[42px] right-1.5">0</span>
           {selected && selectedKwhY != null ? (
             <span
               className="absolute right-1.5 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
@@ -274,7 +274,7 @@ export function AnnoLuceChart({
           </svg>
         </div>
         <div className="relative h-[300px] w-14 shrink-0 pl-1.5 text-[11px] text-neutral-500">
-          <span className="absolute right-0 top-7">{Math.round(maxEur)} €</span>
+          <span className="absolute left-1.5 top-7">{Math.round(maxEur)} €</span>
           {selected?.eur != null && selectedEurY != null ? (
             <span
               className="absolute left-1.5 -translate-y-1/2 font-medium tabular-nums text-neutral-800 dark:text-neutral-100"
